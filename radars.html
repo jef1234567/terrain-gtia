@@ -12,6 +12,7 @@
 <script src="commun.js"></script>
 <script src="moteur-terrain.js"></script>
 <script src="moteur-radar.js"></script>
+<script src="rendu-lisse.js"></script>
 <style>
 :root{--rouge:#b3261e;--rouge-f:#8a1c1c;--gris:#5a6474;--bord:#d5dbe3;--fond:#f5f7fa}
 html,body{margin:0;height:100%;font:14px/1.4 system-ui,Segoe UI,Roboto,sans-serif;color:#1d2430}
@@ -20,28 +21,27 @@ select,button,input,textarea{font:inherit}
 button{cursor:pointer}
 .btn{padding:6px 10px;border:1px solid var(--bord);border-radius:6px;background:var(--fond)}
 .btn:hover{background:#e9edf2}
-.btn.main{background:var(--rouge);color:#fff;border-color:var(--rouge);font-weight:600}
+.btn.main{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
 .btn:disabled{opacity:.5;cursor:default}
 .small{font-size:12px;color:var(--gris)}
 abbr{text-decoration:underline dotted;cursor:help}
-#panel{position:absolute;left:10px;top:10px;bottom:10px;width:380px;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.25);display:flex;flex-direction:column;z-index:3;overflow:hidden}
-#panel header{padding:10px 12px 6px}
-#panel h1{font-size:16px;margin:0}
-.tabs{display:flex;border-bottom:1px solid var(--bord);padding:0 8px}
-.tabs button{flex:1;border:0;background:none;padding:8px 4px;font-weight:600;color:var(--gris);border-bottom:3px solid transparent}
-.tabs button.on{color:var(--rouge-f);border-bottom-color:var(--rouge)}
-.tab{display:none;overflow:auto;padding:10px 12px;flex:1}
+/* panneau de commande unique (CG.panneau, commun.js) : en-tête, onglets et barres d'outils dans le même panneau, à gauche ou en haut */
+#panel header{padding:0 0 6px}
+.tabs{display:flex;border-bottom:1px solid var(--bord);margin:6px -12px 0;padding:0 8px}
+.tabs button{flex:1;border:0;background:none;padding:8px 4px;font-weight:600;color:var(--gris);border-bottom:3px solid transparent;white-space:nowrap}
+.tabs button.on{color:var(--accent);border-bottom-color:var(--accent)}
+.tab{display:none}
 .tab.on{display:block}
-h2{font-size:12.5px;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em;color:var(--rouge-f)}
+h2{font-size:12.5px;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em;color:#4a5568}
 h2:first-child{margin-top:2px}
 .row{display:flex;gap:8px;align-items:center;margin:5px 0;flex-wrap:wrap}
 .card{border:1px solid var(--bord);border-radius:8px;padding:7px 9px;margin:6px 0;cursor:pointer;background:#fff}
-.card:hover{border-color:var(--rouge);background:#fff8f7}
-.card.sel{border:2px solid var(--rouge);background:#fff3f1}
+.card:hover{border-color:var(--accent);background:#f5f8ff}
+.card.sel{border:2px solid var(--accent);background:#eef3ff}
 .card .t{font-weight:600}
 .empty{font-size:12.5px;color:var(--gris);background:var(--fond);border-radius:8px;padding:8px 10px}
 .warn{font-size:12px;color:var(--rouge-f);background:#fdecea;border-radius:6px;padding:5px 8px;margin:6px 0}
-#status{font-size:12px;min-height:16px;margin-top:4px}
+#status{font-size:12px;min-height:16px}
 #status.err{color:var(--rouge)}
 .lay label{display:block;margin:3px 0}
 .sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:5px}
@@ -57,19 +57,20 @@ h2:first-child{margin-top:2px}
 table.hor{border-collapse:collapse;width:100%;font-size:12px}
 table.hor td,table.hor th{border-bottom:1px solid #e3e7ec;padding:3px 4px;text-align:left;vertical-align:top}
 table.hor tr.lien{cursor:pointer}
-table.hor tr.lien:hover{background:#fff3f1}
+table.hor tr.lien:hover{background:#eef3ff}
 table.hor td.h{font-weight:700;white-space:nowrap}
-#bar{position:absolute;left:402px;top:10px;right:200px;display:flex;gap:8px;flex-wrap:wrap;z-index:2;pointer-events:none}
-#bar>*{pointer-events:auto}
-.seg{display:flex;background:#fff;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);overflow:hidden}
+#bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:2px 0 4px}
+.seg{display:flex;background:#fff;border-radius:8px;border:1px solid #c5ccd6;overflow:hidden}
 .seg button{border:0;background:#fff;padding:7px 11px;font-weight:600;color:#3a4352;border-right:1px solid #e3e7ec}
 .seg button:last-child{border-right:0}
 .seg button:disabled{opacity:.4;cursor:default}
-.seg.tools button.on{background:#ffd54f;color:#1d2430}
-#terBtn.on{background:#2e7d32;color:#fff}
-#gear{position:absolute;right:10px;top:10px;z-index:3;padding:8px 12px;border:0;border-radius:8px;background:#1d2430;color:#fff;font-weight:600;box-shadow:0 1px 6px rgba(0,0,0,.3)}
-#hint{flex-basis:100%;background:rgba(29,36,48,.88);color:#fff;font-size:12.5px;padding:5px 10px;border-radius:6px;max-width:560px;box-sizing:border-box}
-#drawer{position:absolute;right:10px;top:54px;bottom:10px;width:410px;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.3);z-index:4;display:none;flex-direction:column}
+.seg.tools button.on{background:#1d2430;color:#fff}
+#gear{padding:6px 10px;border:1px solid #c5ccd6;border-radius:8px;background:#fff;font-weight:600;color:#3a4352}
+#hint{background:#fff8e1;border-left:4px solid #f9a825;color:#1d2430;font-size:12.5px;padding:4px 8px;border-radius:6px;margin:2px 0 4px}
+#zoneLigne{font-size:12.5px;margin:0 0 6px;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+#zoneLigne a{white-space:nowrap}
+#etat{margin:0 0 4px}
+#drawer{position:absolute;right:10px;top:10px;bottom:10px;width:410px;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.3);z-index:8;display:none;flex-direction:column}
 #drawer.on{display:flex}
 #drawer header{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--bord)}
 #drawer .body{overflow:auto;padding:8px 12px;flex:1}
@@ -78,8 +79,13 @@ table.hor td.h{font-weight:700;white-space:nowrap}
 .mod input[type=number]{width:62px}
 .mod input[type=text]{flex:1;min-width:120px;padding:2px 5px}
 .num{width:62px}
-#legend{position:absolute;left:402px;bottom:34px;z-index:2;background:rgba(255,255,255,.95);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);padding:6px 10px;font-size:12px;display:none;max-width:320px}
-#legend div{margin-top:3px}
+/* légende sur la carte (repliable), mêmes couleurs que la carte et les couches */
+#legend{position:absolute;left:calc(var(--cgp-gauche, 0px) + 10px);bottom:34px;z-index:4;background:rgba(255,255,255,.96);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);padding:6px 10px;font-size:12px;display:none;max-width:340px;box-sizing:border-box}
+#legend .lg-t{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:700;cursor:pointer;user-select:none}
+#legend .lg-t button{border:0;background:none;font:inherit;color:var(--accent);padding:0 2px;cursor:pointer}
+#legend.ferme .lg-c{display:none}
+#legend .lg-c>div{margin-top:3px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:4px;border:1px solid rgba(0,0,0,.25);box-sizing:border-box}
 #clock{position:absolute;left:402px;bottom:110px;z-index:2;background:rgba(255,255,255,.95);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);padding:6px 12px;display:none;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap;max-width:520px}
 #clock input[type=range]{width:260px}
 .mk{font:700 11px system-ui;color:#fff;padding:2px 6px;border-radius:9px;box-shadow:0 0 3px #000;white-space:nowrap}
@@ -92,29 +98,35 @@ table.hor td.h{font-weight:700;white-space:nowrap}
 .mk-tete{background:#e53935;font-size:12px;border:2px solid #fff}
 .maplibregl-popup-content{font-size:12.5px;max-width:330px}
 .pf .row{margin:4px 0}
-#modal{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:6;display:none;align-items:center;justify-content:center}
+#modal{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:9;display:none;align-items:center;justify-content:center}
 #modal.on{display:flex}
 #modal .box{background:#fff;border-radius:10px;padding:14px 16px;width:min(680px,94vw);max-height:86vh;overflow:auto}
 #modal dt{font-weight:700;margin-top:8px}
 #modal dd{margin:2px 0 0 0}
 
-:root{--accent:#b3261e}
-#bar .cg-aller{position:static;box-shadow:0 1px 6px rgba(0,0,0,.25)}
-#bar .cg-aller input{width:230px}
-#panBtn{border-radius:8px}
+/* panneau en bandeau (en haut) : zone fixe compacte, contenu en colonnes sans couper les cartes */
 @media (min-width:761px){
- body.panelOff #panel{display:none}
- body.panelOff #bar,body.panelOff #legend,body.panelOff #clock{left:10px}
- .cg-coord{max-width:calc(100vw - 840px)}
+ .cgp-haut .tabs{margin:0;border-bottom:0;padding:0}
+ .cgp-haut #zoneLigne,.cgp-haut #bar,.cgp-haut #etat,.cgp-haut #hint{margin:0}
+ .cgp-haut #etat{flex:1 1 260px;min-width:0}
+ .cgp-haut .seg button,.cgp-haut #gear{padding:4px 9px}
+ .cgp-haut .tabs button{padding:5px 8px}
+ .cgp-haut .cgp-corps{padding-top:4px}
+ .cgp-haut .cgp-corps .card,.cgp-haut .cgp-corps .item,.cgp-haut .cgp-corps table,.cgp-haut .cgp-corps .seg,.cgp-haut .cgp-corps .fiche,.cgp-haut .cgp-corps .mod,.cgp-haut .cgp-corps .steps,.cgp-haut .cgp-corps .warn,.cgp-haut .cgp-corps .empty{break-inside:avoid}
+}
+#selC{flex-wrap:wrap}
+@media (min-width:761px){
+ .cg-coord{left:calc(50% + var(--cgp-gauche, 0px)/2);max-width:calc(100vw - var(--cgp-gauche, 0px) - 400px)}
+ #toast{left:calc(50% + var(--cgp-gauche, 0px)/2)!important;top:calc(var(--cgp-haut, 0px) + 12px)!important;bottom:auto!important}   /* bulle en haut de la carte : ne cache ni la légende ni la barre des coordonnées */
 }
 .kbd{font-size:11.5px;color:var(--gris);margin-top:8px}
 /* ---------- téléphone (Android) : barre d'onglets en bas, feuille courte, pastilles sur la carte ---------- */
 :root{--bar:56px;--sh:0px}
 body.sheet{--sh:40vh}
 @supports (height:1dvh){body.sheet{--sh:40dvh}}
-#navBar,#statusPill,#sheetBar,.chips-m,.hm-only{display:none}
+#navBar,#sheetBar,.chips-m,.hm-only,#pile{display:none}
 @media (max-width:760px){.hm-desk{display:none!important}}
-#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;z-index:9;background:rgba(29,36,48,.94);color:#fff;font-size:13px;padding:8px 12px;border-radius:8px;max-width:min(420px,90vw);display:none}
+#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:28px;z-index:9;background:rgba(29,36,48,.94);color:#fff;font-size:13px;padding:8px 12px;border-radius:8px;max-width:min(460px,90vw);display:none;box-sizing:border-box}
 @media (max-width:760px){
  html,body{overscroll-behavior:none}
  #navBar{display:flex;position:fixed;left:0;right:0;bottom:0;height:calc(var(--bar) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box;background:#fff;border-top:1px solid #d5dbe3;z-index:7}
@@ -126,15 +138,27 @@ body.sheet{--sh:40vh}
  #sheetBar{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:6;height:48px;box-sizing:border-box;padding:6px 12px;background:#fff;border-bottom:1px solid #d5dbe3}
  #sheetBar b{font-size:15px}
  #sheetClose{width:44px;height:36px;border:1px solid #d5dbe3;border-radius:8px;background:#f5f7fa;font-size:18px;padding:0;min-height:0}
- #statusPill{position:fixed;left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 10px + env(safe-area-inset-bottom));z-index:6;background:rgba(29,36,48,.92);color:#fff;font-size:12.5px;padding:6px 10px;border-radius:8px}
- #statusPill.show{display:block}
- #statusPill.err{background:#b3261e}
+ /* pile du bas : légende compacte, bulle de message (une seule), état du calcul (progression, Arrêter) toujours visibles, au-dessus de la feuille */
+ #pile{display:flex;flex-direction:column;gap:6px;position:fixed;left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 8px + env(safe-area-inset-bottom));z-index:6;pointer-events:none}
+ #pile>*{pointer-events:auto}
+ #pile #toast{position:static;transform:none;max-width:none;cursor:pointer}
+ #pile #legend{position:static;max-width:none;align-self:flex-start;padding:4px 9px}
+ #pile #etat{background:rgba(29,36,48,.92);color:#fff;border-radius:8px;padding:6px 10px;margin:0;display:none}
+ #pile #etat.plein{display:block}
+ #pile #etat #status.err{color:#ffb4ab}
+ #pile #busyTxt{color:#d5dbe3}
+ #pile #etat .btn{min-height:34px;padding:4px 10px}
+ #zoneLigne,#hint{display:none!important}
  .tabs{display:none}
  #panel[data-pane="terr"] .tab{display:none!important}
  #panel:not([data-pane="terr"]) header{display:none}
  #panel header{padding:10px 12px}
  .tab{overflow:visible}
- #bar{left:8px;right:62px;top:8px;gap:6px}
+ #bar{position:fixed;left:8px;right:8px;top:8px;gap:6px;z-index:4;margin:0;pointer-events:none}
+ #bar>*{pointer-events:auto}
+ #bar .seg{box-shadow:0 1px 6px rgba(0,0,0,.25);border:0}
+ #bar .cg-aller{position:static;box-shadow:0 1px 6px rgba(0,0,0,.25);margin:0}
+ #gear{box-shadow:0 1px 6px rgba(0,0,0,.25);border:0;padding:9px 12px}
  .seg{flex-wrap:wrap}
  .seg button{padding:10px 12px}
  .chips-m{display:flex}
@@ -142,12 +166,9 @@ body.sheet{--sh:40vh}
  .seg button{padding:9px 10px;font-size:13px}
  #undoBtn .undo-t{display:none}
  .chips-m{order:-1}
- #hint{position:fixed;left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 112px + env(safe-area-inset-bottom));z-index:6;max-width:none;flex-basis:auto;font-size:12.5px;padding:6px 10px;cursor:pointer}
- #gear{top:8px;right:8px;padding:10px 14px}
  #gear .hm{display:none}
  #drawer{inset:0;width:auto;border-radius:0;z-index:8}
  #drawer header,#drawer .body{padding-left:14px;padding-right:14px}
- #legend{display:none!important}
  #clock{left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 10px + env(safe-area-inset-bottom));max-width:none;gap:6px}
  #clock input[type=range]{flex:1 1 100%;width:100%}
  .maplibregl-ctrl-bottom-right{bottom:auto;top:112px}
@@ -158,16 +179,16 @@ body.sheet{--sh:40vh}
  .num,.mod input[type=number]{width:76px}
  .mk{padding:6px 10px;font-size:12px}
  .card{padding:10px 11px}
- #toast{bottom:calc(var(--bar) + var(--sh) + 160px + env(safe-area-inset-bottom))}   /* au-dessus de la consigne et de l'état : plus de chevauchement */
  #modal .box{width:94vw}
 }
-.mk-top{background:#6a1b9a;border:2px solid #fff;cursor:pointer;font-size:12px;min-width:16px;text-align:center}
-.mk-plan{background:#2e7d32;border:2px solid #fff;font-size:12px;min-width:16px;text-align:center}
+/* emplacements proposés : or (#f9a825), distinct des radars sol-air (#6a1b9a) */
+.mk-top{background:#f9a825;color:#1d2430;border:2px solid #1d2430;cursor:pointer;font-size:12px;min-width:16px;text-align:center;box-shadow:0 0 3px #fff}
+.mk-plan{background:#f9a825;color:#1d2430;border:2px solid #1d2430;font-size:12px;min-width:16px;text-align:center;box-shadow:0 0 3px #fff}
 .mk-test{background:#00897b;border:2px solid #fff;cursor:grab}
 #modeSeg button.on{background:var(--accent);color:#fff}
 progress{height:10px}
 /* ---------- propre à l'outil Radars ---------- */
-#masque{font-size:12px;background:#eef3fb;border-left:4px solid #1e64ff;border-radius:6px;padding:5px 8px;margin:6px 0}
+#masque{font-size:12px;background:#f1f3f6;border-left:4px solid #5a6474;border-radius:6px;padding:5px 8px;margin:6px 0}
 #masque.grande{background:#fff6e5;border-left-color:#e65100}
 .zmode label{display:block;margin:3px 0;font-weight:600}
 .zmode label span{font-weight:400}
@@ -196,7 +217,7 @@ progress{height:10px}
 .mk-rad.enn{box-shadow:0 0 0 2px #b71c1c,0 0 3px #000}
 .mk-rad.supp{opacity:.8;border-style:dashed}
 .itc .tr{font-size:12px;border-top:1px solid #eef1f4;padding:3px 0;cursor:pointer}
-.itc .tr:hover{background:#fff3f1}
+.itc .tr:hover{background:#eef3ff}
 #itPen{flex:1;min-width:120px}
 table.mob{border-collapse:collapse;width:100%;font-size:12px}
 table.mob td{border-bottom:1px solid #eef1f4;padding:2px 3px}
@@ -207,7 +228,7 @@ table.mob td{border-bottom:1px solid #eef1f4;padding:2px 3px}
 .mk-tir{background:#ffd54f;color:#1d2430;border:2px solid #1d2430;font-size:12px}
 .cls{display:inline-block;font-size:11.5px;font-weight:700;padding:0 7px;border-radius:9px;color:#fff;margin-left:4px}
 .cls-3{background:#c62828}.cls-2{background:#ef6c00}.cls-1{background:#2e7d32}.cls-4{background:#78909c}
-.cbami .cls-3{background:#1e64ff}.cbami .cls-2{background:#5c8dd6}.cbami .cls-1{background:#c62828}
+.cbami .cls-3{background:#2e7d32}.cbami .cls-2{background:#ef6c00}.cbami .cls-1{background:#c62828}
 textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,monospace;box-sizing:border-box}
 </style>
 </head>
@@ -215,8 +236,19 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
 <div id="map"></div>
 
 <div id="panel">
- <header>
-  <h1>Radars</h1>
+ <div id="zoneLigne"></div>
+ <div id="bar">
+  <div class="seg" id="modeSeg"></div>
+  <div class="seg tools" id="tools"></div>
+  <div class="seg" id="couSeg"><button data-c="vu" class="on">Vu / non vu</button><button data-c="plancher">Plancher</button></div>
+  <button id="gear" title="Bibliothèque de radars">📚<span class="hm"> Bibliothèque</span></button>
+ </div>
+ <div id="etat"><div id="status" role="status"></div>
+  <div id="busy"><progress id="prog" value="0" max="1"></progress><button class="btn" id="stop">Arrêter</button></div>
+  <div id="busyTxt"></div></div>
+ <div id="hint"></div>
+ <div class="tabs"><button data-tab="reseau" class="on">1. Réseau</button><button data-tab="cherch">2. Chercher</button><button data-tab="res">3. Résultats</button><button data-tab="aff">Affichage</button></div>
+ <header id="entete">
   <div class="small">Où placer nos radars, ce qu'ils voient, comment échapper aux radars ennemis et d'où nos tirs sont repérés, d'après le relief, les forêts et le bâti. Valeurs de sources ouvertes ou estimées. <a href="#" id="glossBtn">Glossaire</a> · <a href="#" id="bibBtn">Bibliothèque de radars</a> · <a href="app.html">Accueil</a></div>
 
   <h2>Zone et masques</h2>
@@ -229,12 +261,8 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
     <div class="small">Placez le centre de la carte sur la région voulue, puis chargez le relief autour de ce centre.</div></div>
   </div>
   <div id="masque"></div>
-  <div id="status"></div>
-  <div id="busy"><progress id="prog" value="0" max="1"></progress><button class="btn" id="stop">Arrêter</button></div>
-  <div id="busyTxt"></div>
   <div class="row"><button class="btn" id="newWork" style="display:none">Nouveau travail (efface celui en cours)</button></div>
  </header>
- <div class="tabs"><button data-tab="reseau" class="on">1. Réseau</button><button data-tab="cherch">2. Chercher</button><button data-tab="res">3. Résultats</button><button data-tab="aff">Affichage</button></div>
 
  <div class="tab on" id="tab-reseau">
   <div class="steps" id="etapes"></div>
@@ -309,34 +337,29 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
 
  <div class="tab" id="tab-res">
   <div id="resBody"><div class="empty">Ouvrez une zone, posez des radars ou lancez une recherche.</div></div>
-  <div class="row" style="margin-top:10px"><button class="btn" id="copy">Copier la liste</button><button class="btn" id="exp">Enregistrer (.json)…</button><button class="btn" id="impBtn">Ouvrir (.json)…</button><input type="file" id="imp" accept=".json,application/json" style="display:none"></div>
+  <div class="row" style="margin-top:10px"><button class="btn" id="copy">Copier la liste</button><button class="btn" id="exp">Enregistrer (.json)</button><button class="btn" id="impBtn">Ouvrir (.json)</button><input type="file" id="imp" accept=".json,application/json" style="display:none"></div>
   <div class="small">Fichier « radars-gtia » : bibliothèque, réglages, radars des trois modes, zone (référence à la zone terrain, ou relief de la grande zone) et résultats.</div>
  </div>
 
  <div class="tab" id="tab-aff">
   <h2>Couches</h2>
   <div class="lay">
-   <label><input type="checkbox" id="lay-vu" checked> <span class="sw" style="background:rgba(30,100,255,.6)"></span>Vu / non vu (cible choisie)</label>
-   <label><input type="checkbox" id="lay-trous" checked> <span class="sw" id="swTrous" style="background:rgba(220,40,40,.6)"></span><span id="lblTrous">Trous du réseau (dans la portée, non vus)</span></label>
+   <label><input type="checkbox" id="lay-vu" checked> <span class="sw" id="swVu"></span><span id="lblVu">Vu / non vu (cible choisie)</span></label>
+   <label><input type="checkbox" id="lay-trous" checked> <span class="sw" id="swTrous"></span><span id="lblTrous">Trous du réseau (dans la portée, non vus)</span></label>
+   <label><input type="checkbox" id="lay-eau" checked> <span class="sw" style="background:rgb(30,90,200)"></span>Eau (cours d'eau, plans d'eau, mer : ni radar ni position de tir)</label>
    <label><input type="checkbox" id="lay-itin" checked> <span class="sw" style="background:linear-gradient(90deg,#2e7d32,#2e7d32 50%,#dc2828 50%)"></span>Itinéraires (mode Ennemi ; tronçons vus par l'ennemi en rouge)</label>
    <label><input type="checkbox" id="lay-traj" checked> <span class="sw" style="background:linear-gradient(90deg,#1d2430,#1d2430 50%,#dc2828 50%)"></span>Trajectoire de la position de tir choisie (contre-batterie ; partie vue en rouge)</label>
-   <label><input type="checkbox" id="lay-floor"> <span class="sw" style="background:linear-gradient(90deg,#0b3d91,#2ea043,#f4c20d,#c62828)"></span>Plancher de détection (altitude minimale détectable)</label>
-   <label><input type="checkbox" id="lay-heat" checked> <span class="sw" style="background:linear-gradient(90deg,#fff3b0,#f28c28,#9c1c1c)"></span>Qualité des emplacements (en consultant les emplacements proposés)</label>
+   <label><input type="checkbox" id="lay-floor"> <span class="sw" id="swFloor"></span>Plancher de détection (altitude minimale détectable)</label>
+   <label><input type="checkbox" id="lay-heat" checked> <span class="sw" id="swHeat"></span>Qualité des emplacements (en consultant les emplacements proposés)</label>
    <label><input type="checkbox" id="lay-ring" checked> Portées et secteurs des radars</label>
    <label><input type="checkbox" id="lay-sites" checked> Radars, emplacements proposés et point testé</label>
+   <label><input type="checkbox" id="lay-liss" checked> Rendu lissé (décocher pour voir les mailles ; le calcul reste à la maille)</label>
   </div>
   <div class="row">Opacité <input type="range" id="op" min="0" max="1" step="0.05" value="0.65"></div>
   <div class="row">Fond <select id="base"><option value="ignplan">IGN plan</option><option value="ignortho">IGN photo</option><option value="osm">OSM</option><option value="esri">Photo monde (Esri)</option><option value="otm">Topo monde (OpenTopoMap)</option></select></div>
  </div>
 </div>
 
-<div id="bar">
- <div class="seg" id="modeSeg"></div>
- <div class="seg tools" id="tools"></div>
- <div class="seg" id="couSeg"><button data-c="vu" class="on">Vu / non vu</button><button data-c="plancher">Plancher</button></div>
- <div id="hint"></div>
-</div>
-<button id="gear" title="Bibliothèque de radars">📚<span class="hm"> Bibliothèque de radars</span></button>
 
 <div id="drawer" role="dialog" aria-label="Bibliothèque de radars">
  <header><b>Bibliothèque de radars</b><button class="btn" id="drawerClose">Fermer</button></header>
@@ -358,8 +381,8 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
 
 <div id="legend"></div>
 <div id="navBar"></div>
-<div id="statusPill"></div>
-<div id="toast"></div>
+<div id="pile"></div>
+<div id="toast" role="status"></div>
 <div id="modal"><div class="box">
  <div class="row" style="justify-content:space-between"><b>Glossaire</b><button class="btn" id="modalClose">Fermer</button></div>
  <dl id="gloss"></dl>
@@ -394,7 +417,7 @@ const GLOSS = {
  "Sigles": "C-RAM : lutte contre roquettes, obus d'artillerie et de mortier (counter rocket, artillery, mortar). DGA : Direction générale de l'armement. LPM : loi de programmation militaire. FSVTS : service fédéral russe de coopération militaro-technique (exportateur). FAS : Federation of American Scientists. MGRS : système de coordonnées militaire OTAN. GTIA : groupement tactique interarmes. CAESAR : camion équipé d'un système d'artillerie (155 mm). LRU : lance-roquettes unitaire.",
  "Marge sous le plancher": "Pour une trajectoire jamais vue : de combien de mètres, au plus près, elle passe sous le plancher de détection du radar. Plus elle est grande, plus la position est sûre (une erreur de relief ou d'angle n'y change rien)."
 };
-$("gloss").innerHTML = Object.entries(GLOSS).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+const glossaire = () => { $("gloss").innerHTML = Object.entries(GLOSS).map(([k, v]) => `<dt>${k}</dt><dd>${tt(v)}</dd>`).join(""); };
 
 /* ---------- réglages (valeurs fictives ou estimées, modifiables) et bibliothèque ---------- */
 const DEF = {
@@ -404,7 +427,7 @@ const DEF = {
  "type_pose_ennemi":"fara", "ennemi":{"statut":"repere", "incert_m":0, "supposes":true, "arme":"roue", "penalite":20},
  "type_pose_cb":{"ennemi":"zoopark", "ami":"cobra"},
  "cb":{"sys_ennemi":"caesar", "sys_ami":"msta", "angle":"auto", "visee_ennemi":"objectif", "visee_ami":"radar", "azimut_deg":90, "portee_km":15, "duree_min_s":3, "saisies":{}},
- "mobilite_simple":MR.MOBILITE_SIMPLE
+ "mobilite_simple":MR.MOBILITE_SIMPLE, "lisse":true
 };
 const clone = o => JSON.parse(JSON.stringify(o));
 function withDef(p){ const r = clone(DEF); for (const k in p || {}) { if (k === "_avertissement") continue; if (r[k] && typeof r[k] === "object" && !Array.isArray(r[k])) Object.assign(r[k], p[k]); else r[k] = p[k]; } return r; }
@@ -443,14 +466,19 @@ const ST = {vue:"reseau", test:null, couche:"vu", sel:null, trou:null, itin:"def
 let RCH = null, RESEAU = null, UNDO = [], nextId = 1, ITIN = null, CBR = null;   // CBR : résultat de la contre-batterie (lot 3)
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const num = (x, d = 1) => Number(x).toLocaleString("fr-FR", {maximumFractionDigits:d, minimumFractionDigits:0});
-const status = (t, err) => { $("status").textContent = t; $("status").className = err ? "err" : ""; };
+// état du calcul : dans le panneau (ordinateur) ; sur téléphone, dans la pile du bas, visible même feuille ouverte sur un autre onglet
+let etatT = null;
+const status = (t, err) => { $("status").textContent = t; $("status").className = err ? "err" : ""; majEtat(); };
+function majEtat(){ const e = $("etat"), occ = $("busy").classList.contains("on"), plein = occ || !!$("status").textContent.trim(); e.classList.toggle("plein", plein); clearTimeout(etatT);
+ if (PHONE() && plein && !occ && !$("status").classList.contains("err")) etatT = setTimeout(() => { if (!$("busy").classList.contains("on")) e.classList.remove("plein"); }, 8000); }
 const pos = ll => CG.position(ll);   // MGRS seul
 const dateCourte = () => new Date().toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"});
 const gCell = (d, lng, lat) => { const i = Math.floor((lng - d.b.w)/(d.b.e - d.b.w)*d.n), j = Math.floor((d.b.n - lat)/(d.b.n - d.b.s)*d.n); return (i < 0 || j < 0 || i >= d.n || j >= d.n) ? -1 : j*d.n + i; };
 const gLL = (d, c) => { const i = c % d.n, j = (c/d.n) | 0; return [d.b.w + (i + 0.5)/d.n*(d.b.e - d.b.w), d.b.n - (j + 0.5)/d.n*(d.b.n - d.b.s)]; };
 const fb = f => `<span class="fb fb-${esc(f || "inconnu")}" title="${esc(MR.FIAB[f] || "")}">${esc(f || "inconnu")}</span>`;
 const srcLien = v => v && v.src ? ` <a href="${esc(v.src)}" target="_blank" rel="noopener">source</a>` : "";
-const valTxt = (v, u) => v == null || v.v == null ? "inconnue" : num(v.v, 2) + (u ? " " + u : "");
+const valTxt = (v, u, inc = "inconnue") => v == null || v.v == null ? inc : num(v.v, 2) + (u ? " " + u : "");
+const secs = x => x < 0.05 ? "moins de 0,1 s" : num(x, 1) + " s";   // durée d'un calcul : jamais « 0 s »
 function secteurFeat(ll, r, sec, orient){ const kx = 111320*Math.cos(ll[1]*Math.PI/180), pts = [], P0 = a => [ll[0] + r*Math.sin(a*Math.PI/180)/kx, ll[1] + r*Math.cos(a*Math.PI/180)/110574];
  if (sec >= 360) { for (let a = 0; a <= 72; a++) pts.push(P0(a*5)); }
  else { pts.push(ll); const nb = Math.max(4, Math.ceil(sec/5)); for (let a = 0; a <= nb; a++) pts.push(P0(orient - sec/2 + a*sec/nb)); pts.push(ll); }
@@ -459,29 +487,33 @@ function secteurFeat(ll, r, sec, orient){ const kx = 111320*Math.cos(ll[1]*Math.
 /* ---------- téléphone : barre d'onglets en bas, feuille courte, info-bulles au toucher, cadrage de la carte ---------- */
 const PHONE = () => matchMedia("(max-width:760px)").matches;
 const sheetPx = () => 56 + (document.body.classList.contains("sheet") ? Math.round(innerHeight*0.4) : 0);
+// « Cliquez » sur ordinateur, « Touchez » sur téléphone (textes écrits pour le téléphone, adaptés à l'affichage)
+const tt = s => { if (PHONE()) return String(s); const C = (m, a, b) => m[0] === "T" ? a : b;
+ return String(s).replace(/[Tt]ouchez-en une/g, m => C(m, "Cliquez sur l'une d'elles", "cliquez sur l'une d'elles")).replace(/[Tt]ouchez-en un/g, m => C(m, "Cliquez sur l'un d'eux", "cliquez sur l'un d'eux"))
+  .replace(/[Tt]ouchez-le/g, m => C(m, "Cliquez dessus", "cliquez dessus")).replace(/[Tt]ouchez la carte/g, m => C(m, "Cliquez sur la carte", "cliquez sur la carte")).replace(/[Tt]ouchez/g, m => C(m, "Cliquez", "cliquez"))
+  .replace(/au toucher/g, "au clic"); };
+// une seule bulle de message à la fois (consigne ou message) : la nouvelle remplace l'ancienne
 let toastT = null;
-let toastTool = null;   // outil en cours quand la bulle a été affichée (une consigne « Touchez la carte… » disparaît si l'outil change)
-function toast(t){ toastTool = tool; const el = $("toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toastT); toastT = setTimeout(() => el.style.display = "none", 6000); }
+let toastTool = null, toastConsigne = false;   // outil en cours quand la bulle a été affichée ; une consigne de pose disparaît si l'outil change
+function toast(t, consigne){ toastTool = tool; toastConsigne = !!consigne; const el = $("toast"); el.textContent = tt(t); el.style.display = "block"; clearTimeout(toastT); toastT = setTimeout(() => el.style.display = "none", consigne ? 9000 : 6000); }
+const cacherToast = () => { clearTimeout(toastT); $("toast").style.display = "none"; toastConsigne = false; };
+$("toast").onclick = cacherToast;
 document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("abbr[title]"); if (a) { e.preventDefault(); toast(a.title); } });
 function navInit(panes, start){
  if (!matchMedia("(max-width:760px)").matches) return;
- const panel = $("panel"), nav = $("navBar"), pill = $("statusPill");
+ const panel = $("panel"), nav = $("navBar");
  const bar = document.createElement("div"); bar.id = "sheetBar"; bar.innerHTML = '<b id="sheetTitle"></b><button id="sheetClose" aria-label="Fermer le panneau">▾</button>'; panel.insertBefore(bar, panel.firstChild);
  let cur = null;
  nav.innerHTML = panes.map(p => `<button data-k="${p.key}"><span>${p.icon}</span>${p.label}</button>`).join("");
  window.openPane = k => { const p = panes.find(x => x.key === k); if (!p) return; panel.dataset.pane = k; cur = k; document.body.classList.add("sheet");
-  nav.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === k)); $("sheetTitle").textContent = p.title || p.label; pill.classList.remove("show"); if (p.activate) p.activate(); panel.scrollTop = 0; };
+  nav.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === k)); $("sheetTitle").textContent = p.title || p.label; if (p.activate) p.activate(); panel.scrollTop = 0; };
  window.closeSheet = () => { document.body.classList.remove("sheet"); cur = null; nav.querySelectorAll("button").forEach(b => b.classList.remove("on")); };
  nav.querySelectorAll("button").forEach(b => b.onclick = () => (document.body.classList.contains("sheet") && cur === b.dataset.k) ? closeSheet() : openPane(b.dataset.k));
  $("sheetClose").onclick = () => closeSheet();
- const st = $("status"); let pt = null;
- new MutationObserver(() => { const t = st.textContent.trim(); if (!t || document.body.classList.contains("sheet")) return;
-  const err = st.classList.contains("err"); pill.textContent = t; pill.classList.toggle("err", err); pill.classList.add("show"); clearTimeout(pt); if (!err) pt = setTimeout(() => pill.classList.remove("show"), 7000); })
-  .observe(st, {childList:true, characterData:true, subtree:true});
- const h = $("hint"); if (h) h.addEventListener("click", () => { h.style.display = "none"; });
  if (start) openPane(start);
 }
-const fitPad = () => PHONE() ? {left:10, right:10, top:150, bottom:sheetPx() + 10} : {left:410, right:20, top:60, bottom:20};
+// la carte n'est jamais sous le panneau (CG.panneau réduit son conteneur) : marges simples
+const fitPad = () => PHONE() ? {left:10, right:10, top:150, bottom:sheetPx() + 10} : {left:20, right:20, top:20, bottom:40};
 
 /* ---------- carte ---------- */
 const TERRT = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
@@ -503,7 +535,7 @@ CG.quandPret(map, () => {
  map.addSource("ring", {type:"geojson", data:FC([])});
  map.addLayer({id:"ring", type:"line", source:"ring", paint:{"line-color":"#1d2430","line-width":2,"line-dasharray":[4,3]}});
  map.addSource("ringP", {type:"geojson", data:FC([])});
- map.addLayer({id:"ringP", type:"line", source:"ringP", paint:{"line-color":"#2e7d32","line-width":2.5,"line-dasharray":[2,2]}});
+ map.addLayer({id:"ringP", type:"line", source:"ringP", paint:{"line-color":"#c49000","line-width":2.5,"line-dasharray":[2,2]}});
  // itinéraires du mode Ennemi : tronçons vus par l'ennemi (rouge, dessous) et tracés (le plus rapide sombre, le plus défilé vert)
  map.addSource("itinVu", {type:"geojson", data:FC([])});
  map.addLayer({id:"itinVu", type:"line", source:"itinVu", layout:{"line-cap":"round", "line-join":"round"}, paint:{"line-color":"#dc2828", "line-width":10, "line-opacity":0.8}});
@@ -518,8 +550,16 @@ CG.quandPret(map, () => {
  if (Z) { renderAll(); }
 });
 map.on("click", e => onMapClick(e.lngLat));
-CG.allerA(map, {parent:$("bar"), message:status, padding:fitPad});
-$("bar").insertBefore(document.querySelector("#bar .cg-aller"), $("hint"));
+/* panneau de commande unique (commun.js) : toutes les commandes, à gauche ou en haut au choix, repliable, mémorisé.
+   Zone fixe (hors défilement) : ligne « Zone : … », « Aller à », modes, outils, Vu / Plancher, bibliothèque, état du calcul, consigne, onglets.
+   Téléphone : la page garde sa feuille du bas (barre d'onglets) ; modes et outils restent sur la carte, état et bulle dans la pile du bas. */
+const PAN = CG.panneau({titre:"Radars", cle:"radars", map, el:$("panel"), fixe:[$("zoneLigne"), $("bar"), $("etat"), $("hint"), document.querySelector(".tabs")], feuille:"page", largeur:390, hauteur:330});
+const ALLER = CG.allerA(map, {parent:PAN.fixe, message:status, padding:fitPad});
+function placerElements(){
+ if (PHONE()) { $("bar").insertBefore(ALLER, $("bar").firstChild); document.body.appendChild($("bar")); $("pile").append($("legend"), $("toast"), $("etat")); }
+ else { PAN.fixe.append($("zoneLigne"), ALLER, $("bar"), $("etat"), $("hint"), document.querySelector(".tabs")); document.body.append($("legend"), $("toast")); }
+ majEtat(); }
+placerElements(); matchMedia("(max-width:760px)").addEventListener("change", () => { placerElements(); drawUI(); legende(); });
 let tuilesKO = 0, fondBascule = false;
 map.on("error", e => { if (fondBascule || !e || (e.sourceId !== "ignplan" && e.sourceId !== "ignortho") || $("base").value === "osm") return;
  if (++tuilesKO >= 4) { fondBascule = true; $("base").value = "osm"; $("base").dispatchEvent(new Event("change")); toast("Fond IGN indisponible sur ce réseau : fond OSM affiché."); } });
@@ -528,7 +568,8 @@ function setImage(id, canvas, opacity, before){
  const b = Z.b, coords = [[b.w,b.n],[b.e,b.n],[b.e,b.s],[b.w,b.s]], url = canvas.toDataURL(), src = map.getSource(id);
  if (src) src.updateImage({url, coordinates:coords});
  else { map.addSource(id, {type:"image", url, coordinates:coords});
-  map.addLayer({id, type:"raster", source:id, paint:{"raster-opacity":opacity, "raster-resampling":"nearest", "raster-fade-duration":0}}, before); }
+  map.addLayer({id, type:"raster", source:id, paint:{"raster-opacity":opacity, "raster-resampling":lisse() ? "linear" : "nearest", "raster-fade-duration":0}}, before); }
+ map.setPaintProperty(id, "raster-resampling", lisse() ? "linear" : "nearest");   // rendu lissé : interpolation ; case décochée : les mailles
 }
 function canvasImg(w){ const c = document.createElement("canvas"); c.width = c.height = w; const g = c.getContext("2d"); return {c, g, im:g.createImageData(w, w)}; }
 let popup = null;
@@ -537,7 +578,7 @@ function openPopup(ll, content){ if (popup) popup.remove();
  if (typeof content === "string") popup.setHTML(content); else popup.setDOMContent(content);
  popup.on("close", () => { popup = null; }); popup.addTo(map); return popup; }
 const closePopup = () => { if (popup) { popup.remove(); popup = null; } };
-function flyTo(ll, z = 12){ if (map.flyTo) map.flyTo({center:ll, zoom:Math.max(z, map.getZoom()), padding:PHONE() ? {top:120, bottom:sheetPx()} : {top:0, bottom:0, left:400, right:0}}); }
+function flyTo(ll, z = 12){ if (map.flyTo) map.flyTo({center:ll, zoom:Math.max(z, map.getZoom()), padding:PHONE() ? {top:120, bottom:sheetPx()} : {top:0, bottom:0, left:0, right:0}}); }
 
 /* ---------- relief de la grande zone (tuiles Terrarium) ---------- */
 function gpx(lon, lat, z){ const n = 256*2**z, r = lat*Math.PI/180; return [(lon + 180)/360*n, (1 - Math.log(Math.tan(r) + 1/Math.cos(r))/Math.PI)/2*n]; }
@@ -584,10 +625,10 @@ function construireZ(){
  if (ZM === "terrain") { if (!G) return Z = null;
   const n = G.n, N = n*n, H = new Float32Array(N), couv = new Float32Array(N), L = G.L;
   for (let c = 0; c < N; c++) { const f = L.foret[c] >= 0.5 ? D.hauteur_foret_m : L.bati[c] >= 0.5 ? D.hauteur_bati_m : 0; couv[c] = f; H[c] = G.el[c] + f; }
-  return Z = {kind:"terrain", key:KEY, nom:G.nom, b:G.b, n, cell:G.cell, el:G.el, H, couv, ok:c => L.eau[c] < 0.5 && L.foret[c] < 0.5 && L.bati[c] < 0.5, tir:c => L.eau[c] < 0.5}; }
+  return Z = {kind:"terrain", key:KEY, nom:G.nom, b:G.b, n, cell:G.cell, el:G.el, H, couv, ok:c => L.eau[c] < 0.5 && L.foret[c] < 0.5 && L.bati[c] < 0.5, tir:c => L.eau[c] < 0.5, eau:c => L.eau[c] >= 0.5}; }
  if (!RD) return Z = null;
  const el = Float32Array.from(RD.el, v => Math.max(0, v));
- return Z = {kind:"grande", key:"grande", nom:RD.taille_km + " km autour de " + pos(RD.centre), b:RD.b, n:RD.n, cell:RD.cell, el, H:el, couv:null, ok:c => RD.el[c] > 1, tir:c => RD.el[c] > 1};
+ return Z = {kind:"grande", key:"grande", nom:RD.taille_km + " km autour de " + pos(RD.centre), b:RD.b, n:RD.n, cell:RD.cell, el, H:el, couv:null, ok:c => RD.el[c] > 1, tir:c => RD.el[c] > 1, eau:c => RD.el[c] <= 1};
 }
 function masqueTexte(){
  if (!Z) return ZM === "terrain" ? "Masques : ouvrez une zone de l'outil terrain (relief, forêts et bâti)." : "Masques : chargez le relief de la grande zone (relief seul).";
@@ -601,7 +642,7 @@ const optsCalc = () => ({k:D.refraction_k, couvert:D.couvert && !!(Z && Z.couv)}
 const ARRETE = new Error("calcul arrêté");
 let STOP = false; const TOK = {reseau:0, recherche:0, itin:0, export:0}, EN_COURS = new Set();
 function arretSi(){ if (STOP) throw ARRETE; }       // appelé par enSequences (moteur-terrain.js) à chaque tranche
-function occupe(on, texte, f){ $("busy").classList.toggle("on", !!on); $("busyTxt").textContent = on ? (texte || "") : ""; if (on && f != null) $("prog").value = f; }
+function occupe(on, texte, f){ const avant = $("busy").classList.contains("on"); $("busy").classList.toggle("on", !!on); $("busyTxt").textContent = on ? (texte || "") : ""; if (on && f != null) $("prog").value = f; if (avant !== !!on) majEtat(); }
 async function executer(canal, gen, texte){
  const tok = ++TOK[canal]; STOP = false; EN_COURS.add(canal); occupe(true, texte, 0);
  try { return await enSequences(gen, (t, f) => { if (tok !== TOK[canal]) throw ARRETE; occupe(true, texte + " : " + t, f); }); }
@@ -690,7 +731,7 @@ let reseauT = null, itinT = null;
 function recalculer(){ clearTimeout(reseauT); reseauT = setTimeout(async () => { reseauT = null; if (!Z) { RESEAU = null; CBR = null; renderAll(); results(); return; }
  try { if (CB()) { const t0 = performance.now(), X = await executer("reseau", cbEtapes(), "Contre-batterie"); if (!CB()) return; CBR = X; RESEAU = X.R;
    if (MSG_IMPORT) { status(...MSG_IMPORT); MSG_IMPORT = null; }
-   else if (!X.manque) status(`Contre-batterie : ${X.cb.evaluees} positions de tir évaluées en ${num((performance.now() - t0)/1000, 1)} s` + (X.cb.pas > 1 ? ` (une maille sur ${X.cb.pas} : calcul allégé, résolution ${num(X.cb.pas*Z.cell, 0)} m)` : "") + "."); }
+   else if (!X.manque) status(`Contre-batterie : ${X.cb.evaluees} positions de tir évaluées en ${secs((performance.now() - t0)/1000)}` + (X.cb.pas > 1 ? ` (une maille sur ${X.cb.pas} : calcul allégé, résolution ${num(X.cb.pas*Z.cell, 0)} m)` : "") + "."); }
   else { CBR = null; RESEAU = await executer("reseau", couvertureEtapes(), ENN() ? "Vue des radars ennemis" : "Couverture du réseau"); }
   renderAll(); results(); drawUI(); if (ENN()) itinRecalc(); }
  catch(e) { if (e === ARRETE) { status("Calcul arrêté."); return; } console.error(e); status("Erreur de calcul : " + e.message, true); } }, 30); }
@@ -707,12 +748,13 @@ function* itinEtapes(R = RESEAU){
 function itinRecalc(){ clearTimeout(itinT); itinT = setTimeout(async () => { itinT = null; const it = itinAB();
  if (!ENN() || !Z || !it.A || !it.B || !RESEAU || RESEAU.mode !== "ennemi") { ITIN = null; renderAll(); results(); drawUI(); return; }
  if (ITIN && ITIN.sig === sigItin()) return;
- try { const t0 = performance.now(); ITIN = await executer("itin", itinEtapes(), "Itinéraires"); if (!ITIN.manque) status(`Itinéraires calculés en ${num((performance.now() - t0)/1000, 1)} s.`); else status(ITIN.manque, true); }
+ try { const t0 = performance.now(); ITIN = await executer("itin", itinEtapes(), "Itinéraires"); if (!ITIN.manque) status(`Itinéraires calculés en ${secs((performance.now() - t0)/1000)}.`); else status(ITIN.manque, true); }
  catch(e) { if (e === ARRETE) { status("Calcul arrêté."); return; } console.error(e); status("Erreur d'itinéraire : " + e.message, true); ITIN = null; }
  renderAll(); results(); drawUI(); }, 30); }
 function changerItin(){ saveWork(); majAB(); renderAll(); drawUI(); results(); itinRecalc(); }
 function poserAB(k, p){ if (!Z || gCell(Z, p[0], p[1]) < 0) return status("Hors de la zone : posez " + k + " dans le cadre.", true); memo(); itinAB()[k] = [p[0], p[1]];
- if (k === "A" && !itinAB().B) { tool = "B"; drawTools(); } changerItin(); }
+ // après A : l'arrivée B (si elle manque) ; après B : retour à l'outil « Infos » (pas de pose involontaire au clic suivant)
+ if (tool === k) { tool = k === "A" && !itinAB().B ? "B" : "info"; drawTools(); } changerItin(); }
 function majAB(){ if (!$("abInfo")) return; const it = itinAB();
  $("abInfo").innerHTML = `Départ A : ${it.A ? pos(it.A) : "<i>non posé</i>"}<br>Arrivée B : ${it.B ? pos(it.B) : "<i>non posé</i>"}`; }
 // emplacements montrés en plus du réseau : point testé, emplacement proposé, plan (mode Ami seulement)
@@ -769,6 +811,7 @@ function listeRadars(){
   : CB() ? `<div class="empty">${vueCB() === "ennemi" ? "Aucun radar de contre-batterie ennemi posé. Choisissez un type (Zoopark, Aistyonok…), son statut et l'incertitude de position, puis « Poser sur la carte » et touchez la carte." : "Aucun radar ami posé. Choisissez le COBRA, puis « Poser sur la carte » et touchez la carte ; réglez son orientation (secteur) vers l'ennemi."}</div>`
   : ENN() ? `<div class="empty">Aucun radar ennemi posé. Choisissez un type, son statut (repéré ou supposé) et l'incertitude de position, puis « Poser sur la carte » et touchez la carte.</div>`
   : `<div class="empty">Aucun radar posé. Choisissez un type, puis « Poser sur la carte » et touchez la carte. Ou cherchez les meilleurs emplacements (onglet « 2. Chercher »).</div>`;
+ if (!PHONE()) $("liste").innerHTML = tt($("liste").innerHTML);   // « Cliquez » sur ordinateur
  $("liste").querySelectorAll(".item>div").forEach(e => e.onclick = () => { const r = L[+e.parentNode.dataset.i]; ST.sel = r.id; flyTo(r.ll, 11); renderAll(); });
  $("liste").querySelectorAll("[data-m]").forEach(b => b.onclick = () => { const r = L[+b.dataset.m]; ST.sel = r.id; flyTo(r.ll, 11); openPopup(r.ll, ficheRadarDOM(r)); });
  $("liste").querySelectorAll("[data-s]").forEach(b => b.onclick = () => supprimerRadar(L[+b.dataset.s]));
@@ -790,7 +833,7 @@ async function chercher(){
   RCH = {key:Z.key, cible:D.cible, type:f.id, orient_deg:D.recherche.orient_deg, nb:D.recherche.nb, complement:!!deja, sig:sigRch(), date:dateCourte(), sp:r.sp,
    cands:r.cands, gainKm2:r.gainKm2, tops:r.tops.map(o => Object.assign(o, {ll:gLL(Z, o.c), z:Z.el[o.c]})), plan:r.plan.map(o => Object.assign(o, {ll:gLL(Z, o.c), z:Z.el[o.c]}))};
   ST.vue = RCH.tops.length ? "top:0" : "reseau";
-  status(`Recherche terminée : ${r.cands.length} emplacements évalués en ${num((performance.now() - t0)/1000, 1)} s.`); saveWork(); recalculer(); results();
+  status(`Recherche terminée : ${r.cands.length} emplacements évalués en ${secs((performance.now() - t0)/1000)}.`); saveWork(); recalculer(); results();
   if (PHONE()) openPane("res"); else ouvrirOnglet("res");
  } catch(e) { if (e === ARRETE) status("Recherche arrêtée."); else { console.error(e); status("Erreur de recherche : " + e.message, true); } }
  finally { $("rchBtn").disabled = false; }
@@ -800,11 +843,31 @@ function ajouterEmplacements(list){ if (!list.length) return; memo(); for (const
  ST.vue = "reseau"; toast(list.length + (list.length > 1 ? " radars ajoutés" : " radar ajouté") + " au réseau."); changer(); }
 
 /* ---------- affichage ---------- */
-const lerp = (a, b, t) => a.map((x, i) => x + (b[i] - x)*t);
-const heat = t => { t = Math.max(0, Math.min(1, t)); return t < 0.5 ? lerp([255, 243, 176], [242, 140, 40], t*2) : lerp([242, 140, 40], [156, 28, 28], (t - 0.5)*2); };
-const COL_PL = [[11,61,145], [21,101,192], [46,160,67], [156,204,101], [244,194,13], [242,140,40], [198,40,40]];
+/* couleurs (décision du propriétaire) : vert = vu / couvert / sûr, orange = intermédiaire, rouge = négatif (trou, vu par l'ennemi, repérable),
+   BLEU réservé à l'eau ; emplacements proposés en or (#f9a825), distincts des radars sol-air (#6a1b9a). Légende, couches et carte : mêmes couleurs. */
+const COUL = {vu:[46,160,67,130], vuPlus:[27,94,32,170], neuf:[205,220,57,205], trou:[220,40,40,140], trouSel:[255,120,0,210],
+ ennVu:[220,40,40,130], ennVuPlus:[150,0,0,165], defile:[46,160,67,130], defileSel:[255,160,0,210], eau:RT.COL.eau.concat(210), propose:[249,168,37]};
+const COL_PL = [[0,90,50], [35,139,69], [120,198,121], [217,240,163], [254,217,118], [253,141,60], [140,81,10]];   // plancher bas (bien surveillé) → haut ; ni bleu ni rouge
+const COL_HEAT = [[255,241,118], [255,213,79], [249,168,37], [205,125,10], [130,80,0]];   // qualité des emplacements : peu → beaucoup de surface nouvelle (sans rouge)
+const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`, swatch = (c, t) => `<span class="sw" style="background:${rgb(c)}"></span>${t}`;
+const degrade = L => `linear-gradient(90deg,${L.map(rgb).join(",")})`;
 const libClasse = i => { const B = MR.CLASSES_PLANCHER; return i === 0 ? "≤ " + B[0] : i === B.length ? "> " + num(B[B.length - 1], 0) : num(B[i - 1], 0) + "–" + num(B[i], 0); };
-function peindre(id, fn){ const n = Z.n, A = canvasImg(n); fn(A.im.data); A.g.putImageData(A.im, 0, 0); setImage(id, A.c, +$("op").value, "ring"); }
+/* rendu lissé (rendu-lisse.js, comme les outils Terrain et Ennemi) : étiquettes par maille → champs adoucis → classe la plus forte par pixel,
+   image plus fine que la grille, rééchantillonnée en bilinéaire. Purement visuel : calculs, « Infos » et chiffres restent à la maille. */
+const lisse = () => $("lay-liss").checked;
+let UID = 0; const UIDS = new WeakMap(), RCACHE = {};
+const uidDe = o => { if (!o || typeof o !== "object") return 0; if (!UIDS.has(o)) UIDS.set(o, ++UID); return UIDS.get(o); };
+// lab : étiquette par maille (0 = rien) ; pal[k] = [r, g, b, alpha] ; image refaite seulement si son contenu a changé (cle)
+function peindreClasses(id, cle, lab, pal){
+ const k2 = cle + "|" + uidDe(Z) + "|" + lisse(); if (RCACHE[id] === k2 && map.getSource(id)) return; RCACHE[id] = k2;
+ const n = Z.n, N = n*n; let any = false; if (lab) for (let c = 0; c < N; c++) if (lab[c]) { any = true; break; }
+ let A;
+ if (!any) A = canvasImg(1);
+ else if (!lisse()) { A = canvasImg(n); const d = A.im.data; for (let c = 0; c < N; c++) { const col = pal[lab[c]]; if (col) setPx(d, c, col, col[3]); } }
+ else { const C = RT.tailleLisse(n), up = RT.plusFort(RT.champsDe(lab, n, pal.length, true), n, C, 0, 0); A = canvasImg(C); const d = A.im.data;
+  for (let q = 0; q < C*C; q++) { const col = pal[up[q]]; if (col) setPx(d, q, col, col[3]); } }
+ A.g.putImageData(A.im, 0, 0); setImage(id, A.c, +$("op").value, "ring");
+}
 const setPx = (im, c, col, al) => { const k = c*4; im[k] = col[0]; im[k+1] = col[1]; im[k+2] = col[2]; im[k+3] = al; };
 let markers = [];
 const mk = (ll, cls, txt, title, onclick, drag) => { const el = document.createElement("div"); el.className = "mk " + cls; el.textContent = txt; if (title) el.title = title;
@@ -816,20 +879,31 @@ function renderAll(){
  map.getSource("frame").setData(lineFeat(ring(Z.b)));
  const R = RESEAU, n = Z.n, N = n*n;
  const vueRch = ST.vue.startsWith("top:") || ST.vue === "plan";
- peindre("heat", im => { if (!vueRch || !RCH || RCH.key !== Z.key || !RCH.gainKm2) return; let mx = 0; for (const v of RCH.gainKm2) if (v > mx) mx = v; if (!mx) return; const h = RCH.sp;
-  RCH.cands.forEach((c, k) => { const v = RCH.gainKm2[k]; if (v <= 0) return; const col = heat(v/mx), i0 = (c % n) - (c % n) % h, j0 = ((c/n) | 0) - ((c/n) | 0) % h;
-   for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < h; dx++) { const i = i0 + dx, j = j0 + dy; if (i < n && j < n) setPx(im, j*n + i, col, 120); } }); });
- peindre("vu", im => { if (!R || R.cnt.length !== N) return; const tr = $("lay-trous").checked, sel = ST.trou != null && R.trous ? R.trous.lab : null;
-  if (R.mode === "cb") { if (!CBR || CBR.manque || CBR.cb.classe.length !== N) return; const P = COL_CB[CBR.vue], K = CBR.cb.classe;   // positions de tir par classe
-   for (let c = 0; c < N; c++) { const k = K[c]; if (!k || (k === 1 && !tr)) continue; setPx(im, c, P[k], k === 4 ? 70 : 140); } return; }
-  if (R.mode === "ennemi") {   // vu par l'ennemi (rouge), défilé (vert), hors de portée (sans couleur)
-   for (let c = 0; c < N; c++) { if (R.cnt[c]) setPx(im, c, R.cnt[c] > 1 ? [150, 0, 0] : [220, 40, 40], R.cnt[c] > 1 ? 165 : 130);
-    else if (tr && R.env[c]) setPx(im, c, sel && sel[c] === ST.trou ? [255, 160, 0] : [46, 160, 67], sel && sel[c] === ST.trou ? 210 : 130); }
-   return; }
-  for (let c = 0; c < N; c++) { if (R.cnt[c]) setPx(im, c, R.cnt[c] > 1 ? [120, 30, 200] : [20, 90, 255], R.cnt[c] > 1 ? 165 : 130);
-   else if (R.neuf[c]) setPx(im, c, [46, 160, 67], 185);
-   else if (tr && R.env[c]) setPx(im, c, sel && sel[c] === ST.trou ? [255, 120, 0] : [220, 40, 40], sel && sel[c] === ST.trou ? 210 : 140); } });
- peindre("floor", im => { if (!R || R.plancher.length !== N) return; for (let c = 0; c < N; c++) { const v = R.plancher[c]; if (v !== Infinity) setPx(im, c, COL_PL[MR.classePlancher(v)], 190); } });
+ // qualité des emplacements (en consultant les emplacements proposés) : 5 paliers de surface nouvelle, par carré de recherche
+ { let lab = null, mx = 0; const okH = vueRch && RCH && RCH.key === Z.key && RCH.gainKm2;
+  if (okH) for (const v of RCH.gainKm2) if (v > mx) mx = v;
+  if (okH && mx) { lab = new Uint8Array(N); const h = RCH.sp;
+   RCH.cands.forEach((c, k) => { const v = RCH.gainKm2[k]; if (v <= 0) return; const q = 1 + Math.min(4, Math.floor(v/mx*5)), i0 = (c % n) - (c % n) % h, j0 = ((c/n) | 0) - ((c/n) | 0) % h;
+    for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < h; dx++) { const i = i0 + dx, j = j0 + dy; if (i < n && j < n) lab[j*n + i] = q; } }); }
+  peindreClasses("heat", "h:" + (lab ? uidDe(RCH) : 0), lab, [null].concat(COL_HEAT.map(c => c.concat(140)))); }
+ // vu / non vu (ou positions de tir par classe) et trous
+ { const tr = $("lay-trous").checked, sel = ST.trou != null && R && R.trous ? R.trous.lab : null; let lab = null, pal = [null];
+  if (R && R.cnt.length === N) {
+   if (R.mode === "cb") { if (CBR && !CBR.manque && CBR.cb.classe.length === N) { const K = CBR.cb.classe, P = COL_CB[CBR.vue]; lab = new Uint8Array(N);
+     pal = [null, P[1].concat(140), P[2].concat(140), P[3].concat(140), P[4].concat(80)];
+     for (let c = 0; c < N; c++) { const k = K[c]; if (k && (k !== 1 || tr)) lab[c] = k; } } }
+   else if (R.mode === "ennemi") { lab = new Uint8Array(N); pal = [null, COUL.ennVu, COUL.ennVuPlus, COUL.defile, COUL.defileSel];   // vu par l'ennemi (rouge), défilé (vert), hors de portée (sans couleur)
+    for (let c = 0; c < N; c++) lab[c] = R.cnt[c] > 1 ? 2 : R.cnt[c] ? 1 : tr && R.env[c] ? (sel && sel[c] === ST.trou ? 4 : 3) : 0; }
+   else { lab = new Uint8Array(N); pal = [null, COUL.vu, COUL.vuPlus, COUL.neuf, COUL.trou, COUL.trouSel];
+    for (let c = 0; c < N; c++) lab[c] = R.cnt[c] > 1 ? 2 : R.cnt[c] ? 1 : R.neuf[c] ? 3 : tr && R.env[c] ? (sel && sel[c] === ST.trou ? 5 : 4) : 0; } }
+  peindreClasses("vu", ["v", uidDe(R), uidDe(CBR), tr, ST.trou].join(":"), lab, pal); }
+ // plancher de détection (avec l'emplacement proposé s'il est consulté)
+ { const PL = R ? (R.avec ? R.avec.plancher : R.plancher) : null; let lab = null;
+  if (PL && PL.length === N) { lab = new Uint8Array(N); for (let c = 0; c < N; c++) { const v = PL[c]; if (v !== Infinity) lab[c] = 1 + MR.classePlancher(v); } }
+  peindreClasses("floor", "f:" + uidDe(R), lab, [null].concat(COL_PL.map(c => c.concat(190)))); }
+ // eau (bleu, réservé) : cours d'eau, plans d'eau (zone terrain), mer (grande zone)
+ { if (!Z.labEau) { Z.labEau = new Uint8Array(N); for (let c = 0; c < N; c++) if (Z.eau(c)) Z.labEau[c] = 1; }
+  peindreClasses("eau", "e", Z.labEau, [null, COUL.eau]); }
  // portées et secteurs (portée de détection pour la cible choisie)
  const cib = cibleCour(), feats = [], featsP = [], proj = CB() ? sysCour().projectile : null;
  for (const r of postes()) { const f0 = fiche(r.type), cp = proj && MR.cibleProjectile(f0, proj), s = proj ? (cp ? MR.site(f0, r, cp.id, 0) : null) : MR.site(f0, r, cib.id, 0); if (s) { feats.push(secteurFeat(r.ll, s.max_m, s.secteur_deg, s.orient_deg)); if (s.min_m > 0) feats.push(secteurFeat(r.ll, s.min_m, 360, 0)); }
@@ -865,39 +939,55 @@ function renderAll(){
  map.getSource("traj").setData(FC(ft));
  visibility();
 }
-const COL_CB = {ennemi:[null, [46, 160, 67], [245, 150, 30], [220, 40, 40], [110, 110, 110]], ami:[null, [220, 40, 40], [120, 170, 255], [20, 90, 255], [110, 110, 110]]};
+// contre-batterie : classes 1 à 4 ; vue ennemie (nos tirs) : non repérable vert, peu repérable orange, repérable rouge ;
+// vue amie (notre radar) : non localisé (trou) rouge, peu localisé orange, localisé vert ; objectif hors de portée gris
+const COL_CB = {ennemi:[null, [46, 160, 67], [245, 150, 30], [220, 40, 40], [110, 110, 110]], ami:[null, [220, 40, 40], [245, 150, 30], [46, 160, 67], [110, 110, 110]]};
 function visibility(){
  const has = !!Z, vis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on && has ? "visible" : "none"); };
  const cv = ST.couche === "vu";
- vis("vu", $("lay-vu").checked && cv); vis("floor", $("lay-floor").checked && !cv); vis("heat", $("lay-heat").checked && MODE === "ami"); vis("ring", $("lay-ring").checked); vis("ringP", $("lay-ring").checked); vis("frame", true);
+ vis("vu", $("lay-vu").checked && cv); vis("floor", $("lay-floor").checked && !cv); vis("heat", $("lay-heat").checked && MODE === "ami"); vis("eau", $("lay-eau").checked); vis("ring", $("lay-ring").checked); vis("ringP", $("lay-ring").checked); vis("frame", true);
  vis("itin", $("lay-itin").checked && ENN()); vis("itinR", $("lay-itin").checked && ENN()); vis("itinVu", $("lay-itin").checked && ENN());
  vis("trajL", $("lay-traj").checked && CB()); vis("trajV", $("lay-traj").checked && CB());
  const sites = $("lay-sites").checked; markers.forEach(m => { m.getElement().style.display = sites ? "" : "none"; });
  ["vu","floor","heat"].forEach(id => { if (map.getLayer(id)) map.setPaintProperty(id, "raster-opacity", +$("op").value); });
+ if (map.getLayer("eau")) map.setPaintProperty("eau", "raster-opacity", Math.max(0.5, +$("op").value));
  $("couSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.c === ST.couche));
  legende();
 }
+/* légende sur la carte : mêmes couleurs que la carte ; repliable (repliée par défaut sur téléphone : légende compacte) */
+let LEG_FERME = null;
+const rampe = () => `<div class="lg">${COL_PL.map((c, i) => `<i style="background:${rgb(c)}"></i><small>${libClasse(i)}</small>`).join("")}</div>`;
 function legende(){
- const L = []; if (!Z) { $("legend").style.display = "none"; return; }
- const cib = cibleCour();
- if (CB()) { const sy = sysCour(), v = vueCB(), P = COL_CB[v], sw = k => `<span style="color:rgb(${P[k].join(",")})">■</span> ${clsTxt(k, v)}`;
-  L.push(`<b>Contre-batterie</b> : ${esc(sy.nom)} (${esc(MR.PROJECTILES[sy.projectile])}, ${angleCour() === "haut" ? "tir courbe" : "tir tendu"}) · ${Z.kind === "terrain" ? "relief + forêts + bâti" : "relief seul"}`);
-  if (ST.couche === "vu" && $("lay-vu").checked) L.push(`Positions de tir ${v === "ennemi" ? "amies" : "ennemies"} : ${sw(3)} · ${sw(2)}${$("lay-trous").checked ? " · " + sw(1) : ""} · ${sw(4)}`);
-  if (ST.couche === "plancher" && $("lay-floor").checked) L.push(`Plancher de détection du projectile (m au-dessus du sol) :<div class="lg">${COL_PL.map((c, i) => `<i style="background:rgb(${c.join(",")})"></i><small>${libClasse(i)}</small>`).join("")}</div><span class="small">sans couleur : hors portée ou hors secteur</span>`);
+ const el = $("legend"), L = []; if (!Z) { el.style.display = "none"; return; }
+ const cib = cibleCour(), cv = ST.couche === "vu" && $("lay-vu").checked, cp = ST.couche === "plancher" && $("lay-floor").checked, tr = $("lay-trous").checked, masq = Z.kind === "terrain" ? "relief + forêts + bâti" : "relief seul";
+ const eau = $("lay-eau").checked ? swatch(COUL.eau, Z.kind === "terrain" ? "eau (cours d'eau, plans d'eau)" : "eau (mer, grands plans d'eau)") + (CB() ? " : pas de position de tir" : " : pas de radar") : "";
+ if (CB()) { const sy = sysCour(), v = vueCB(), P = COL_CB[v], sw = k => swatch(P[k], clsTxt(k, v));
+  L.push(`<b>Contre-batterie</b> : ${esc(sy.nom)} (${esc(MR.PROJECTILES[sy.projectile])}, ${angleCour() === "haut" ? "tir courbe" : "tir tendu"}) · ${masq}`);
+  if (cv) L.push(`Positions de tir ${v === "ennemi" ? "amies" : "ennemies"} : ${sw(3)} · ${sw(2)}${tr ? " · " + sw(1) : ""} · ${sw(4)}`);
+  if (cp) L.push(`Plancher de détection du projectile (m au-dessus du sol) :${rampe()}<span class="small">sans couleur : hors portée ou hors secteur</span>`);
   if ($("lay-traj").checked && ST.tir != null) L.push(`Trajectoire (trace au sol, branche montante) : <span style="color:#1d2430">╍</span> non vue · <span style="color:#dc2828">━</span> vue`);
-  $("legend").innerHTML = L.map(x => `<div>${x}</div>`).join(""); $("legend").style.display = "block"; return; }
- L.push(`<b>${esc(cib.nom)}</b> à ${num(cib.h_m)} m au-dessus du sol · ${Z.kind === "terrain" ? "relief + forêts + bâti" : "relief seul"}`);
- if (ENN()) {
-  if (ST.couche === "vu" && $("lay-vu").checked) L.push(`<span style="color:#dc2828">■</span> vu par l'ennemi (<span style="color:#960000">■</span> par plusieurs radars)` + ($("lay-trous").checked ? ` · <span style="color:#2ea043">■</span> défilé (dans la portée, caché)` : "") + ` · sans couleur : hors de portée`);
-  if (ST.couche === "plancher" && $("lay-floor").checked) L.push(`Plancher : hauteur (m au-dessus du sol) sous laquelle on passe sans être vu :<div class="lg">${COL_PL.map((c, i) => `<i style="background:rgb(${c.join(",")})"></i><small>${libClasse(i)}</small>`).join("")}</div><span class="small">sans couleur : hors de portée des radars ennemis</span>`);
+ }
+ else if (ENN()) { L.push(`<b>${esc(cib.nom)}</b> à ${num(cib.h_m)} m au-dessus du sol · ${masq}`);
+  if (cv) L.push(swatch(COUL.ennVu, "vu par l'ennemi") + " (" + swatch(COUL.ennVuPlus, "par plusieurs radars") + ")" + (tr ? " · " + swatch(COUL.defile, "défilé (dans la portée, caché)") + (ST.trou != null ? " · " + swatch(COUL.defileSel, "zone choisie") : "") : "") + " · sans couleur : hors de portée");
+  if (cp) L.push(`Plancher : hauteur (m au-dessus du sol) sous laquelle on passe sans être vu :${rampe()}<span class="small">sans couleur : hors de portée des radars ennemis</span>`);
   if ($("lay-itin").checked && ITIN && !ITIN.manque) L.push(`<span style="color:#1d2430">╍</span> le plus rapide · <span style="color:#2e7d32">━</span> le plus défilé · <span style="color:#dc2828">━</span> tronçon vu`);
-  $("legend").innerHTML = L.map(x => `<div>${x}</div>`).join(""); $("legend").style.display = "block"; return; }
- if (ST.couche === "vu" && $("lay-vu").checked) L.push(`<span style="color:#1e64ff">■</span> vu · <span style="color:#781ec8">■</span> vu par plusieurs radars` + (RESEAU && RESEAU.nbApercu ? ` · <span style="color:#2ea043">■</span> ajouté par l'emplacement proposé` : "") + ($("lay-trous").checked ? ` · <span style="color:#dc2828">■</span> trou (dans la portée, non vu)` : ""));
- if (ST.couche === "plancher" && $("lay-floor").checked) L.push(`Plancher de détection (m au-dessus du sol) :<div class="lg">${COL_PL.map((c, i) => `<i style="background:rgb(${c.join(",")})"></i><small>${libClasse(i)}</small>`).join("")}</div><span class="small">sans couleur : hors portée ou hors secteur</span>`);
- if ($("lay-heat").checked && RCH && RCH.key === Z.key && (ST.vue.startsWith("top:") || ST.vue === "plan")) { let mx = 0; for (const v of RCH.gainKm2 || []) if (v > mx) mx = v; L.push(`Emplacements : <span style="color:#f28c28">■</span> peu → <span style="color:#9c1c1c">■</span> beaucoup de surface nouvelle (jusqu'à ${num(mx, 0)} km²)`); }
- $("legend").innerHTML = L.map(x => `<div>${x}</div>`).join(""); $("legend").style.display = "block";
+ }
+ else { L.push(`<b>${esc(cib.nom)}</b> à ${num(cib.h_m)} m au-dessus du sol · ${masq}`);
+  const ap = RESEAU && RESEAU.nbApercu;
+  if (cv) L.push(swatch(COUL.vu, "vu") + " · " + swatch(COUL.vuPlus, "vu par plusieurs radars") + (ap ? " · " + swatch(COUL.neuf, "vu en plus avec l'emplacement proposé") : "") + (tr ? " · " + swatch(COUL.trou, "trou (dans la portée, non vu)") + (ST.trou != null ? " · " + swatch(COUL.trouSel, "trou choisi") : "") : "") + " · sans couleur : hors de portée");
+  if (cp) L.push(`Plancher de détection (m au-dessus du sol)${RESEAU && RESEAU.avec ? ", réseau posé + emplacement proposé" : ""} :${rampe()}<span class="small">sans couleur : hors portée ou hors secteur</span>`);
+  const vr = RCH && RCH.key === Z.key && RCH.cible === D.cible && (ST.vue.startsWith("top:") || ST.vue === "plan");
+  if (vr) L.push(swatch(COUL.propose, ST.vue === "plan" ? "radars du plan proposé (+1, +2…)" : "emplacements proposés (1, 2…)"));
+  if ($("lay-heat").checked && vr) { let mx = 0; for (const v of RCH.gainKm2 || []) if (v > mx) mx = v; L.push(`Qualité des emplacements : <span class="sw" style="background:${degrade(COL_HEAT)};width:40px"></span> peu → beaucoup de surface nouvelle (jusqu'à ${num(mx, 0)} km²)`); }
+ }
+ if (eau) L.push(eau);
+ const ferme = LEG_FERME == null ? PHONE() : LEG_FERME;
+ el.innerHTML = `<div class="lg-t" title="${ferme ? "Afficher" : "Replier"} la légende"><span>Légende</span><button type="button" aria-expanded="${!ferme}">${ferme ? "▸ afficher" : "▾ replier"}</button></div><div class="lg-c">${L.map(x => `<div>${x}</div>`).join("")}</div>`;
+ el.classList.toggle("ferme", ferme); el.style.display = "block";
+ el.querySelector(".lg-t").onclick = () => { LEG_FERME = !ferme; legende(); };
 }
-["lay-vu","lay-trous","lay-floor","lay-heat","lay-ring","lay-sites","lay-itin","lay-traj"].forEach(id => $(id).onchange = () => { if (id === "lay-floor" && $(id).checked) ST.couche = "plancher"; if (id === "lay-vu" && $(id).checked) ST.couche = "vu"; if (id === "lay-trous") renderAll(); else visibility(); });
+["lay-vu","lay-trous","lay-floor","lay-heat","lay-ring","lay-sites","lay-itin","lay-traj","lay-eau"].forEach(id => $(id).onchange = () => { if (id === "lay-floor" && $(id).checked) ST.couche = "plancher"; if (id === "lay-vu" && $(id).checked) ST.couche = "vu"; if (id === "lay-trous") renderAll(); else visibility(); });
+$("lay-liss").onchange = () => { D.lisse = $("lay-liss").checked; saveD(); renderAll(); };
 $("op").oninput = visibility;
 $("couSeg").querySelectorAll("button").forEach(b => b.onclick = () => { ST.couche = b.dataset.c; if (ST.couche === "plancher") $("lay-floor").checked = true; else $("lay-vu").checked = true; visibility(); saveWork(); });
 
@@ -920,7 +1010,10 @@ function resultsHTML(){
  if (!postes().length) H.push(`<div class="empty">Aucun radar posé : onglet « 1. Réseau », ou cherchez les meilleurs emplacements (onglet « 2. Chercher »).</div>`);
  else if (!R || R.cible.id !== cib.id) H.push(`<div class="empty">Calcul en cours…</div>`);
  else {
-  H.push(`<div class="card ${ST.vue === "reseau" ? "sel" : ""}" data-vue="reseau"><div class="t">Vu : ${num(R.vuKm2, 0)} km² (${num(R.vuPct, 0)} % de la zone)</div><span class="small">Dans la portée des radars : ${num(R.envKm2, 0)} km² · <b>trous : ${num(R.trousKm2, 0)} km²</b> (${R.trous.liste.length} trou${R.trous.liste.length > 1 ? "s" : ""}${R.trous.petits ? ", plus " + R.trous.petits + " petits" : ""})</span></div>`);
+  // chiffres du réseau POSÉ seuls ; ceux avec l'emplacement consulté à part (jamais mêlés)
+  const quoiAp = ST.vue === "plan" ? "le plan proposé" : ST.vue === "test" ? "le point testé" : "l'emplacement proposé";
+  H.push(`<div class="card ${ST.vue === "reseau" ? "sel" : ""}" data-vue="reseau"><div class="t" id="totPose">Réseau posé : vu ${num(R.vuKm2, 0)} km² (${num(R.vuPct, 0)} % de la zone)</div><span class="small">Dans la portée des radars posés : ${num(R.envKm2, 0)} km² · <b>trous : ${num(R.trousKm2, 0)} km²</b> (${R.trous.liste.length} trou${R.trous.liste.length > 1 ? "s" : ""}${R.trous.petits ? ", plus " + R.trous.petits + " petit" + (R.trous.petits > 1 ? "s" : "") : ""})</span>
+   ${R.avec ? `<div class="small" id="totAvec" style="margin-top:4px;border-top:1px dashed #c5ccd6;padding-top:3px"><b>Avec ${quoiAp} (+${num(R.avec.ajoutKm2, 0)} km²)</b> : vu ${num(R.avec.vuKm2, 0)} km² (${num(R.avec.vuPct, 0)} % de la zone) · dans la portée ${num(R.avec.envKm2, 0)} km² · trous ${num(R.avec.trousKm2, 0)} km²</div>` : ""}</div>`);
   R.info.forEach(x => { const nom = esc(nomRadar(x.r)) + " " + esc(x.f ? x.f.nom : x.r.type);
    if (x.hors) H.push(`<div class="warn">${nom} : hors de la zone, non compté.</div>`);
    else if (!x.s) H.push(`<div class="small">${nom} : <b>ne voit pas la cible « ${esc(cib.nom)} »</b>.</div>`);
@@ -1000,6 +1093,10 @@ function resultsCB(H){
   else if (x.s) { const val = x.f.cibles[x.cp.id]; H.push(`<div class="small">${nom}${st} : ${esc(MR.PROJECTILES[X.proj])} vus jusqu'à ${num(x.s.max_m/1000)} km ${fb(val.fiab)}${srcLien(val)}${x.cp.repli ? " (valeur des obus d'artillerie)" : ""}${x.s.connue ? "" : " · <b>portée inconnue pour ce projectile : portée maximale utilisée (" + (v === "ennemi" ? "prudent" : "optimiste") + ")</b>"} · secteur ${num(x.s.secteur_deg, 0)}°</div>`); } });
  if (X.manque) { H.push(`<div class="warn">${esc(X.manque)}</div>`); H.push("</div>"); return H.join(""); }
  const k = X.cb.km2, tot = k.non + k.peu + k.vu + k.hors + k.sans, pc = x => num(tot ? x/tot*100 : 0, 0), cl = (c, t) => `<span class="cls cls-${c}">${t}</span>`;
+ // synthèse en tête quand aucune position n'échappe au repérage (sinon l'information se perd dans la liste)
+ if (!(k.non > 0)) H.push(`<div class="card" id="cbSynthese" style="cursor:default;border-left:4px solid #c62828"><b>${v === "ennemi" ? "Aucune position de tir non repérable" : "Aucune position de tir ennemie non localisée"}</b> ${v === "ennemi"
+  ? `pour ${esc(X.sys.nom)} vers ${X.visee === "azimut" ? "cet azimut" : "cet objectif"} : toutes les positions d'où le tir est possible sont vues par les radars ennemis (repérable ${num(k.vu, 0)} km², peu repérable ${num(k.peu, 0)} km²). Essayez un autre angle, un autre système ou un autre objectif ; les positions les moins exposées sont listées ci-dessous.`
+  : `: notre radar voit les tirs de ${esc(X.sys.nom)} depuis toutes les positions d'où ils sont possibles (localisé ${num(k.vu, 0)} km², peu localisé ${num(k.peu, 0)} km²).`}</div>`);
  H.push(`<h2>Positions de tir ${v === "ennemi" ? "amies" : "ennemies"} <abbr title="${esc(GLOSS["Repérable, peu repérable, non repérable"])}">?</abbr></h2>
   <div class="card ${ST.tir == null ? "sel" : ""}" data-tirall="1"><div class="t">${cl(3, clsTxt(3, v))} ${num(k.vu, 0)} km² (${pc(k.vu)} %) · ${cl(2, clsTxt(2, v))} ${num(k.peu, 0)} km²</div>
   <span class="small">${cl(1, clsTxt(1, v))} <b>${num(k.non, 0)} km²</b> (${pc(k.non)} %) · ${cl(4, clsTxt(4, v))} ${num(k.hors, 0)} km²${k.sans ? " · eau ou mer : " + num(k.sans, 0) + " km²" : ""}</span>
@@ -1015,10 +1112,10 @@ function resultsCB(H){
  H.push("</div>"); return H.join("");
 }
 function choisirTir(c){ ST.tir = c; renderAll(); results(); saveWork(); if (PHONE()) { if (window.openPane && document.body.classList.contains("sheet")) openPane("res"); } else ouvrirOnglet("res"); flyTo(gLL(Z, c), Z.kind === "terrain" ? 12 : 9); }
-function poserObj(p){ if (!Z) return; memo(); ET.cb[vueCB()].obj = [p[0], p[1]]; if (viseeCour() === "azimut") { D.cb[vueCB() === "ennemi" ? "visee_ennemi" : "visee_ami"] = "objectif"; saveD(); montrerReglages(); } ST.tir = null; changer(); majObj(); }
+function poserObj(p){ if (!Z) return; memo(); ET.cb[vueCB()].obj = [p[0], p[1]]; if (tool === "obj") { tool = "info"; drawTools(); } if (viseeCour() === "azimut") { D.cb[vueCB() === "ennemi" ? "visee_ennemi" : "visee_ami"] = "objectif"; saveD(); montrerReglages(); } ST.tir = null; changer(); majObj(); }
 function majObj(){ const o = ET.cb[vueCB()].obj; if ($("cbObjInfo")) $("cbObjInfo").innerHTML = o ? pos(o) : "<i>non posé</i>"; }
 function results(){
- $("resBody").innerHTML = resultsHTML(); const body = $("resBody");
+ $("resBody").innerHTML = tt(resultsHTML()); const body = $("resBody");
  body.querySelectorAll(".card[data-vue]").forEach(c => c.onclick = e => { if (e.target.closest("button")) return; ST.vue = c.dataset.vue; ST.trou = null; recalculer(); results(); saveWork();
   const s = sitesApercu(); if (s.length) flyTo(s[0].ll, 10); });
  body.querySelectorAll(".card[data-trou]").forEach(c => c.onclick = () => { ST.trou = +c.dataset.trou; const t = RESEAU.trous.liste.find(x => x.id === ST.trou); renderAll(); results(); if (t) flyTo(gLL(Z, t.centre), 11); });
@@ -1041,17 +1138,25 @@ const TOOLS_AMI = [["poser","Poser un radar"],["test","Tester ici"],["info","Inf
 const TOOLS_CB = () => [["poser", vueCB() === "ennemi" ? "Poser un radar ennemi" : "Poser notre radar"], ["obj", "Objectif"], ["info", "Infos"]];
 const TOOLS = () => ENN() ? TOOLS_ENN : CB() ? TOOLS_CB() : TOOLS_AMI;
 const HINT = {poser:"Touchez la carte pour poser le radar choisi (onglet « 1. Réseau »). Les radars sont déplaçables ; touchez-en un pour le régler.", test:"Touchez la carte : ce que verrait le radar à poser à cet endroit, pour chaque cible. Le point est déplaçable.", info:"Touchez la carte : altitude, couvert et plancher de détection en ce point.",
- obj:"Touchez la carte pour poser l'objectif des tirs (déplaçable).", infoCB:"Touchez la carte : depuis cette position de tir, la trajectoire est-elle vue ? Pourquoi ?",
+ obj:"Touchez la carte pour poser l'objectif des tirs, ou la zone amie visée (déplaçable).", infoCB:"Touchez la carte : depuis cette position de tir, la trajectoire est-elle vue ? Pourquoi ?",
  A:"Touchez la carte pour poser le départ A de l'itinéraire (déplaçable).", B:"Touchez la carte pour poser l'arrivée B de l'itinéraire (déplaçable).", infoE:"Touchez la carte : vu ou défilé en ce point, et hauteur sous laquelle on passe sans être vu."};
-function drawTools(){
+/* consigne de l'outil : « Cliquez » sur ordinateur (dans le panneau), « Touchez » sur téléphone (bulle unique) ; masquée après la première action sur la carte */
+let consigneOutil = null, consigneFaite = false;
+const texteConsigne = () => tt((CB() && tool === "info" ? HINT.infoCB : CB() && tool === "poser" ? (vueCB() === "ennemi" ? "Touchez la carte pour poser le radar de contre-batterie ennemi choisi (statut, incertitude, orientation : touchez-le pour le régler)." : "Touchez la carte pour poser notre radar ; touchez-le pour orienter son secteur vers l'ennemi.") : ENN() && tool === "info" ? HINT.infoE : ENN() && tool === "poser" ? "Touchez la carte pour poser le radar ennemi choisi, avec son statut et son incertitude (onglet « 1. Réseau »). Déplaçable ; touchez-le pour le régler." : HINT[tool]) || "");
+function consigne(force){ const t = Z ? texteConsigne() : "";
+ if (PHONE()) { $("hint").style.display = "none"; if (t && (force || !consigneFaite)) toast(t, true); return; }
+ $("hint").textContent = t; $("hint").style.display = t && !consigneFaite ? "" : "none"; }
+function actionCarte(){ consigneFaite = true; if (PHONE()) { if (toastConsigne) cacherToast(); } else $("hint").style.display = "none"; }
+function drawTools(force){
  // consigne de pose devenue fausse quand l'outil change (vérification du 13/11/2026 : deux bulles contradictoires sur téléphone)
- { const el = $("toast"); if (el && toastTool !== tool && /^Touchez la carte/.test(el.textContent)) el.style.display = "none"; }
+ if (toastConsigne && toastTool !== tool) cacherToast();
  if (!TOOLS().some(t => t[0] === tool)) tool = "poser";
  $("tools").innerHTML = TOOLS().map(([k, l]) => `<button data-t="${k}" class="${k === tool ? "on" : ""}">${l}</button>`).join("");
- $("tools").querySelectorAll("button").forEach(b => b.onclick = () => { tool = b.dataset.t; drawTools(); });
- $("hint").textContent = (CB() && tool === "info" ? HINT.infoCB : CB() && tool === "poser" ? (vueCB() === "ennemi" ? "Touchez la carte pour poser le radar de contre-batterie ennemi choisi (statut, incertitude, orientation : touchez-le pour le régler)." : "Touchez la carte pour poser notre radar ; touchez-le pour orienter son secteur vers l'ennemi.") : ENN() && tool === "info" ? HINT.infoE : ENN() && tool === "poser" ? "Touchez la carte pour poser le radar ennemi choisi, avec son statut et son incertitude (onglet « 1. Réseau »). Déplaçable ; touchez-le pour le régler." : HINT[tool]) || ""; $("hint").style.display = "";
- clearTimeout(window._hintT); if (PHONE()) window._hintT = setTimeout(() => { $("hint").style.display = "none"; }, 6000);
+ $("tools").querySelectorAll("button").forEach(b => b.onclick = () => choisirOutil(b.dataset.t, false));
+ if (force || tool !== consigneOutil) { consigneOutil = tool; consigneFaite = false; consigne(force); } else consigne();
 }
+// choix d'un outil (barre d'outils, boutons « Poser… ») : consigne montrée de nouveau ; sur téléphone, la feuille se ferme pour libérer la carte
+function choisirOutil(k, fermer = true){ tool = k; drawTools(true); if (fermer && PHONE() && window.closeSheet) closeSheet(); }
 function drawModes(){
  $("modeSeg").innerHTML = Object.entries(MODES).map(([k, m]) => `<button data-m="${k}" class="${k === MODE ? "on" : ""} ${m.actif ? "" : "avenir"}" ${m.actif ? "" : "disabled"} title="${esc(m.texte)}">${esc(m.nom)}${m.actif ? "" : `<span class="avn"> (à venir)</span>`}</button>`).join("");
  $("modeSeg").querySelectorAll("button:not([disabled])").forEach(b => b.onclick = () => choisirMode(b.dataset.m));
@@ -1073,13 +1178,20 @@ function majMode(){ const e = ENN(), cb = CB(), er = ENNR();
  const tb = document.querySelector(".tabs button[data-tab=cherch]"); if (tb) tb.textContent = e ? "2. Itinéraire" : cb ? "2. Tir" : "2. Chercher";
  const nb = document.querySelector("#navBar button[data-k=cherch]"); if (nb) nb.innerHTML = e ? "<span>🧭</span>Itinéraire" : cb ? "<span>🎯</span>Tir" : "<span>🔎</span>Chercher";
  $("lblTrous").textContent = cb ? (vueCB() === "ennemi" ? "Positions de tir non repérables" : "Positions de tir ennemies non localisées") : e ? "Zones défilées (dans la portée, cachées)" : "Trous du réseau (dans la portée, non vus)";
- $("swTrous").style.background = (cb && vueCB() === "ennemi") || e ? "rgba(46,160,67,.6)" : "rgba(220,40,40,.6)";
+ // pastilles des couches : mêmes couleurs que la carte et la légende
+ $("swTrous").style.background = rgb(cb ? COL_CB[vueCB()][1] : e ? COUL.defile : COUL.trou);
+ $("swVu").style.background = cb ? degrade([COL_CB[vueCB()][3], COL_CB[vueCB()][2], COL_CB[vueCB()][1]]) : rgb(e ? COUL.ennVu : COUL.vu);
+ $("lblVu").textContent = cb ? (vueCB() === "ennemi" ? "Positions de tir : repérables, peu, non repérables" : "Positions de tir ennemies : localisées ou non") : e ? "Vu par l'ennemi / défilé (cible choisie)" : "Vu / non vu (cible choisie)";
+ $("swFloor").style.background = degrade(COL_PL); $("swHeat").style.background = degrade(COL_HEAT);
  $("viderBtn").textContent = er ? "Retirer tous les radars ennemis" : "Retirer tous les radars";
  document.querySelectorAll("input[name=cbv]").forEach(r => r.checked = r.value === vueCB());
  majAB(); majObj(); }
 function testerIci(p){ ST.test = p; ST.vue = "test"; ST.trou = null; recalculer(); results(); saveWork(); }
 function onMapClick(ll){
- if (!Z) return; const c = gCell(Z, ll.lng, ll.lat); if (c < 0) return; const p = [ll.lng, ll.lat];
+ if (!Z) return toast(PHONE() ? "Aucune zone ouverte : ouvrez une zone de l'outil terrain ou le terrain de démonstration (onglet « Zone »), ou chargez le relief d'une grande zone."
+  : "Aucune zone ouverte : ouvrez d'abord une zone de l'outil terrain ou le terrain de démonstration, ou chargez le relief d'une grande zone (en haut du panneau).");
+ const c = gCell(Z, ll.lng, ll.lat); if (c < 0) return toast("Hors de la zone : touchez la carte dans le cadre en pointillés."); const p = [ll.lng, ll.lat];
+ actionCarte();
  if (tool === "A" || tool === "B") return poserAB(tool, p);
  if (tool === "obj" && CB()) return poserObj(p);
  if (tool === "info" && CB()) { ST.tir = c; renderAll(); results(); const X = CBR, k = X && !X.manque ? X.cb.classe[c] : null, pl = RESEAU && RESEAU.mode === "cb" ? RESEAU.plancher[c] : null;
@@ -1107,7 +1219,7 @@ function onMapClick(ll){
 /* ---------- réglages ---------- */
 function infoCible(){ const c = cibleCour(); $("cibleInfo").innerHTML = `${num(c.h_m)} m au-dessus du sol (${esc(c.note || "")}) ; la cible suit le relief. Hauteurs modifiables dans la bibliothèque.`; }
 function infoType(f){ if (!f) return ""; const sec = MR.val(f.secteur_deg), p = MR.portees(f, D.cible);
- return `${esc(MR.ROLES[f.role])} · ${esc(f.niveau || "")}<br>Portée ${valTxt(f.portee_min_km, "km")} à ${valTxt(f.portee_max_km, "km")} ${fb(f.portee_max_km.fiab)}${srcLien(f.portee_max_km)} · secteur ${sec == null ? "inconnu (360° supposé)" : num(sec, 0) + "°"} ${fb(f.secteur_deg.fiab)} · antenne ${valTxt(f.antenne_m, "m")} ${fb(f.antenne_m.fiab)}
+ return `${esc(MR.ROLES[f.role])} · ${esc(f.niveau || "")}<br>Portée : ${valTxt(f.portee_min_km, "km", "?")} à ${valTxt(f.portee_max_km, "km", "?")} ${fb(f.portee_max_km.fiab)}${srcLien(f.portee_max_km)} · secteur ${sec == null ? "inconnu (360° supposé)" : num(sec, 0) + "°"} ${fb(f.secteur_deg.fiab)} · antenne ${valTxt(f.antenne_m, "m")} ${fb(f.antenne_m.fiab)}
   <br>Cible choisie : ${p ? "détectée jusqu'à " + num(p.max_m/1000) + " km " + fb(p.val.fiab) + srcLien(p.val) + (p.connue ? "" : " (portée inconnue : maximale utilisée)") : "<b>non vue par ce radar</b>"}`; }
 function montrerReglages(){
  const opt = (L, v) => L.map(f => `<option value="${esc(f.id)}" ${f.id === v ? "selected" : ""}>${esc(f.nom)}</option>`).join("");
@@ -1129,7 +1241,7 @@ function montrerReglages(){
  $("rchOrient").value = D.recherche.orient_deg; $("rchNb").value = String(D.recherche.nb); $("rchCompl").checked = !!D.recherche.complement;
  $("rchOrRow").style.display = (MR.val(fiche(D.recherche.type).secteur_deg) || 360) < 360 ? "" : "none";
  $("kRef").value = D.refraction_k; $("hForet").value = D.hauteur_foret_m; $("hBati").value = D.hauteur_bati_m; $("couvChk").checked = !!D.couvert;
- $("rdTaille").value = String(D.taille_km); infoMaille(); infoCible();
+ $("rdTaille").value = String(D.taille_km); infoMaille(); infoCible(); $("lay-liss").checked = D.lisse !== false;
  const f = fiche(D.recherche.type); $("rchInfo").innerHTML = f ? `Horizon en terrain plat (antenne ${valTxt(f.antenne_m, "m")}, cible ${num(cibleCour().h_m)} m) : ${num(MR.horizonKm(MR.val(f.antenne_m) || 0, cibleCour().h_m, D.refraction_k))} km.` : "";
 }
 // réglages du mode Contre-batterie (onglet « 2. Tir ») : système (valeurs sourcées, portées modifiables), angle, direction, temps vu minimal
@@ -1168,12 +1280,12 @@ function onReglage(e){ const avant = sigMasques(), sup = D.ennemi.supposes; lire
  else if (e && ["itArme", "itPen"].includes(e.target.id)) itinRecalc();
  results(); listeRadars(); }
 ["poseSel","rchType","rchOrient","rchNb","rchCompl","kRef","hForet","hBati","couvChk","ennStatut","ennIncert","ennSupp","itArme","itPen","cbSys","cbAngle","cbVisee","cbAz","cbPortee","cbDuree"].forEach(id => $(id).onchange = onReglage);
-$("cbObjBtn").onclick = () => { if (viseeCour() !== "objectif") return; tool = "obj"; drawTools(); if (PHONE()) closeSheet(); toast("Touchez la carte pour poser " + (vueCB() === "ennemi" ? "l'objectif de nos tirs." : "la zone amie visée par l'ennemi.")); };
+$("cbObjBtn").onclick = () => { if (viseeCour() !== "objectif") return; choisirOutil("obj"); };
 $("cbBtn").onclick = () => { if (!Z) return status("Ouvrez d'abord une zone.", true); lireReglages(); saveD(); CBR = null; recalculer(); if (PHONE()) openPane("res"); else ouvrirOnglet("res"); };
 $("itPen").oninput = () => { D.ennemi.penalite = MR.PENALITES[+$("itPen").value] || 20; $("itPenTxt").textContent = "Une minute sous vue radar compte pour " + D.ennemi.penalite + " minute" + (D.ennemi.penalite > 1 ? "s" : "") + (D.ennemi.penalite === 1 ? " (pénalité nulle)" : "") + "."; };
 $("cibleSel").onchange = () => choisirCible($("cibleSel").value);
-$("poseBtn").onclick = () => { tool = "poser"; drawTools(); if (PHONE()) closeSheet(); toast("Touchez la carte pour poser : " + fiche(typePose()).nom + "."); };
-["A", "B"].forEach(k => $("pos" + k).onclick = () => { tool = k; drawTools(); if (PHONE()) closeSheet(); toast(k === "A" ? "Touchez la carte pour poser le départ A." : "Touchez la carte pour poser l'arrivée B."); });
+$("poseBtn").onclick = () => choisirOutil("poser");
+["A", "B"].forEach(k => $("pos" + k).onclick = () => choisirOutil(k));
 $("itBtn").onclick = () => { const it = itinAB(); if (!Z) return status("Ouvrez d'abord une zone.", true); if (!it.A || !it.B) return status("Posez d'abord le départ A et l'arrivée B.", true); lireReglages(); saveD(); ITIN = null; itinRecalc(); };
 // mobilité de l'itinéraire : moteur terrain (zone terrain) ou simplifiée, relief seul (grande zone : valeurs fictives modifiables)
 function mobInfo(){ const el = $("itMob"); if (!el) return;
@@ -1216,7 +1328,21 @@ $("gear").onclick = ouvrirBib; $("bibBtn").onclick = e => { e.preventDefault(); 
 $("drawerClose").onclick = () => $("drawer").classList.remove("on");
 
 /* ---------- zone : terrain ou grande zone ---------- */
+/* ordinateur : une fois la zone ouverte, l'en-tête (présentation, choix de zone, masques) se replie en une ligne « Zone : … [changer] » */
+let ENTETE_OUVERT = false, DEMO = false;
+function majEntete(){
+ const zl = $("zoneLigne"), ouvert = !Z || ENTETE_OUVERT || PHONE();
+ $("entete").style.display = ouvert ? "" : "none";
+ if (!Z) { zl.innerHTML = ""; zl.style.display = "none"; return; }
+ const quoi = Z.kind === "terrain" ? `« ${esc(Z.nom)} »${DEMO ? " (démonstration)" : ""}, zone terrain, maille ${num(Z.cell, 0)} m` : `grande zone, ${esc(Z.nom)}`;
+ zl.style.display = ""; zl.innerHTML = `<span><b>Zone :</b> ${quoi} · masques : ${Z.kind === "terrain" ? "relief + forêts + bâti" : "relief seul"}</span><a href="#" id="zoneChg">${ouvert ? "replier" : "changer"}</a>`;
+ $("zoneChg").onclick = e => { e.preventDefault(); ENTETE_OUVERT = !ouvert; majEntete(); PAN.placer(); };
+}
+// liste des zones : la zone ouverte depuis un fichier (ou la démonstration) y figure, nommée comme telle
+function majZoneSel(){ const sel = $("zoneSel"); if (!sel) return; const o = sel.querySelector("option[data-fichier]"); if (o) o.remove();
+ if (G && KEY && KEY.startsWith("fichier:")) { const x = document.createElement("option"); x.value = ""; x.dataset.fichier = "1"; x.textContent = G.nom + (DEMO ? " (démonstration)" : " (fichier)"); sel.insertBefore(x, sel.firstChild); sel.value = ""; } }
 function drawUI(){
+ majEntete();
  document.querySelectorAll("input[name=zm]").forEach(r => r.checked = r.value === ZM);
  $("boxTerrain").style.display = ZM === "terrain" ? "" : "none"; $("boxGrande").style.display = ZM === "grande" ? "" : "none"; $("boxCouv").style.display = ZM === "terrain" ? "" : "none";
  $("masque").innerHTML = masqueTexte(); $("masque").className = ZM === "grande" ? "grande" : "";
@@ -1237,20 +1363,21 @@ function drawUI(){
 function fitData(){ if (Z && map.fitBounds) map.fitBounds([[Z.b.w, Z.b.s], [Z.b.e, Z.b.n]], {padding:fitPad(), duration:0}); }
 async function choisirZone(m, cadrer){
  ZM = m; closePopup(); if (m === "terrain" && !G) await ouvrirZoneCourante(true);
- construireZ(); RESEAU = null; ITIN = null; CBR = null; ST.trou = null; if (ST.tir != null && Z && ST.tir >= Z.n*Z.n) ST.tir = null; await chargerReseau(); drawUI(); if (cadrer) fitData(); listeRadars(); renderAll(); results(); recalculer(); saveWork();
+ construireZ(); if (Z) { ENTETE_OUVERT = false; consigneOutil = null; drawTools(); } RESEAU = null; ITIN = null; CBR = null; ST.trou = null; if (ST.tir != null && Z && ST.tir >= Z.n*Z.n) ST.tir = null; await chargerReseau(); drawUI(); if (cadrer) fitData(); listeRadars(); renderAll(); results(); recalculer(); saveWork();
 }
 document.querySelectorAll("input[name=zm]").forEach(r => r.onchange = () => choisirZone(r.value, true));
 function ouvrirOnglet(k){ const b = document.querySelector(`.tabs button[data-tab="${k}"]`); if (b) b.click(); }
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id === "tab-" + b.dataset.tab)); });
-$("glossBtn").onclick = e => { e.preventDefault(); $("modal").classList.add("on"); };
+$("glossBtn").onclick = e => { e.preventDefault(); glossaire(); $("modal").classList.add("on"); };
 $("modalClose").onclick = () => $("modal").classList.remove("on");
 CG.barreCoord(map, ll => { if (!Z) return ""; const c = gCell(Z, ll.lng, ll.lat); if (c < 0) return "hors zone";
  const pl = RESEAU && RESEAU.plancher[c]; return "sol " + num(Z.el[c], 0) + " m" + (Z.couv && Z.couv[c] ? " (couvert " + num(Z.couv[c], 0) + " m)" : "") + (pl != null ? " · plancher " + (pl === Infinity ? "hors portée" : num(pl, 0) + " m") : ""); });
 /* raccourcis clavier (hors champs de saisie) : Échap, 1 à 3 (4 en mode Ennemi) = outils de la barre, Ctrl+Z = annuler */
 document.addEventListener("keydown", e => {
- if (!CG.horsSaisie(e)) { if (e.key === "Escape") e.target.blur(); return; }
+ // Échap dans un champ de la fenêtre d'un radar : la saisie est prise en compte (perte du focus) et la fenêtre se ferme au premier appui
+ if (!CG.horsSaisie(e)) { if (e.key === "Escape") { const dansPopup = e.target.closest && e.target.closest(".maplibregl-popup"); e.target.blur(); if (dansPopup && popup) closePopup(); } return; }
  if (e.key === "Escape") { if ($("modal").classList.contains("on")) return $("modal").classList.remove("on"); if ($("drawer").classList.contains("on")) return $("drawer").classList.remove("on"); if (popup) return closePopup(); if (PHONE() && document.body.classList.contains("sheet")) return closeSheet(); }
  else if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) { e.preventDefault(); annuler(); }
  else if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[1-4]$/.test(e.key) && TOOLS()[+e.key - 1]) { tool = TOOLS()[+e.key - 1][0]; drawTools(); }
@@ -1266,33 +1393,34 @@ async function listerZones(){
  catch(e) { ZONES = []; }
  ZONES.sort((a, b) => (b.t || 0) - (a.t || 0));
  $("zoneSel").innerHTML = ZONES.length ? ZONES.map(z => `<option value="${esc(z.id)}">${esc(z.nom)} – ${esc(z.date || "")}</option>`).join("") : `<option value="">Aucune zone : analysez-en une dans l'outil terrain</option>`;
- $("zoneOpen").disabled = !ZONES.length;
+ $("zoneOpen").disabled = !ZONES.length; majZoneSel();
 }
 $("zoneOpen").onclick = () => { const z = ZONES.find(x => x.id === $("zoneSel").value); if (z) ouvrir({format:"terrain-gtia-zone", zone:z}); };
 const ZC = "terrain-gtia-zone-courante";
 const zoneCourante = () => { try { return localStorage.getItem(ZC); } catch(e) { return null; } };
 const terrainKey = t => t.format === "terrain-gtia-zone" ? "zone:" + t.zone.id : "fichier:" + (t.nom || "?");
-async function ouvrir(terr){
- TERR = terr; status("Calcul du terrain…"); if (window.closeSheet) closeSheet();
+async function ouvrir(terr, demo){
+ TERR = terr; DEMO = !!demo && terr.format !== "terrain-gtia-zone"; status("Calcul du terrain…"); if (window.closeSheet) closeSheet();
  try {
   if (terr.format === "terrain-gtia-zone") await calculerZoneEtapes(terr.zone, undefined, (t, f) => { status("Calcul du terrain : " + t.toLowerCase() + " (" + Math.round(f*100) + " %)…"); });
   else G = chargerTerrain(terr);   // fichier exporté (v2 ou v3) : même calcul ; P = paramètres du fichier complétés par défaut (moteur)
   KEY = terrainKey(TERR);
   if (KEY.startsWith("zone:")) { try { localStorage.setItem(ZC, KEY.slice(5)); } catch(e) {} if ($("zoneSel")) $("zoneSel").value = KEY.slice(5); }
+  majZoneSel();
   status(`Terrain « ${G.nom} » : ${num(G.n*G.cell/1000)} km, maille ${G.cell} m. ` + CG.fondPourZone(G.b, $("base")));
   await choisirZone("terrain", true);
  } catch(e) { console.error(e); status("Échec : " + e.message, true); }
 }
 async function ouvrirZoneCourante(sansChoix){
  if (G) return; const want = new URLSearchParams(location.search).get("zone") || zoneCourante(), z = ZONES.find(x => x.id === want) || ZONES[0];
- if (!z) { status("Aucune zone enregistrée : analysez-en une dans l'outil terrain, ou ouvrez le terrain de démonstration.", true); return; }
- TERR = {format:"terrain-gtia-zone", zone:z}; status("Calcul du terrain…");
+ if (!z) { status("Aucune zone enregistrée : analysez-en une dans l'outil terrain, ou ouvrez le terrain de démonstration."); return; }   // état vide : en gris, pas une erreur
+ TERR = {format:"terrain-gtia-zone", zone:z}; DEMO = false; status("Calcul du terrain…");
  try { await calculerZoneEtapes(z, undefined, (t, f) => status("Calcul du terrain : " + t.toLowerCase() + " (" + Math.round(f*100) + " %)…")); KEY = terrainKey(TERR);
   status(`Terrain « ${G.nom} » : ${num(G.n*G.cell/1000)} km, maille ${G.cell} m.`); if (!sansChoix) await choisirZone("terrain", true); }
  catch(e) { console.error(e); status("Échec : " + e.message, true); G = null; }
 }
 $("demoBtn").onclick = async e => { e.preventDefault(); status("Chargement du terrain de démonstration…");
- try { const r = await fetch("terrain-demo.json"); if (!r.ok) throw new Error("fichier absent"); ouvrir(await r.json()); }
+ try { const r = await fetch("terrain-demo.json"); if (!r.ok) throw new Error("fichier absent"); ouvrir(await r.json(), true); }
  catch(err) { status("Terrain de démonstration indisponible (" + err.message + ").", true); } };
 
 /* ---------- travail en cours : conservé dans le navigateur (IndexedDB), zone par zone ---------- */
@@ -1413,7 +1541,7 @@ window.documentRadars = documentRadars;   // pour les tests
 $("exp").onclick = async () => {
  if (!Z) return status("Rien à enregistrer : ouvrez une zone.", true);
  if (!ET.ami.radars.length && !ET.ennemi.radars.length && !ET.cb.ennemi.radars.length && !ET.cb.ami.radars.length && !RCH) return status("Rien à enregistrer : posez des radars ou lancez une recherche.", true);
- try { status("Préparation du fichier…"); const doc = await documentRadars(); const nom = "radars-" + String(Z.nom).normalize("NFD").replace(/[^\w]+/g, "-").replace(/^-|-$/g, "").slice(0, 40).toLowerCase() + ".json";
+ try { status("Préparation du fichier…"); const doc = await documentRadars(); const nom = "radars-" + CG.nomFichier(Z.nom) + ".json";   // nom sans accents (commun.js)
   CG.telecharger(nom, JSON.stringify(doc), "application/json"); status("Fichier enregistré : " + nom + " (format radars-gtia v1)."); }
  catch(e) { if (e === ARRETE) return status("Export arrêté."); console.error(e); status("Échec de l'export : " + e.message, true); }
 };
@@ -1464,14 +1592,14 @@ navInit([
   {key:"aff", label:"Affichage", icon:"👁️", activate:() => ouvrirOnglet("aff")}
 ], "terr");
 CG.tuto("radars", "Radars : comment faire", [
-  "Choisissez la zone : « Zone terrain » (relief, forêts, bâti ; radars du GTIA) ou « Grande zone » (relief seul ; radars longue portée).",
+  "Choisissez la zone : « Zone terrain » (relief, forêts, bâti ; radars du GTIA) ou « Grande zone » (relief seul ; radars longue portée). Toutes les commandes sont dans le panneau, à gauche ou en haut (bouton du panneau), repliable.",
   "Choisissez la cible (piéton, véhicule, drone, aéronef…) et le radar à poser ; touchez la carte pour le poser. Mélangez les types.",
   "Lisez la couverture cumulée, les trous du réseau et le plancher de détection (bouton « Plancher »).",
   "« 2. Chercher » propose les meilleurs emplacements et un plan à N radars ; « Ajouter au réseau » les pose.",
   "Mode « Ennemi » : posez les radars ennemis repérés ou supposés ; lisez les zones défilées ; posez un départ A et une arrivée B pour l'itinéraire le plus rapide et le plus défilé.",
   "Mode « Contre-batterie » : posez les radars de contre-batterie ennemis (ou notre COBRA), choisissez le système de tir et l'objectif ; la carte montre d'où nos tirs sont repérés et les meilleures positions de tir.",
   "« Enregistrer (.json) » garde tout le travail (trois modes, bibliothèque, résultats) ; « Ouvrir (.json) » le rouvre, même dans un autre navigateur."
-]);
+].map(tt));
 majMode();
 </script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function(){});</script>

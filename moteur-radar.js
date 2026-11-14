@@ -245,22 +245,32 @@ MR.boucher = (pl, n) => { const add = [];
 
 /* ---------- réseau : couverture cumulée, plancher, trous ---------- */
 // planchers : liste de Float32Array (un par radar qui voit la cible) ; h : hauteur de la cible ; ajout : planchers d'emplacements proposés
+// Les chiffres du RÉSEAU POSÉ (cnt, plancher, env, vuKm2, envKm2, trousKm2, vuPct) ne tiennent JAMAIS compte des emplacements proposés
+// (correction du 14/11/2026 : la portée de l'emplacement consulté entrait dans « dans la portée » et dans les trous du réseau posé).
+// Avec un ajout : neuf (vu par l'emplacement seul), ajoutKm2, et avec = mêmes chiffres pour le réseau posé + l'emplacement proposé.
 MR.reseau = (Z, planchers, h, ajout) => {
  const N = Z.n*Z.n, cnt = new Uint8Array(N), plan = new Float32Array(N).fill(Infinity), env = new Uint8Array(N), neuf = new Uint8Array(N);
  for (const p of planchers) for (let c = 0; c < N; c++) { const v = p[c]; if (v === Infinity) continue; env[c] = 1; if (v < plan[c]) plan[c] = v; if (v <= h && cnt[c] < 255) cnt[c]++; }
- for (const p of ajout || []) for (let c = 0; c < N; c++) { const v = p[c]; if (v === Infinity) continue; env[c] = 1; if (v < plan[c]) plan[c] = v; if (v <= h && !cnt[c]) neuf[c] = 1; }
- const a = Z.cell*Z.cell/1e6; let vu = 0, plus = 0, trou = 0, envS = 0;
- for (let c = 0; c < N; c++) { if (cnt[c]) vu++; if (neuf[c]) plus++; if (env[c]) { envS++; if (!cnt[c] && !neuf[c]) trou++; } }
- return {cnt, plancher:plan, env, neuf, vuKm2:vu*a, ajoutKm2:plus*a, trousKm2:trou*a, envKm2:envS*a, zoneKm2:N*a, vuPct:vu/N*100};
+ const a = Z.cell*Z.cell/1e6; let vu = 0, trou = 0, envS = 0;
+ for (let c = 0; c < N; c++) { if (cnt[c]) vu++; if (env[c]) { envS++; if (!cnt[c]) trou++; } }
+ const R = {cnt, plancher:plan, env, neuf, vuKm2:vu*a, ajoutKm2:0, trousKm2:trou*a, envKm2:envS*a, zoneKm2:N*a, vuPct:vu/N*100, avec:null};
+ if (ajout && ajout.length) {
+  const planA = Float32Array.from(plan), envA = Uint8Array.from(env); let plus = 0, envA_S = 0, trouA = 0;
+  for (const p of ajout) for (let c = 0; c < N; c++) { const v = p[c]; if (v === Infinity) continue; envA[c] = 1; if (v < planA[c]) planA[c] = v; if (v <= h && !cnt[c]) neuf[c] = 1; }
+  for (let c = 0; c < N; c++) { if (neuf[c]) plus++; if (envA[c]) { envA_S++; if (!cnt[c] && !neuf[c]) trouA++; } }
+  R.ajoutKm2 = plus*a;
+  R.avec = {plancher:planA, env:envA, vuKm2:(vu + plus)*a, vuPct:(vu + plus)/N*100, envKm2:envA_S*a, trousKm2:trouA*a, ajoutKm2:plus*a};
+ }
+ return R;
 };
-// trous du réseau : mailles dans la portée d'au moins un radar mais vues par aucun, groupées (8 voisines), les plus grandes d'abord ;
+// trous du réseau POSÉ (emplacements proposés exclus) : mailles dans la portée d'au moins un radar mais vues par aucun, groupées (8 voisines), les plus grandes d'abord ;
 // en mode Ennemi ce sont les zones défilées (plancher_min_m : hauteur sous laquelle une cible passe sans être vue partout dans la zone)
 MR.trous = (Z, R, minMailles) => {
  const n = Z.n, N = n*n, lab = new Int32Array(N), out = [], a = Z.cell*Z.cell/1e6, m0 = minMailles || 2;
- for (let s = 0; s < N; s++) { if (!R.env[s] || R.cnt[s] || R.neuf[s] || lab[s]) continue;
+ for (let s = 0; s < N; s++) { if (!R.env[s] || R.cnt[s] || lab[s]) continue;
   const id = out.length + 1, st = [s]; let nb = 0, si = 0, sj = 0, best = s, bh = -1, bl = Infinity; lab[s] = id;
   while (st.length) { const c = st.pop(), i = c % n, j = (c/n) | 0; nb++; si += i; sj += j; if (R.plancher[c] !== Infinity && R.plancher[c] > bh) { bh = R.plancher[c]; best = c; } if (R.plancher[c] < bl) bl = R.plancher[c];
-   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = i + dx, y = j + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < n && y < n) { const w = y*n + x; if (R.env[w] && !R.cnt[w] && !R.neuf[w] && !lab[w]) { lab[w] = id; st.push(w); } } } }
+   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = i + dx, y = j + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < n && y < n) { const w = y*n + x; if (R.env[w] && !R.cnt[w] && !lab[w]) { lab[w] = id; st.push(w); } } } }
   out.push({id, mailles:nb, km2:nb*a, centre:Math.round(sj/nb)*n + Math.round(si/nb), pire:best, plancher_max_m:bh, plancher_min_m:bl}); }
  const gros = out.filter(t => t.mailles >= m0).sort((x, y) => y.mailles - x.mailles);
  return {liste:gros, lab, petits:out.length - gros.length};

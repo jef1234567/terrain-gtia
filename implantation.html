@@ -11,242 +11,208 @@
 <script src="lib/maplibre-gl.js"></script>
 <script src="commun.js"></script>
 <script src="moteur-terrain.js"></script>
+<script src="rendu-lisse.js"></script>
 <style>
-:root{--rouge:#b3261e;--rouge-f:#8a1c1c;--gris:#5a6474;--bord:#d5dbe3;--fond:#f5f7fa}
+:root{--gris:#5a6474;--bord:#d5dbe3;--fond:#f5f7fa}
 html,body{margin:0;height:100%;font:14px/1.4 system-ui,Segoe UI,Roboto,sans-serif;color:#1d2430}
 #map{position:absolute;inset:0}
 select,button,input,textarea{font:inherit}
 button{cursor:pointer}
 .btn{padding:6px 10px;border:1px solid var(--bord);border-radius:6px;background:var(--fond)}
 .btn:hover{background:#e9edf2}
-.btn.main{background:var(--rouge);color:#fff;border-color:var(--rouge);font-weight:600}
+.btn.main{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+.btn.main:hover{filter:brightness(.93)}
 .btn:disabled{opacity:.5;cursor:default}
 .small{font-size:12px;color:var(--gris)}
 abbr{text-decoration:underline dotted;cursor:help}
-#panel{position:absolute;left:10px;top:10px;bottom:10px;width:380px;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.25);display:flex;flex-direction:column;z-index:3;overflow:hidden}
-#panel header{padding:10px 12px 6px}
-#panel h1{font-size:16px;margin:0}
-.tabs{display:flex;border-bottom:1px solid var(--bord);padding:0 8px}
-.tabs button{flex:1;border:0;background:none;padding:8px 4px;font-weight:600;color:var(--gris);border-bottom:3px solid transparent}
-.tabs button.on{color:var(--rouge-f);border-bottom-color:var(--rouge)}
-.tab{display:none;overflow:auto;padding:10px 12px;flex:1}
+.tabs{display:flex;border-bottom:1px solid var(--bord);margin:6px -12px 0;padding:0 8px}
+.tabs button{flex:1;border:0;background:none;padding:7px 4px;font-weight:600;color:var(--gris);border-bottom:3px solid transparent}
+.tabs button.on{color:var(--accent);border-bottom-color:var(--accent)}
+.tab{display:none}
 .tab.on{display:block}
-h2{font-size:12.5px;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em;color:var(--rouge-f)}
-h2:first-child{margin-top:2px}
+h2{font-size:12.5px;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em;color:#3a4352}
+.tab>h2:first-child,.tab>div:first-child>h2:first-child{margin-top:2px}
 .row{display:flex;gap:8px;align-items:center;margin:5px 0;flex-wrap:wrap}
+.row label{min-width:0}
 .card{border:1px solid var(--bord);border-radius:8px;padding:7px 9px;margin:6px 0;cursor:pointer;background:#fff}
-.card:hover{border-color:var(--rouge);background:#fff8f7}
-.card.sel{border:2px solid var(--rouge);background:#fff3f1}
+.card:hover{border-color:var(--accent);background:#f4f7fe}
+.card.sel{border:2px solid var(--accent);background:#eef3fd}
 .card .t{font-weight:600}
+.card .row{margin:4px 0 0}
+.card .btn{padding:2px 8px;font-size:12px}
 .empty{font-size:12.5px;color:var(--gris);background:var(--fond);border-radius:8px;padding:8px 10px}
-.warn{font-size:12px;color:var(--rouge-f);background:#fdecea;border-radius:6px;padding:5px 8px;margin:6px 0}
-#status{font-size:12px;min-height:16px;margin-top:4px}
-#status.err{color:var(--rouge)}
+.warn{font-size:12px;color:#7a4a00;background:#fff4dc;border-radius:6px;padding:5px 8px;margin:6px 0}
+#status{font-size:12px;min-height:16px;margin:4px 0}
+#status.err{color:#b3261e}
 .lay label{display:block;margin:3px 0}
-.sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:5px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:5px;border:1px solid rgba(0,0,0,.15)}
 .steps{background:var(--fond);border-radius:8px;padding:6px 10px;margin-bottom:6px}
 .steps div{font-size:12.5px;margin:3px 0;color:var(--gris)}
 .steps div.ok{color:#2e7d32}
 .steps div.cur{color:#1d2430;font-weight:600}
-.item{display:flex;gap:6px;align-items:center;border-top:1px solid #e8ecf0;padding:4px 0;font-size:12.5px}
-.item div{flex:1;min-width:0;cursor:pointer}
-.item button{padding:1px 7px}
 .lvl{display:inline-block;font-size:11.5px;font-weight:700;padding:0 7px;border-radius:9px;color:#fff;margin-left:4px}
-.lvl-forte{background:#b71c1c}.lvl-moyenne{background:#e65100}.lvl-faible{background:#78909c}
-table.hor{border-collapse:collapse;width:100%;font-size:12px}
-table.hor td,table.hor th{border-bottom:1px solid #e3e7ec;padding:3px 4px;text-align:left;vertical-align:top}
-table.hor tr.lien{cursor:pointer}
-table.hor tr.lien:hover{background:#fff3f1}
-table.hor td.h{font-weight:700;white-space:nowrap}
-#bar{position:absolute;left:402px;top:10px;right:200px;display:flex;gap:8px;flex-wrap:wrap;z-index:2;pointer-events:none}
-#bar>*{pointer-events:auto}
-.seg{display:flex;background:#fff;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);overflow:hidden}
-.seg button{border:0;background:#fff;padding:7px 11px;font-weight:600;color:#3a4352;border-right:1px solid #e3e7ec}
+.lvl-forte{background:#2e7d32}.lvl-moyenne{background:#8d6e00}.lvl-faible{background:#78909c}
+.seg{display:flex;background:#fff;border-radius:8px;border:1px solid #c5ccd6;overflow:hidden}
+.seg button{border:0;background:#fff;padding:6px 10px;font-weight:600;color:#3a4352;border-right:1px solid #e3e7ec;flex:1;white-space:nowrap}
 .seg button:last-child{border-right:0}
-.seg button:disabled{opacity:.4;cursor:default}
-.seg.tools button.on{background:#ffd54f;color:#1d2430}
-#terBtn.on{background:#2e7d32;color:#fff}
-#gear{position:absolute;right:10px;top:10px;z-index:3;padding:8px 12px;border:0;border-radius:8px;background:#1d2430;color:#fff;font-weight:600;box-shadow:0 1px 6px rgba(0,0,0,.3)}
-#hint{flex-basis:100%;background:rgba(29,36,48,.88);color:#fff;font-size:12.5px;padding:5px 10px;border-radius:6px;max-width:560px;box-sizing:border-box}
-#drawer{position:absolute;right:10px;top:54px;bottom:10px;width:410px;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.3);z-index:4;display:none;flex-direction:column}
-#drawer.on{display:flex}
-#drawer header{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--bord)}
-#drawer .body{overflow:auto;padding:8px 12px;flex:1}
-.mod{border:1px solid var(--bord);border-radius:8px;padding:6px 8px;margin:6px 0}
-.mod .row{margin:3px 0}
-.mod input[type=number]{width:62px}
-.mod input[type=text]{flex:1;min-width:120px;padding:2px 5px}
-.num{width:62px}
-#legend{position:absolute;left:402px;bottom:34px;z-index:2;background:rgba(255,255,255,.95);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);padding:6px 10px;font-size:12px;display:none;max-width:320px}
+.seg.tools button.on{background:var(--accent);color:#fff}
+#hint{font-size:12px;color:#3a4352;background:#eef3fd;border-radius:6px;padding:4px 8px;margin:6px 0 0}
+#zoneLigne{display:flex;gap:6px;align-items:baseline;margin:4px 0 2px;min-width:0}
+#zoneLigne b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#zoneLigne a{white-space:nowrap}
+#tete .lbl{font-size:12.5px;font-weight:600;display:block;margin-top:6px}
+.num{width:66px}
+#legend{position:absolute;left:calc(var(--cgp-gauche, 0px) + 10px);bottom:34px;z-index:2;background:rgba(255,255,255,.95);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);padding:5px 10px;font-size:12px;max-width:340px;display:none}
+#legend summary{font-weight:700;cursor:pointer}
 #legend div{margin-top:3px}
-#clock{position:absolute;left:402px;bottom:110px;z-index:2;background:rgba(255,255,255,.95);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);padding:6px 12px;display:none;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap;max-width:520px}
-#clock input[type=range]{width:260px}
+.cg-coord{left:calc(50% + var(--cgp-gauche, 0px)/2)!important;max-width:calc(100vw - var(--cgp-gauche, 0px) - 420px)!important}
 .mk{font:700 11px system-ui;color:#fff;padding:2px 6px;border-radius:9px;box-shadow:0 0 3px #000;white-space:nowrap}
-.mk-dep{background:#6d4c41;cursor:grab}
-.mk-obj{background:#2e7d32;cursor:grab}
-.mk-ami{background:#1e88e5;border:2px solid #fff;cursor:grab}
-.mk-jal{background:#37474f;cursor:pointer}
-.mk-ouv{background:#0d47a1;cursor:pointer}
-.mk-ouv.gou{background:#b71c1c}
-.mk-tete{background:#e53935;font-size:12px;border:2px solid #fff}
+.mk-top{background:#5b2a9e;border:2px solid #fff;cursor:pointer;font-size:12px;min-width:16px;text-align:center}
+.mk-test{background:#00897b;border:2px solid #fff;cursor:grab}
+.mk-char{background:#1d2430;border:2px solid #fff;cursor:grab;font-size:12px}
 .maplibregl-popup-content{font-size:12.5px;max-width:330px}
-.pf .row{margin:4px 0}
-#modal{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:6;display:none;align-items:center;justify-content:center}
-#modal.on{display:flex}
-#modal .box{background:#fff;border-radius:10px;padding:14px 16px;width:min(680px,94vw);max-height:86vh;overflow:auto}
-#modal dt{font-weight:700;margin-top:8px}
-#modal dd{margin:2px 0 0 0}
-
-:root{--accent:#b3261e}
-#bar .cg-aller{position:static;box-shadow:0 1px 6px rgba(0,0,0,.25)}
-#bar .cg-aller input{width:230px}
-#panBtn{border-radius:8px}
-@media (min-width:761px){
- body.panelOff #panel{display:none}
- body.panelOff #bar,body.panelOff #legend,body.panelOff #clock{left:10px}
- .cg-coord{max-width:calc(100vw - 840px)}
-}
+#toast{position:absolute;left:calc(50% + var(--cgp-gauche, 0px)/2);transform:translateX(-50%);bottom:32px;z-index:9;background:rgba(29,36,48,.94);color:#fff;font-size:13px;padding:8px 12px;border-radius:8px;max-width:min(420px,90vw);display:none}
+progress{height:10px}
 .kbd{font-size:11.5px;color:var(--gris);margin-top:8px}
-/* ---------- téléphone (Android) : barre d'onglets en bas, feuille courte, pastilles sur la carte ---------- */
+#barTel{display:none}
+/* panneau en bandeau (en haut) : en-tête compact sur deux lignes, puis les trois rubriques côte à côte, en colonnes */
+@media (min-width:761px){
+ .cgp-haut .tabs,.cgp-haut #hint{display:none}
+ .cgp-haut .tab{display:block}
+ .cgp-haut .tab+.tab{margin-top:10px}
+ .cgp-haut #tete{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;width:100%;padding-bottom:6px;border-bottom:1px solid #e3e7ec}
+ .cgp-haut #tete>*{margin:0}
+ .cgp-haut #zoneLigne{flex:0 1 auto}
+ .cgp-haut #boxChar{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;flex:1 1 100%}
+ .cgp-haut #boxChar .lbl{margin:0}
+ .cgp-haut #boxChar .row{margin:0;flex:0 1 460px}
+ .cgp-haut .cg-aller{flex:0 0 250px}
+ .cgp-haut #status{flex:1 1 200px;min-height:0}
+ .cgp-haut #outils{flex:none}
+ .cgp-haut .cgp-corps .card,.cgp-haut .cgp-corps .steps,.cgp-haut .cgp-corps .empty,.cgp-haut .cgp-corps .warn,.cgp-haut .cgp-corps .small{break-inside:avoid}
+}
+/* ---------- téléphone (Android) : barre d'onglets en bas, feuille courte, une seule zone de messages ---------- */
 :root{--bar:56px;--sh:0px}
 body.sheet{--sh:40vh}
 @supports (height:1dvh){body.sheet{--sh:40dvh}}
-#navBar,#statusPill,#sheetBar,.chips-m,.hm-only{display:none}
-@media (max-width:760px){.hm-desk{display:none!important}}
-#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;z-index:9;background:rgba(29,36,48,.94);color:#fff;font-size:13px;padding:8px 12px;border-radius:8px;max-width:min(420px,90vw);display:none}
+#navBar,#statusPill,#sheetBar{display:none}
 @media (max-width:760px){
  html,body{overscroll-behavior:none}
  #navBar{display:flex;position:fixed;left:0;right:0;bottom:0;height:calc(var(--bar) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box;background:#fff;border-top:1px solid #d5dbe3;z-index:7}
  #navBar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;font-weight:600;color:#5a6474;padding:4px 2px;min-height:0}
  #navBar button span{font-size:19px;line-height:1}
  #navBar button.on{color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
- #panel{display:none;left:0;right:0;top:auto;bottom:calc(var(--bar) + env(safe-area-inset-bottom));width:auto;height:var(--sh);max-height:none;border-radius:14px 14px 0 0;box-shadow:0 -2px 12px rgba(0,0,0,.3);overflow-y:auto}
+ #panel{display:none;position:fixed;left:0;right:0;top:auto;bottom:calc(var(--bar) + env(safe-area-inset-bottom));width:auto;height:var(--sh);max-height:none;border-radius:14px 14px 0 0;box-shadow:0 -2px 12px rgba(0,0,0,.3);overflow-y:auto;z-index:6}
  body.sheet #panel{display:block}
+ #panel .cgp-fixe,#panel .cgp-corps{padding:0 12px 10px}
  #sheetBar{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:6;height:48px;box-sizing:border-box;padding:6px 12px;background:#fff;border-bottom:1px solid #d5dbe3}
  #sheetBar b{font-size:15px}
  #sheetClose{width:44px;height:36px;border:1px solid #d5dbe3;border-radius:8px;background:#f5f7fa;font-size:18px;padding:0;min-height:0}
- #statusPill{position:fixed;left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 10px + env(safe-area-inset-bottom));z-index:6;background:rgba(29,36,48,.92);color:#fff;font-size:12.5px;padding:6px 10px;border-radius:8px}
+ #statusPill{position:fixed;left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 10px + env(safe-area-inset-bottom));z-index:6;background:rgba(29,36,48,.92);color:#fff;font-size:12.5px;padding:6px 10px;border-radius:8px;cursor:pointer}
  #statusPill.show{display:block}
  #statusPill.err{background:#b3261e}
+ #toast,#hint{display:none!important}
  .tabs{display:none}
  #panel[data-pane="terr"] .tab{display:none!important}
- #panel:not([data-pane="terr"]) header{display:none}
- #panel header{padding:10px 12px}
- .tab{overflow:visible}
- #bar{left:8px;right:62px;top:8px;gap:6px}
- .seg{flex-wrap:wrap}
- .seg button{padding:10px 12px}
- .chips-m{display:flex}
- .chips-m button.on{background:var(--accent);color:#fff}
- .seg button{padding:9px 10px;font-size:13px}
- #undoBtn .undo-t{display:none}
- .chips-m{order:-1}
- #hint{position:fixed;left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 112px + env(safe-area-inset-bottom));z-index:6;max-width:none;flex-basis:auto;font-size:12.5px;padding:6px 10px;cursor:pointer}
- #gear{top:8px;right:8px;padding:10px 14px}
- #gear .hm{display:none}
- #drawer{inset:0;width:auto;border-radius:0;z-index:8}
- #drawer header,#drawer .body{padding-left:14px;padding-right:14px}
- #legend{display:none!important}
- #clock{left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 10px + env(safe-area-inset-bottom));max-width:none;gap:6px}
- #clock input[type=range]{flex:1 1 100%;width:100%}
- .maplibregl-ctrl-bottom-right{bottom:auto;top:112px}
+ #panel:not([data-pane="terr"]) #tete{display:none}
+ #barTel{display:flex;flex-direction:column;gap:6px;position:fixed;left:8px;right:56px;top:8px;z-index:4}
+ #barTel .cg-aller{position:static;margin:0}
+ #barTel .cg-aller input{flex:1;width:auto}
+ #barTel .seg{box-shadow:0 1px 6px rgba(0,0,0,.25)}
+ .seg button{padding:9px 8px;font-size:13px}
+ #legend{left:8px;top:108px;bottom:auto;max-width:calc(100vw - 70px);padding:4px 8px}
+ .maplibregl-ctrl-bottom-right{bottom:calc(var(--bar) + var(--sh) + 4px + env(safe-area-inset-bottom))}
+ .maplibregl-ctrl-top-right{top:8px}
  .maplibregl-ctrl-scale{display:none}
  .maplibregl-popup-content{max-width:78vw}
  input,select,textarea{font-size:16px}
- .btn,.item button{min-height:40px}
- .num,.mod input[type=number]{width:76px}
+ .btn{min-height:40px}
+ .card .btn{min-height:34px}
+ .num{width:76px}
  .mk{padding:6px 10px;font-size:12px}
  .card{padding:10px 11px}
- #toast{bottom:calc(var(--bar) + var(--sh) + 12px)}
- #modal .box{width:94vw}
 }
-.mk-top{background:#6a1b9a;border:2px solid #fff;cursor:pointer;font-size:12px;min-width:16px;text-align:center}
-.mk-plan{background:#2e7d32;border:2px solid #fff;font-size:12px;min-width:16px;text-align:center}
-.mk-test{background:#00897b;border:2px solid #fff;cursor:grab}
-#modeSeg button.on{background:var(--accent);color:#fff}
-progress{height:10px}
 </style>
 </head>
 <body>
 <div id="map"></div>
 
 <div id="panel">
- <header>
-  <h1>Implantation</h1>
-  <div class="small">Où placer un char pour voir le plus loin, d'après le relief, les forêts et le bâti. Valeurs fictives. <a href="#" id="glossBtn">Glossaire</a> · <a href="app.html">Accueil</a></div>
-  <div class="small" style="margin-top:4px">Les radars ont désormais leur outil : <a href="radars.html" id="radarsLien"><b>Radars</b></a> (réseau mixte, masques du terrain, plancher de détection).</div>
-
+ <div id="tete">
+  <div class="small" id="liensNav"><a href="#" id="glossBtn">Glossaire</a> · <span id="liensOutils"></span></div>
+  <div id="zoneLigne" style="display:none"><span>Zone :</span> <b id="zoneNom"></b> <a href="#" id="zoneChanger">changer</a></div>
   <div id="boxChar">
-   <h2>Terrain (zone de l'outil terrain)</h2>
+   <label class="lbl" for="zoneSel">Zone de l'outil Terrain</label>
    <div class="row"><select id="zoneSel" style="flex:1;min-width:0"></select><button class="btn main" id="zoneOpen">Ouvrir</button></div>
-   <div class="small">Zones analysées dans l'outil <a href="index.html">terrain</a> sur ce navigateur. Ou : <a href="#" id="demoBtn">le terrain de démonstration</a>. Pour les chars, la maille est celle de la zone (100 m en général).</div>
+   <div class="small">Zones analysées dans l'outil <a href="index.html">Terrain</a> sur ce navigateur, <a href="#" id="demoBtn">le terrain de démonstration</a>, ou un fichier : <button class="btn" id="impBtn" style="padding:1px 7px">Ouvrir (.json)…</button> <a href="#" id="zoneFermer" style="display:none">annuler</a></div>
   </div>
-
-  <div id="status"></div>
-  <div class="row"><button class="btn" id="newWork" style="display:none">Nouveau travail (efface celui en cours)</button></div>
- </header>
- <div class="tabs"><button data-tab="reg" class="on">1. Régler</button><button data-tab="res">2. Résultats</button><button data-tab="aff">Affichage</button></div>
+  <input type="file" id="imp" accept=".json,application/json" hidden>
+  <div id="status" role="status"></div>
+  <div id="outils"><div class="seg tools" id="tools" role="toolbar" aria-label="Outil de la carte"></div><div id="hint"></div></div>
+ </div>
+ <div class="tabs" id="tabs"><button data-tab="reg" class="on">1. Régler</button><button data-tab="res">2. Résultats</button><button data-tab="aff">Affichage</button></div>
 
  <div class="tab on" id="tab-reg">
   <div class="steps" id="etapes"></div>
-
   <div id="regChar">
    <h2>Char</h2>
-   <div class="row">Portée pratique <input type="number" id="chPortee" class="num" min="200" step="100"> m</div>
-   <div class="row">Distance utile minimale <input type="number" id="chFrac" class="num" min="10" max="100" step="1"> % de la portée</div>
-   <div class="row">Hauteur des yeux <input type="number" id="chOeil" class="num" min="0" step="0.5"> m · hauteur de la cible <input type="number" id="chCible" class="num" min="0" step="0.5"> m</div>
-   <div class="row">Secteur utile minimal <input type="number" id="chSect" class="num" min="0" max="360" step="5"> °</div>
+   <div class="row"><label for="chPortee">Portée pratique</label> <input type="number" id="chPortee" class="num" min="200" max="10000" step="100"> m</div>
+   <div class="row"><label for="chFrac">Distance utile minimale</label> <input type="number" id="chFrac" class="num" min="10" max="100" step="1"> % de la portée</div>
+   <div class="row"><label for="chOeil">Hauteur du viseur</label> <input type="number" id="chOeil" class="num" min="0" max="30" step="0.5"> m</div>
+   <div class="row"><label for="chCible">Hauteur de la cible</label> <input type="number" id="chCible" class="num" min="0" max="30" step="0.5"> m</div>
+   <div class="row"><label for="chSect">Secteur utile minimal</label> <input type="number" id="chSect" class="num" min="0" max="360" step="5"> °</div>
    <div class="small">Un bon emplacement voit au moins un point de terrain entre la distance utile minimale (2/3 de la portée par défaut) et la portée, dans le secteur le plus large possible. Les forêts et le bâti cachent la vue.</div>
    <div class="row"><button class="btn main" id="chCalc">Calculer les emplacements</button><button class="btn" id="chStop" style="display:none">Arrêter</button></div>
    <div class="row"><progress id="chProg" value="0" max="1" style="width:100%;display:none"></progress></div>
+   <div class="row"><button class="btn" id="newWork" style="display:none">Nouveau travail (efface celui en cours)</button></div>
   </div>
  </div>
 
  <div class="tab" id="tab-res">
   <div id="resBody"><div class="empty">Réglez puis lancez le calcul.</div></div>
-  <div class="row" style="margin-top:10px"><button class="btn" id="copy">Copier la liste</button><button class="btn" id="exp">Enregistrer (.json)…</button></div>
+  <div class="row" style="margin-top:10px"><button class="btn" id="copy">Copier la liste</button><button class="btn" id="exp">Enregistrer (.json)…</button><button class="btn" id="impBtn2">Ouvrir (.json)…</button></div>
  </div>
 
  <div class="tab" id="tab-aff">
   <h2>Couches</h2>
   <div class="lay">
-   <label><input type="checkbox" id="lay-heat" checked> <span class="sw" style="background:linear-gradient(90deg,#fff3b0,#f28c28,#9c1c1c)"></span>Qualité des emplacements (carte de chaleur)</label>
-   <label><input type="checkbox" id="lay-cov" checked> <span class="sw" style="background:rgba(220,40,40,.55)"></span>Champ de tir depuis l'emplacement choisi</label>
-   <label><input type="checkbox" id="lay-sites" checked> Emplacements classés et point testé</label>
+   <label><input type="checkbox" id="lay-heat" checked> <span class="sw" style="background:linear-gradient(90deg,rgb(232,224,248),rgb(149,117,205),rgb(74,20,140))"></span>Qualité des emplacements</label>
+   <label><input type="checkbox" id="lay-cov" checked> <span class="sw" style="background:rgb(46,160,67)"></span>Zones battues / <span class="sw" style="background:rgb(200,40,45)"></span>non battues (chars posés et emplacement choisi)</label>
+   <label><input type="checkbox" id="lay-eau" checked> <span class="sw" style="background:rgb(30,90,200)"></span>Eau</label>
+   <label><input type="checkbox" id="lay-sites" checked> Emplacements classés, chars posés et point testé</label>
+   <label><input type="checkbox" id="lay-liss" checked> Rendu lissé (décocher pour voir les mailles)</label>
   </div>
-  <div class="row">Opacité <input type="range" id="op" min="0" max="1" step="0.05" value="0.65"></div>
-  <div class="row">Fond <select id="base"><option value="ignplan">IGN plan</option><option value="ignortho">IGN photo</option><option value="osm">OSM</option><option value="esri">Photo monde (Esri)</option><option value="otm">Topo monde (OpenTopoMap)</option></select></div>
+  <div class="row"><label for="op">Opacité</label> <input type="range" id="op" min="0" max="1" step="0.05" value="0.65"></div>
+  <div class="row"><label for="base">Fond</label> <select id="base"><option value="ignplan">IGN plan</option><option value="ignortho">IGN photo</option><option value="osm">OSM</option><option value="esri">Photo monde (Esri)</option><option value="otm">Topo monde (OpenTopoMap)</option></select></div>
+  <div class="kbd">Clavier : 1 Infos · 2 Tester ici · 3 Poser un char · Échap ferme la bulle · Ctrl+F « Aller à ».</div>
  </div>
 </div>
 
-<div id="bar">
- <div class="seg" id="modeSeg"><button data-m="char" class="on">Chars</button><a class="btn" href="radars.html" id="toRadars" style="border:0;border-radius:0;background:#fff;font-weight:600;color:#3a4352;text-decoration:none;padding:7px 11px">Radars → outil Radars</a></div>
- <div class="seg tools" id="tools"></div>
- <div id="hint"></div>
-</div>
-<button id="gear" style="display:none"></button>
-
-<div id="legend"></div>
+<div id="barTel"></div>
+<details id="legend" open><summary>Légende</summary><div id="legBody"></div></details>
 <div id="navBar"></div>
-<div id="statusPill"></div>
-<div id="toast"></div>
-<div id="modal"><div class="box">
- <div class="row" style="justify-content:space-between"><b>Glossaire</b><button class="btn" id="modalClose">Fermer</button></div>
- <dl id="gloss"></dl>
-</div></div>
+<div id="statusPill" role="status"></div>
+<div id="toast" role="status"></div>
 
 <script>"use strict";
 const $ = id => document.getElementById(id);
 /* ---------- vocabulaire ---------- */
 const GLOSS = {
- "Maille": "Taille d'un carré de calcul : celle de la zone de l'outil terrain (100 m en général).",
- "Tester ici": "Touchez la carte pour mesurer, à cet endroit précis, le champ de tir d'un char.",
- "Niveau forte / moyenne / faible": "Pour un char, l'« ouverture » est classée sur le secteur utile : forte à partir de 120°, moyenne à partir de 60°. Valeurs fictives.",
+ "Maille": "Taille d'un carré de calcul : celle de la zone de l'outil Terrain (100 m en général).",
+ "Infos": "Touchez la carte pour connaître l'altitude du sol et la pente (outil par défaut).",
+ "Tester ici": "Outil à choisir : touchez la carte pour mesurer, à cet endroit précis, le champ de tir d'un char.",
+ "Poser un char": "Outil à choisir : chaque appui pose un char ; les zones battues de tous les chars posés se cumulent.",
+ "Zone battue": "Terrain vu depuis au moins un char entre la distance utile minimale et la portée pratique : il peut y tirer en tir direct.",
+ "Zone non battue": "Terrain situé dans l'anneau utile d'un char (entre la distance utile minimale et la portée) mais vu par aucun char.",
+ "Ouverture forte / moyenne / faible": "Classement de l'emplacement sur son secteur utile : forte à partir de 120°, moyenne à partir de 60°. Valeurs fictives.",
  "Portée pratique": "Distance à laquelle on compte réellement tirer, plus courte que la portée maximale de l'arme (valeur fictive).",
+ "Hauteur du viseur": "Hauteur de l'optique de visée du char au-dessus du sol.",
  "Secteur utile": "Angle, autour du char, dans lequel on voit au moins un point de terrain entre la distance utile minimale (2/3 de la portée par défaut) et la portée pratique.",
- "Surface de tir utile": "Surface de terrain vue depuis le char entre la distance utile minimale et la portée pratique. C'est le critère de classement des emplacements de char."
+ "Surface de tir utile": "Surface de terrain vue depuis le char entre la distance utile minimale et la portée pratique. C'est le critère de classement des emplacements de char.",
+ "MGRS": "Système de coordonnées militaire (carroyage UTM) : seul système affiché par l'outil."
 };
-$("gloss").innerHTML = Object.entries(GLOSS).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+const ouvrirGlossaire = CG.glossaire("Glossaire – Implantation", Object.entries(GLOSS));
+$("liensOutils").innerHTML = CG.liensOutils("implantation");
 
 /* ---------- paramètres (fictifs) ---------- */
 const DEF = {
@@ -254,65 +220,72 @@ const DEF = {
  "char": {"portee_m":2500, "fraction_pct":67, "oeil_m":2.5, "cible_m":2, "secteur_min_deg":30},
  "niveaux": {"forte_deg":120, "moyenne_deg":60}
 };
+// bornes des réglages : une valeur hors bornes est ramenée dans les bornes, réécrite dans le champ et signalée
+const BORNES = {portee_m:[200, 10000, "chPortee", "Portée pratique", "m"], fraction_pct:[10, 100, "chFrac", "Distance utile minimale", "%"],
+ oeil_m:[0, 30, "chOeil", "Hauteur du viseur", "m"], cible_m:[0, 30, "chCible", "Hauteur de la cible", "m"], secteur_min_deg:[0, 360, "chSect", "Secteur utile minimal", "°"]};
 const clone = o => JSON.parse(JSON.stringify(o));
 function withDef(p){ const r = clone(DEF);
  for (const k in p || {}) { if (k === "_avertissement") continue;
   if (Array.isArray(p[k]) || typeof p[k] !== "object" || !r[k]) { r[k] = p[k]; continue; }
   for (const s in p[k]) r[k][s] = p[k][s]; }
+ for (const k in BORNES) { const [a, b] = BORNES[k], v = +r.char[k]; r.char[k] = isFinite(v) ? Math.min(b, Math.max(a, v)) : DEF.char[k]; }
  return r; }
 let D = clone(DEF);
 try { const s = localStorage.getItem("implantation-gtia-reglages"); if (s) D = withDef(JSON.parse(s)); } catch(e) {}
 const saveD = () => { try { localStorage.setItem("implantation-gtia-reglages", JSON.stringify(D)); } catch(e) {} };
 
 /* ---------- état ---------- */
-// les radars ont leur outil (radars.html, 13/11/2026) : cet outil ne traite plus que les chars, sur la zone de l'outil terrain
-const MODE = "char"; let tool = "test";
-let G = null, P = null, TERR = null, mapReady = false;   // zone de l'outil terrain
-const ST = {char:{vue:"top:0", test:null}};
+// outil des chars seul (les radars ont leur outil, radars.html) : sur la zone de l'outil Terrain
+let tool = "info";
+let G = null, P = null, mapReady = false;   // G, P : terrain ouvert (moteur-terrain.js)
+let TREF = null;    // terrain ouvert : {type:"zone", id} | {type:"demo"} | {type:"fichier", nom}
+const stVide = () => ({vue:"top:0", test:null, chars:[], seq:0});
+const ST = {char:stVide()};
 const RES = {char:null};
-let RUN = null, SEL = null;
+let RUN = null, SEL = null, PENDING = null, CHOIX = false, REPRIS = false, COV = null;
 const ACT = () => G;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const num = (x, d = 1) => Number(x).toLocaleString("fr-FR", {maximumFractionDigits:d, minimumFractionDigits:0});
-const status = (t, err) => { $("status").textContent = t; $("status").className = err ? "err" : ""; };
 const pos = ll => CG.position(ll);   // MGRS seul
 const dateCourte = () => new Date().toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"});
-const niveau = pct => pct >= D.niveaux.forte_pct ? "forte" : pct >= D.niveaux.moyenne_pct ? "moyenne" : "faible";
+const pause = ms => new Promise(r => setTimeout(r, ms));
 const gCell = (d, lng, lat) => { const i = Math.floor((lng - d.b.w)/(d.b.e - d.b.w)*d.n), j = Math.floor((d.b.n - lat)/(d.b.n - d.b.s)*d.n); return (i < 0 || j < 0 || i >= d.n || j >= d.n) ? -1 : j*d.n + i; };
 const gLL = (d, c) => { const i = c % d.n, j = (c/d.n) | 0; return [d.b.w + (i + 0.5)/d.n*(d.b.e - d.b.w), d.b.n - (j + 0.5)/d.n*(d.b.n - d.b.s)]; };
 function circlePoly(lon, lat, r){ const kx = 111320*Math.cos(lat*Math.PI/180), pts = [];
  for (let a = 0; a <= 72; a++) { const t = a/72*2*Math.PI; pts.push([lon + r*Math.cos(t)/kx, lat + r*Math.sin(t)/110574]); }
  return {type:"Feature", geometry:{type:"LineString", coordinates:pts}, properties:{}}; }
 
-/* ---------- téléphone : barre d'onglets en bas, feuille courte, info-bulles au toucher, cadrage de la carte ---------- */
+/* ---------- messages : une seule zone de messages sur téléphone (pastille), barre d'état et bulle sur ordinateur ---------- */
 const PHONE = () => matchMedia("(max-width:760px)").matches;
-const sheetPx = () => 56 + (document.body.classList.contains("sheet") ? Math.round(innerHeight*0.4) : 0);
-let toastT = null;
-function toast(t){ const el = $("toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toastT); toastT = setTimeout(() => el.style.display = "none", 6000); }
+let toastT = null, pillT = null;
+function pastille(t, err){ const pill = $("statusPill"); if (!t) return; pill.textContent = t; pill.classList.toggle("err", !!err); pill.classList.add("show");
+ clearTimeout(pillT); if (!err) pillT = setTimeout(() => pill.classList.remove("show"), 7000); }   // une erreur reste affichée jusqu'à un appui
+$("statusPill").onclick = () => $("statusPill").classList.remove("show");
+function status(t, err){ $("status").textContent = t; $("status").className = err ? "err" : ""; if (PHONE() && !document.body.classList.contains("sheet")) pastille(t, err); }
+function toast(t){ if (PHONE()) return pastille(t); const el = $("toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toastT); toastT = setTimeout(() => el.style.display = "none", 6000); }
 document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("abbr[title]"); if (a) { e.preventDefault(); toast(a.title); } });
 
+/* ---------- panneau de commande unique (CG.panneau) : à gauche ou en haut, repliable, mémorisé ; feuille de la page sur téléphone ---------- */
+const PAN = CG.panneau({titre:"Implantation", cle:"implantation", el:$("panel"), fixe:[$("tete"), $("tabs")], largeur:380, hauteur:300, feuille:"page"});
 function navInit(panes, start){
- if (!matchMedia("(max-width:760px)").matches) return;
- const panel = $("panel"), nav = $("navBar"), pill = $("statusPill");
+ if (!PHONE()) return;
+ const panel = $("panel"), nav = $("navBar");
  const bar = document.createElement("div"); bar.id = "sheetBar"; bar.innerHTML = '<b id="sheetTitle"></b><button id="sheetClose" aria-label="Fermer le panneau">▾</button>'; panel.insertBefore(bar, panel.firstChild);
  let cur = null;
  nav.innerHTML = panes.map(p => `<button data-k="${p.key}"><span>${p.icon}</span>${p.label}</button>`).join("");
  window.openPane = k => { const p = panes.find(x => x.key === k); if (!p) return; panel.dataset.pane = k; cur = k; document.body.classList.add("sheet");
-  nav.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === k)); $("sheetTitle").textContent = p.title || p.label; pill.classList.remove("show"); if (p.activate) p.activate(); panel.scrollTop = 0; };
+  nav.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === k)); $("sheetTitle").textContent = p.title || p.label; $("statusPill").classList.remove("show"); if (p.activate) p.activate(); panel.scrollTop = 0; };
  window.closeSheet = () => { document.body.classList.remove("sheet"); cur = null; nav.querySelectorAll("button").forEach(b => b.classList.remove("on")); };
  nav.querySelectorAll("button").forEach(b => b.onclick = () => (document.body.classList.contains("sheet") && cur === b.dataset.k) ? closeSheet() : openPane(b.dataset.k));
  $("sheetClose").onclick = () => closeSheet();
- const st = $("status"); let pt = null;
- new MutationObserver(() => { const t = st.textContent.trim(); if (!t || document.body.classList.contains("sheet")) return;
-  const err = st.classList.contains("err"); pill.textContent = t; pill.classList.toggle("err", err); pill.classList.add("show"); clearTimeout(pt); if (!err) pt = setTimeout(() => pill.classList.remove("show"), 7000); })   // une erreur reste affichée jusqu'à un appui
-  .observe(st, {childList:true, characterData:true, subtree:true});
- const h = $("hint"); if (h) h.addEventListener("click", () => { h.style.display = "none"; });
  if (start) openPane(start);
 }
-const fitPad = () => PHONE() ? {left:10, right:10, top:150, bottom:sheetPx() + 10} : {left:410, right:20, top:60, bottom:20};
+const sheetPx = () => 56 + (document.body.classList.contains("sheet") ? Math.round(innerHeight*0.4) : 0);
+// marges de cadrage : sur ordinateur, la carte est déjà réduite de la place du panneau (CG.panneau) ; la légende occupe le bas à gauche
+const fitPad = () => PHONE() ? {left:10, right:10, top:150, bottom:sheetPx() + 10} : {left:30, right:60, top:30, bottom:40};
 const TERRT = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
-const IGN = (layer, fmt) => "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=" + layer + "&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=" + fmt;
-const map = new maplibregl.Map({container:"map", center:[-0.077, 47.26], zoom:10.3, style:{version:8,
+const IGN = CG.IGN;
+const map = new maplibregl.Map({container:"map", center:[-0.077, 47.26], zoom:10.3, attributionControl:false, style:{version:8,
  sources:{
   osm:{type:"raster", tiles:["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize:256, maxzoom:19, attribution:"© contributeurs OpenStreetMap"},
   ignplan:{type:"raster", tiles:[IGN("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2","image/png")], tileSize:256, maxzoom:18, attribution:"© IGN"},
@@ -321,40 +294,73 @@ const map = new maplibregl.Map({container:"map", center:[-0.077, 47.26], zoom:10
   dem:{type:"raster-dem", tiles:[TERRT], encoding:"terrarium", tileSize:256, maxzoom:14}},
  layers:[{id:"osm", type:"raster", source:"osm", layout:{visibility:"none"}}, {id:"ignplan", type:"raster", source:"ignplan"},
   {id:"ignortho", type:"raster", source:"ignortho", layout:{visibility:"none"}}, {id:"esri", type:"raster", source:"esri", layout:{visibility:"none"}}, {id:"otm", type:"raster", source:"otm", layout:{visibility:"none"}}, {id:"hill", type:"hillshade", source:"dem", paint:{"hillshade-exaggeration":0.4}}]}});
-map.addControl(new maplibregl.NavigationControl(), "bottom-right");
+PAN.attacher(map);
+map.addControl(new maplibregl.NavigationControl(), PHONE() ? "top-right" : "bottom-right");   // téléphone : en haut à droite, le bas reste libre
+map.addControl(new maplibregl.AttributionControl({compact:PHONE()}), "bottom-right");
 map.addControl(new maplibregl.ScaleControl({unit:"metric"}), "bottom-right");
 CG.quandPret(map, () => {
  map.addSource("frame", {type:"geojson", data:FC([])});
  map.addLayer({id:"frame", type:"line", source:"frame", paint:{"line-color":"#1d2430","line-width":2,"line-dasharray":[3,2]}});
  map.addSource("ring", {type:"geojson", data:FC([])});
- map.addLayer({id:"ring", type:"line", source:"ring", paint:{"line-color":"#1d2430","line-width":2.5,"line-dasharray":[4,3]}});
+ map.addLayer({id:"ring", type:"line", source:"ring", paint:{"line-color":"#1d2430","line-width":2,"line-dasharray":[4,3]}});
  mapReady = true;
  if (ACT()) renderAll();
 });
 map.on("click", e => onMapClick(e.lngLat));
-CG.allerA(map, {parent:$("bar"), message:status, padding:fitPad});
-$("bar").insertBefore(document.querySelector("#bar .cg-aller"), $("hint"));
+const ALLER = CG.allerA(map, {message:status, padding:fitPad});
+// « Aller à » et outils : dans le panneau sur ordinateur ; en haut de la carte sur téléphone (le panneau y est une feuille du bas)
+function placerOutils(){ const t = PHONE(), dest = t ? $("barTel") : $("tete");
+ if (t) { dest.appendChild(ALLER); dest.appendChild($("outils")); }
+ else { dest.insertBefore(ALLER, $("status")); dest.appendChild($("outils")); } }
+placerOutils(); matchMedia("(max-width:760px)").addEventListener("change", () => { placerOutils(); legende(); });
 
 /* fond IGN indisponible (réseau qui le bloque) : bascule sur OSM après quelques tuiles en erreur */
 let tuilesKO = 0, fondBascule = false;
 map.on("error", e => { if (fondBascule || !e || (e.sourceId !== "ignplan" && e.sourceId !== "ignortho") || $("base").value === "osm") return;
- if (++tuilesKO >= 4) { fondBascule = true; $("base").value = "osm"; $("base").dispatchEvent(new Event("change"));
-  const m = "Fond IGN indisponible sur ce réseau : fond OSM affiché."; if (typeof toast === "function") toast(m); else status(m); } });
+ if (++tuilesKO >= 4) { fondBascule = true; $("base").value = "osm"; $("base").dispatchEvent(new Event("change")); toast("Fond IGN indisponible sur ce réseau : fond OSM affiché."); } });
 $("base").onchange = () => ["osm","ignplan","ignortho","esri","otm"].forEach(l => map.setLayoutProperty(l, "visibility", l === $("base").value ? "visible" : "none"));
+
+/* ---------- images de la carte : rendu lissé (rendu-lisse.js, RT) ou mailles ---------- */
+const lisse = () => $("lay-liss").checked;
+const URLS = {};
 function setImage(id, canvas, opacity, before){
  const b = ACT().b, coords = [[b.w,b.n],[b.e,b.n],[b.e,b.s],[b.w,b.s]], url = canvas.toDataURL(), src = map.getSource(id);
- if (src) src.updateImage({url, coordinates:coords});
+ if (src) { if (URLS[id] !== url) src.updateImage({url, coordinates:coords}); }
  else { map.addSource(id, {type:"image", url, coordinates:coords});
-  map.addLayer({id, type:"raster", source:id, paint:{"raster-opacity":opacity, "raster-resampling":"nearest", "raster-fade-duration":0}}, before); }
+  map.addLayer({id, type:"raster", source:id, paint:{"raster-opacity":opacity, "raster-resampling":"linear", "raster-fade-duration":0}}, before); }
+ URLS[id] = url;
+ map.setPaintProperty(id, "raster-resampling", lisse() ? "linear" : "nearest");
 }
 function canvasImg(w){ const c = document.createElement("canvas"); c.width = c.height = w; const g = c.getContext("2d"); return {c, g, im:g.createImageData(w, w)}; }
+// étiquettes 1..K par maille (0 = rien) → image ; pal[k] = [r, g, b, a]. Lissé : champs adoucis puis la classe la plus forte par pixel (RT.plusFort)
+function imageEtiquettes(lab, n, pal){
+ const K = pal.length; let C = n, out = lab;
+ if (lisse()) { C = RT.tailleLisse(n); out = RT.plusFort(RT.champsDe(lab, n, K, true), n, C, 0.45, 1); }
+ const A = canvasImg(C), im = A.im.data;
+ for (let p = 0; p < C*C; p++) { const k = out[p]; if (!k || k === 255 || !pal[k]) continue; const q = p*4, col = pal[k]; im[q] = col[0]; im[q+1] = col[1]; im[q+2] = col[2]; im[q+3] = col[3]; }
+ A.g.putImageData(A.im, 0, 0); return A.c;
+}
+// valeurs continues 0..1 (NaN = rien) → image ; lissé : présence et valeur adoucies puis interpolées (RT.poids)
+function imageValeurs(val, n, couleur, alpha){
+ let C = n; const A0 = () => canvasImg(C);
+ if (!lisse()) { const A = A0(), im = A.im.data; for (let c = 0; c < n*n; c++) { const v = val[c]; if (v !== v) continue; const col = couleur(v), q = c*4; im[q] = col[0]; im[q+1] = col[1]; im[q+2] = col[2]; im[q+3] = alpha; } A.g.putImageData(A.im, 0, 0); return A.c; }
+ C = RT.tailleLisse(n); const pr = new Float32Array(n*n), vv = new Float32Array(n*n);
+ for (let c = 0; c < n*n; c++) if (val[c] === val[c]) { pr[c] = 1; vv[c] = val[c]; }
+ const ps = RT.adoucir(pr, n), vs = RT.adoucir(vv, n), {ix, tx} = RT.poids(n, C), A = A0(), im = A.im.data;
+ for (let y = 0; y < C; y++) { const j = ix[y]*n, v = tx[y], v1 = 1 - v;
+  for (let x = 0; x < C; x++) { const k0 = j + ix[x], u = tx[x], u1 = 1 - u;
+   const bl = a => (a[k0]*u1 + a[k0+1]*u)*v1 + (a[k0+n]*u1 + a[k0+n+1]*u)*v, p = bl(ps); if (p < 0.45) continue;
+   const col = couleur(bl(vs)/p), q = (y*C + x)*4; im[q] = col[0]; im[q+1] = col[1]; im[q+2] = col[2]; im[q+3] = alpha; } }
+ A.g.putImageData(A.im, 0, 0); return A.c;
+}
 let popup = null;
 function openPopup(ll, content){ if (popup) popup.remove();
- popup = new maplibregl.Popup({closeOnClick:true, maxWidth:"340px"}).setLngLat(ll);
+ popup = new maplibregl.Popup({closeOnClick:false, maxWidth:"340px"}).setLngLat(ll);
  if (typeof content === "string") popup.setHTML(content); else popup.setDOMContent(content);
  popup.on("close", () => { popup = null; SEL = null; }); popup.addTo(map); return popup; }
 const closePopup = () => { if (popup) { popup.remove(); popup = null; } SEL = null; };
-function flyTo(ll, z = 13){ if (map.flyTo) map.flyTo({center:ll, zoom:Math.max(z, map.getZoom()), padding:PHONE() ? {top:120, bottom:sheetPx()} : {top:0, bottom:0, left:0, right:0}}); }
+// fiche d'emplacement, de char ou de point testé : zoom 13, centré dans la partie libre de la carte
+function flyTo(ll){ if (map.flyTo) map.flyTo({center:ll, zoom:13, padding:fitPad()}); }
 
 /* ---------- calcul par tranches (l'écran reste utilisable) ---------- */
 function boucle(total, fn, prog, fin){
@@ -364,10 +370,10 @@ function boucle(total, fn, prog, fin){
   prog(total ? i/total : 1); if (i < total) setTimeout(tick, 0); else fin(true); };
  tick();
 }
-function setBusy(kind, on){ $(kind + "Calc").disabled = on; $(kind + "Stop").style.display = on ? "" : "none"; $(kind + "Prog").style.display = on ? "" : "none"; if (on) $(kind + "Prog").value = 0; }
+function setBusy(on){ $("chCalc").disabled = on; $("chStop").style.display = on ? "" : "none"; $("chProg").style.display = on ? "" : "none"; if (on) $("chProg").value = 0; }
 $("chStop").onclick = () => { if (RUN) RUN.stop = true; };
 
-/* ---------- chars : champ de tir sur la zone de l'outil terrain ---------- */
+/* ---------- chars : champ de tir sur la zone de l'outil Terrain ---------- */
 function charParams(){
  const c = D.char, cell = G.cell, step = cell/2, nd = Math.floor(c.portee_m/step), nRay = 144, dist = new Float64Array(nd), dA = new Float64Array(nd), cosT = new Float64Array(nRay), sinT = new Float64Array(nRay);
  for (let k = 0; k < nd; k++) { dist[k] = (k + 1)*step; dA[k] = dist[k]*(2*Math.PI/nRay)*step; }
@@ -375,34 +381,51 @@ function charParams(){
  const drop = new Float64Array(nd), ox = new Int32Array(nRay*nd), oy = new Int32Array(nRay*nd), kc = 0.87/(2*6371000);
  for (let k = 0; k < nd; k++) drop[k] = kc*dist[k]*dist[k];
  for (let r = 0; r < nRay; r++) for (let k = 0; k < nd; k++) { ox[r*nd + k] = Math.round(dist[k]*cosT[r]/cell); oy[r*nd + k] = Math.round(dist[k]*sinT[r]/cell); }
- return {n:G.n, cell, H:G.H, el:G.el, R:c.portee_m, fr:c.fraction_pct/100, oeil:c.oeil_m, cible:c.cible_m, dist, dA, nRay, nd, drop, ox, oy};
+ return {n:G.n, cell, step, H:G.H, el:G.el, R:c.portee_m, fr:c.fraction_pct/100, oeil:c.oeil_m, cible:c.cible_m, dist, dA, nRay, nd, drop, ox, oy};
 }
-function scanChar(c, p, mask, out){
+// balayage par rayons depuis la maille c : surface de tir utile, secteur utile, vue maximale ; vis (facultatif) : 1 par pas de rayon vu
+function scanChar(c, p, vis, out){
  const {n, H, el, dist, dA, nRay, nd, drop, ox, oy} = p, i0 = c % n, j0 = (c/n) | 0, zr = el[c] + p.oeil, dmin = p.fr*p.R;
  let surf = 0, sect = 0, vmax = 0;
  for (let r = 0, base = 0; r < nRay; r++, base += nd) { let maxA = -Infinity, utile = false;
   for (let k = 0; k < nd; k++) { const i = i0 + ox[base + k], j = j0 + oy[base + k]; if (i < 0 || j < 0 || i >= n || j >= n) break;
    const d = dist[k], cc = j*n + i;
-   if ((el[cc] + p.cible - drop[k] - zr)/d >= maxA) { if (d > vmax) vmax = d; if (d >= dmin) { surf += dA[k]; utile = true; if (mask) mask[cc] = 2; } else if (mask && !mask[cc]) mask[cc] = 1; }
+   if ((el[cc] + p.cible - drop[k] - zr)/d >= maxA) { if (d > vmax) vmax = d; if (vis) vis[base + k] = 1; if (d >= dmin) { surf += dA[k]; utile = true; } }
    const ang = (H[cc] - drop[k] - zr)/d; if (ang > maxA) maxA = ang; }
   if (utile) sect++; }
  out.surf = surf; out.sect = sect*360/nRay; out.vmax = vmax;
+}
+/* zones battues d'un char ajoutées à lab (n×n) : 1 = battue (vue dans l'anneau utile), 2 = vue en deçà de la distance utile,
+   3 = non battue (dans l'anneau utile, vue par aucun char). Chaque maille du disque prend la visibilité du rayon et du pas les plus proches. */
+const BATTU = 1, PROCHE = 2, NONB = 3;
+function masqueChar(c, p, lab){
+ const {n, cell, step, nRay, nd, R} = p, vis = new Uint8Array(nRay*nd), tmp = {}; scanChar(c, p, vis, tmp);
+ const i0 = c % n, j0 = (c/n) | 0, rc = Math.ceil(R/cell), dmin = p.fr*R, tour = 2*Math.PI;
+ for (let dj = -rc; dj <= rc; dj++) { const j = j0 + dj; if (j < 0 || j >= n) continue;
+  for (let di = -rc; di <= rc; di++) { const i = i0 + di; if (i < 0 || i >= n) continue;
+   const d = Math.hypot(di, dj)*cell, cc = j*n + i; if (d > R) continue;
+   if (d < step) { if (lab[cc] !== BATTU) lab[cc] = PROCHE; continue; }
+   let r = Math.round(Math.atan2(dj, di)/tour*nRay); r = ((r % nRay) + nRay) % nRay; const k = Math.min(nd - 1, Math.max(0, Math.round(d/step) - 1));
+   if (vis[r*nd + k]) { if (d >= dmin) lab[cc] = BATTU; else if (lab[cc] !== BATTU) lab[cc] = PROCHE; }
+   else if (d >= dmin && !lab[cc]) lab[cc] = NONB; } }
+ return tmp;
 }
 function candidatsChar(){ const n = G.n, out = [];
  for (let j = 0; j < n; j += 2) for (let i = 0; i < n; i += 2) { const c = j*n + i; if (G.cls.chenille[c] >= 2 && G.L.foret[c] < 0.5 && G.L.bati[c] < 0.5) out.push(c); }
  return Int32Array.from(out); }
 const sigChar = () => JSON.stringify(D.char);
-function lancerChars(){
- if (!G) return status("Ouvrez d'abord un terrain (zone de l'outil terrain).", true);
- lireReglages(); const p = charParams(), cands = candidatsChar(), surf = new Float32Array(cands.length), sect = new Float32Array(cands.length), tmp = {};
+function lancerChars(apres){
+ if (!G) return status("Ouvrez d'abord une zone de l'outil Terrain (" + (PHONE() ? "bouton « Zone » en bas" : "en tête du panneau") + ").", true);
+ if (!lireReglages()) return;
+ const p = charParams(), cands = candidatsChar(), surf = new Float32Array(cands.length), sect = new Float32Array(cands.length), tmp = {};
  if (!cands.length) return status("Aucun emplacement praticable dans cette zone.", true);
- setBusy("ch", true); status("Calcul des emplacements de char…");
+ setBusy(true); status("Calcul des emplacements de char…");
  boucle(cands.length, k => { scanChar(cands[k], p, null, tmp); surf[k] = tmp.surf; sect[k] = tmp.sect; }, f => { $("chProg").value = f; }, ok => {
-  setBusy("ch", false); if (!ok) return status("Calcul arrêté.");
-  RES.char = {p, cands, surf, sect, tops:null, date:dateCourte(), sig:sigChar(), key:KEY}; ST.char.vue = "top:0"; topsChar(); status(`Calcul terminé : ${cands.length} emplacements évalués.`);
-  renderAll(); results(); drawUI(); saveWork(); if (PHONE()) openPane("res"); });
+  setBusy(false); if (!ok) return status("Calcul arrêté.");
+  RES.char = {p, cands, surf, sect, tops:null, date:dateCourte(), sig:sigChar(), key:KEY}; HEATC = null; ST.char.vue = "top:0"; topsChar(); status(`Calcul terminé : ${cands.length} emplacements évalués.`);
+  renderAll(); results(); drawUI(); saveWork(); if (PHONE() && window.openPane) openPane("res"); if (apres) apres(); });
 }
-$("chCalc").onclick = lancerChars;
+$("chCalc").onclick = () => lancerChars();
 function topsChar(){
  const R = RES.char; if (R.tops) return R.tops; const n = G.n, min = D.char.secteur_min_deg, idx = [];
  for (let k = 0; k < R.cands.length; k++) if (R.sect[k] >= min && R.surf[k] > 0) idx.push(k);
@@ -415,18 +438,36 @@ function topsChar(){
   o.c = bc; o.surf = bs; o.sect = bsec; o.vmax = bv; o.ll = gLL(G, bc); o.z = G.el[bc]; }
  out.sort((x, y) => y.surf - x.surf); return R.tops = out;
 }
+// emplacement affiché en plus des chars posés : emplacement classé choisi ou point testé
 function sitesChar(){
  const st = ST.char, R = RES.char;
  if (st.vue === "test" && st.test) { const c = gCell(G, st.test[0], st.test[1]); return c >= 0 ? [{c, kind:"test"}] : []; }
- if (!R) return []; const t = topsChar(), i = +st.vue.split(":")[1] || 0; return t[i] ? [{c:t[i].c, kind:"top", i}] : [];
+ if (!R || !st.vue.startsWith("top:")) return []; const t = topsChar(), i = +st.vue.split(":")[1] || 0; return t[i] ? [{c:t[i].c, kind:"top", i}] : [];
 }
+// chars posés : cellules valides, zones battues cumulées (union)
+const charsValides = () => ST.char.chars.map(ch => Object.assign({}, ch, {c:gCell(G, ch.ll[0], ch.ll[1])})).filter(ch => ch.c >= 0);
+function couverture(avecApercu){
+ const n = G.n, p = (RES.char && RES.char.sig === sigChar() && RES.char.p) || charParams(), lab = new Uint8Array(n*n), par = {};
+ for (const ch of charsValides()) par[ch.id] = masqueChar(ch.c, p, lab);
+ if (avecApercu) for (const s of sitesChar()) masqueChar(s.c, p, lab);
+ let b = 0, pr = 0, nb = 0; for (let c = 0; c < n*n; c++) { const v = lab[c]; if (v === BATTU) b++; else if (v === PROCHE) pr++; else if (v === NONB) nb++; }
+ const a = G.cell*G.cell/1e6; return {lab, par, battu_km2:b*a, proche_km2:pr*a, non_battu_km2:nb*a};
+}
+function poserChar(ll){
+ const s = ST.char; s.seq = (s.seq || s.chars.length) + 1; const ch = {id:"C" + s.seq, nom:"Char " + s.seq, ll:[+ll[0], +ll[1]]};
+ s.chars.push(ch); renderAll(); results(); drawUI(); saveWork(); toast(ch.nom + " posé en " + pos(ch.ll) + "."); return ch;
+}
+function supprimerChar(id){ const s = ST.char, i = s.chars.findIndex(c => c.id === id); if (i < 0) return; const ch = s.chars.splice(i, 1)[0]; closePopup(); renderAll(); results(); drawUI(); saveWork(); toast(ch.nom + " supprimé."); }
 
 /* ---------- affichage ---------- */
 const lerp = (a, b, t) => a.map((x, i) => x + (b[i] - x)*t);
-const heat = t => { t = Math.max(0, Math.min(1, t)); return t < 0.5 ? lerp([255, 243, 176], [242, 140, 40], t*2) : lerp([242, 140, 40], [156, 28, 28], (t - 0.5)*2); };
-const floorCol = t => { t = Math.max(0, Math.min(1, t)); return t < 0.5 ? lerp([11, 61, 145], [46, 160, 67], t*2) : lerp([46, 160, 67], [244, 194, 13], (t - 0.5)*2); };
-function peindre(id, n, fn){ const A = canvasImg(n); fn(A.im.data); A.g.putImageData(A.im, 0, 0); setImage(id, A.c, +$("op").value, "ring"); }
-const setPx = (im, c, col, al) => { const k = c*4; im[k] = col[0]; im[k+1] = col[1]; im[k+2] = col[2]; im[k+3] = al; };
+// qualité des emplacements : rampe lavande → violet → indigo (ni le rouge du NO-GO / non battu, ni le bleu de l'eau)
+const HEAT = [[232, 224, 248], [149, 117, 205], [74, 20, 140]];
+const heat = t => { t = Math.max(0, Math.min(1, t)); return t < 0.5 ? lerp(HEAT[0], HEAT[1], t*2) : lerp(HEAT[1], HEAT[2], (t - 0.5)*2); };
+// champ de tir : battu vert, vu en deçà de la distance utile vert pâle, non battu rouge ; eau bleue (couleurs de rendu-lisse.js)
+const PAL_COV = [null, [...RT.COL.go, 165], [170, 215, 160, 120], [...RT.COL.no, 150]], PAL_EAU = [null, [...RT.COL.eau, 210]];
+const rgb = a => `rgb(${a.slice(0, 3).map(Math.round).join(",")})`;
+let HEATC = null, EAUC = null;
 let markers = [];
 const mk = (ll, cls, txt, title, onclick, drag) => { const el = document.createElement("div"); el.className = "mk " + cls; el.textContent = txt; if (title) el.title = title;
  if (onclick) el.addEventListener("click", ev => { ev.stopPropagation(); onclick(); });
@@ -438,158 +479,222 @@ function renderAll(){
  renderChar();
  visibility();
 }
-function testerMarqueur(ll){ return mk(ll, "mk-test", "Test", "Point testé (déplaçable)", null, true).on("dragend", function(){ const l = this.getLngLat(); testerIci([l.lng, l.lat]); }); }
+function testerMarqueur(ll){ return mk(ll, "mk-test", "Test", "Point testé (déplaçable)", () => { ST.char.vue = "test"; renderAll(); results(); }, true).on("dragend", function(){ const l = this.getLngLat(); testerIci([l.lng, l.lat]); }); }
 function renderChar(){
- const R = RES.char, st = ST.char, n = G.n, p = R ? R.p : charParams(), min = D.char.secteur_min_deg;
- peindre("heat", n, im => { if (!R) return; let mx = 0; for (let k = 0; k < R.cands.length; k++) if (R.sect[k] >= min) mx = Math.max(mx, R.surf[k]); if (!mx) return;
-  R.cands.forEach((c, k) => { if (R.sect[k] < min || R.surf[k] <= 0) return; const col = heat(R.surf[k]/mx), ci = c % n, cj = (c/n) | 0;
-   for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const i = ci + dx, j = cj + dy; if (i < n && j < n) setPx(im, j*n + i, col, 190); } }); });
- const sites = sitesChar(), mask = new Uint8Array(n*n), tmp = {};
- sites.forEach(s => scanChar(s.c, p, mask, tmp));
- peindre("cov", n, im => { for (let c = 0; c < n*n; c++) if (mask[c]) setPx(im, c, mask[c] === 2 ? [220, 40, 40] : [255, 200, 0], mask[c] === 2 ? 150 : 90); });
- map.getSource("ring").setData(FC(sites.flatMap(s => { const ll = gLL(G, s.c); return [circlePoly(ll[0], ll[1], D.char.portee_m), circlePoly(ll[0], ll[1], D.char.portee_m*D.char.fraction_pct/100)]; })));
+ const R = RES.char, st = ST.char, n = G.n, min = D.char.secteur_min_deg, L = lisse();
+ if (!EAUC || EAUC.L !== L || EAUC.g !== G) { const lab = new Uint8Array(n*n); for (let c = 0; c < n*n; c++) if (G.cls.chenille[c] === 0) lab[c] = 1; EAUC = {L, g:G, img:imageEtiquettes(lab, n, PAL_EAU)}; }
+ setImage("eau", EAUC.img, 0.8, "ring");
+ if (!HEATC || HEATC.L !== L || HEATC.R !== R || HEATC.min !== min) {
+  const val = new Float32Array(n*n).fill(NaN);
+  if (R) { let mx = 0; for (let k = 0; k < R.cands.length; k++) if (R.sect[k] >= min) mx = Math.max(mx, R.surf[k]);
+   if (mx) R.cands.forEach((c, k) => { if (R.sect[k] < min || R.surf[k] <= 0) return; const v = R.surf[k]/mx, ci = c % n, cj = (c/n) | 0;
+    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const i = ci + dx, j = cj + dy; if (i < n && j < n) val[j*n + i] = v; } }); }
+  HEATC = {L, R, min, img:imageValeurs(val, n, heat, 190)}; }
+ setImage("heat", HEATC.img, +$("op").value, "ring");
+ const cov = couverture(true); COV = cov;
+ setImage("cov", imageEtiquettes(cov.lab, n, PAL_COV), +$("op").value, "ring");
+ const sites = sitesChar(), rings = [];
+ const anneaux = ll => [circlePoly(ll[0], ll[1], D.char.portee_m), circlePoly(ll[0], ll[1], D.char.portee_m*D.char.fraction_pct/100)];
+ sites.forEach(s => rings.push(...anneaux(gLL(G, s.c)))); charsValides().forEach(ch => rings.push(...anneaux(ch.ll)));
+ map.getSource("ring").setData(FC(rings));
  if (R) topsChar().forEach((t, i) => mk(t.ll, "mk-top", String(i + 1), "Emplacement n° " + (i + 1), () => { st.vue = "top:" + i; renderAll(); results(); }));
  if (st.test) testerMarqueur(st.test);
+ for (const ch of st.chars) mk(ch.ll, "mk-char", ch.id, ch.nom + " (déplaçable ; cliquer pour la fiche)", () => ficheChar(ch.id), true).on("dragend", function(){ const l = this.getLngLat(); ch.ll = [l.lng, l.lat]; renderAll(); results(); saveWork(); });
 }
+function ficheChar(id){ const ch = ST.char.chars.find(c => c.id === id); if (!ch) return; const c = gCell(G, ch.ll[0], ch.ll[1]); if (c < 0) return;
+ const tmp = {}, box = document.createElement("div"); scanChar(c, charParams(), null, tmp); box.className = "small";
+ box.innerHTML = `<b>${esc(ch.nom)}</b> – ${pos(ch.ll)}<br>Secteur utile ${num(tmp.sect, 0)}° · surface de tir utile ${num(tmp.surf/1e6, 2)} km² · vue jusqu'à ${num(tmp.vmax, 0)} m<div class="row"><button class="btn" data-del>Supprimer ce char</button></div>`;
+ box.querySelector("[data-del]").onclick = () => supprimerChar(id); openPopup(ch.ll, box); }
 function visibility(){
  const has = !!ACT(), vis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on && has ? "visible" : "none"); };
- vis("heat", $("lay-heat").checked); vis("cov", $("lay-cov").checked); vis("ring", $("lay-cov").checked); vis("frame", true);
+ vis("heat", $("lay-heat").checked); vis("cov", $("lay-cov").checked); vis("ring", $("lay-cov").checked); vis("eau", $("lay-eau").checked); vis("frame", true);
  const sites = $("lay-sites").checked; markers.forEach(m => { m.getElement().style.display = sites ? "" : "none"; });
  ["heat","cov"].forEach(id => { if (map.getLayer(id)) map.setPaintProperty(id, "raster-opacity", +$("op").value); });
  legende();
 }
+// légende sur la carte (repliable ; repliée au départ sur téléphone) : seulement les couches visibles
+let legInit = false;
 function legende(){
- const L = [];
- if (MODE === "char" && G) { if ($("lay-heat").checked && RES.char) L.push(`Emplacements : <span style="color:#f28c28">■</span> peu de tir utile → <span style="color:#9c1c1c">■</span> beaucoup`); if ($("lay-cov").checked) L.push(`<span style="color:#dc2828">■</span> tir utile (au-delà de ${D.char.fraction_pct} % de la portée) · <span style="color:#ffc800">■</span> vue plus proche`); }
- $("legend").innerHTML = L.map(x => `<div>${x}</div>`).join(""); $("legend").style.display = L.length ? "block" : "none";
+ const L = [], sw = c => `<span class="sw" style="background:${c}"></span>`;
+ if (G) {
+  if ($("lay-cov").checked) { const a = num(D.char.portee_m*D.char.fraction_pct/100, 0), b = num(D.char.portee_m, 0);
+   L.push(`${sw(rgb(PAL_COV[1]))}battu (vu de ${a} à ${b} m)`, `${sw(rgb(PAL_COV[3]))}non battu (de ${a} à ${b} m, vu par aucun char)`, `${sw(rgb(PAL_COV[2]))}vu en deçà de ${a} m`); }
+  if ($("lay-heat").checked && RES.char) L.push(`<span class="sw" style="width:40px;background:linear-gradient(90deg,${HEAT.map(rgb).join(",")})"></span>emplacements : peu → beaucoup de tir utile`);
+  if ($("lay-eau").checked) L.push(`${sw(rgb(RT.COL.eau))}eau`);
+  if ($("lay-sites").checked && (RES.char || ST.char.chars.length)) L.push(`<span class="mk mk-top" style="font-size:10px;padding:0 4px">1</span> emplacement classé · <span class="mk mk-char" style="font-size:10px;padding:0 4px">C1</span> char posé`);
+ }
+ $("legBody").innerHTML = L.map(x => `<div>${x}</div>`).join(""); $("legend").style.display = L.length ? "block" : "none";
+ if (L.length && !legInit) { legInit = true; $("legend").open = !PHONE(); }
 }
-["lay-heat","lay-cov","lay-sites"].forEach(id => $(id).onchange = visibility);
+["lay-heat","lay-cov","lay-sites","lay-eau"].forEach(id => $(id).onchange = visibility);
+$("lay-liss").onchange = () => { if (G) renderAll(); };
 $("op").oninput = visibility;
 
 /* ---------- résultats ---------- */
+const niveauOuv = s => s >= D.niveaux.forte_deg ? "forte" : s >= D.niveaux.moyenne_deg ? "moyenne" : "faible";
 function resultsChar(){
  const st = ST.char, R = RES.char, H = [];
- if (!G) return `<div class="empty">Ouvrez d'abord un terrain (onglet « Zone »).</div>`;
+ if (!G) return `<div class="empty">Ouvrez d'abord une zone de l'outil Terrain (${PHONE() ? "bouton « Zone » en bas de l'écran" : "en tête du panneau"}).</div>`;
  H.push(`<div class="small">Char : portée pratique ${num(D.char.portee_m, 0)} m, distance utile à partir de ${num(D.char.portee_m*D.char.fraction_pct/100, 0)} m (${D.char.fraction_pct} %).</div>`);
  if (R && R.sig !== sigChar()) H.push(`<div class="warn">Les réglages ont changé depuis le calcul : relancez « Calculer ».</div>`);
- if (!R) H.push(`<div class="empty">Aucun calcul pour l'instant : onglet « Régler », bouton « Calculer les emplacements ». « Tester ici » mesure n'importe quel point.</div>`);
+ // chars posés et couverture cumulée
+ const ch = charsValides();
+ H.push(`<h2>Chars posés (${ch.length}) <abbr title="${esc(GLOSS["Poser un char"])}">?</abbr></h2>`);
+ if (!ch.length) H.push(`<div class="empty">Aucun char posé : outil « Poser un char » puis touchez la carte, ou « Poser un char ici » sur une fiche.</div>`);
+ else { const cv = couverture(false), p = charParams(), tot = cv.battu_km2 + cv.non_battu_km2;
+  H.push(`<div class="small" id="cumul"><b>Ensemble des chars : battu ${num(cv.battu_km2, 2)} km² · non battu ${num(cv.non_battu_km2, 2)} km²</b> (${tot ? num(cv.battu_km2/tot*100, 0) : 0} % de l'anneau utile battu) · vu en deçà de la distance utile ${num(cv.proche_km2, 2)} km²</div>`);
+  ch.forEach(c => { const tmp = {}; scanChar(c.c, p, null, tmp);
+   H.push(`<div class="card char ${SEL === c.id ? "sel" : ""}" data-char="${esc(c.id)}"><div class="t">${esc(c.nom)} – ${pos(c.ll)} <span class="lvl lvl-${niveauOuv(tmp.sect)}">ouverture ${niveauOuv(tmp.sect)}</span></div>
+    <span class="small">Secteur utile ${num(tmp.sect, 0)}° · surface de tir utile ${num(tmp.surf/1e6, 2)} km²</span><div class="row"><button class="btn" data-del="${esc(c.id)}">Supprimer</button></div></div>`); }); }
+ if (!R) H.push(`<div class="empty" style="margin-top:8px">Aucun calcul d'emplacements pour l'instant : onglet « Régler », bouton « Calculer les emplacements ». L'outil « Tester ici » mesure n'importe quel point.</div>`);
  else { const t = topsChar();
   H.push(`<h2>Meilleurs emplacements <abbr title="${esc(GLOSS["Surface de tir utile"])}">?</abbr></h2><div class="small">Classés par surface de tir utile, avec un secteur utile d'au moins ${D.char.secteur_min_deg}°.</div>`);
   if (!t.length) H.push(`<div class="empty">Aucun emplacement n'offre un secteur utile d'au moins ${D.char.secteur_min_deg}°. Baissez le secteur minimal ou la distance utile.</div>`);
-  t.forEach((o, i) => { const nv = o.sect >= D.niveaux.forte_deg ? "forte" : o.sect >= D.niveaux.moyenne_deg ? "moyenne" : "faible";
+  t.forEach((o, i) => { const nv = niveauOuv(o.sect);
    H.push(`<div class="card ${st.vue === "top:" + i ? "sel" : ""}" data-vue="top:${i}"><div class="t">${i + 1}. ${pos(o.ll)} <span class="lvl lvl-${nv}">ouverture ${nv}</span></div>
-    <span class="small">Secteur utile ${num(o.sect, 0)}° · surface de tir utile ${num(o.surf/1e6, 2)} km² · vue jusqu'à ${num(o.vmax, 0)} m · sol à ${num(o.z, 0)} m</span></div>`); }); }
+    <span class="small">Secteur utile ${num(o.sect, 0)}° · surface de tir utile ${num(o.surf/1e6, 2)} km² · vue jusqu'à ${num(o.vmax, 0)} m · sol à ${num(o.z, 0)} m</span><div class="row"><button class="btn" data-poser="top:${i}">Poser un char ici</button></div></div>`); }); }
  if (st.test) { const c = gCell(G, st.test[0], st.test[1]);
-  if (c >= 0) { const tmp = {}; scanChar(c, (R && R.p) || charParams(), null, tmp);
-   H.push(`<h2>Point testé</h2><div class="card ${st.vue === "test" ? "sel" : ""}" data-vue="test"><div class="t">${pos(st.test)}</div><span class="small">Sol à ${num(G.el[c], 0)} m · secteur utile ${num(tmp.sect, 0)}° · surface de tir utile ${num(tmp.surf/1e6, 2)} km² · vue jusqu'à ${num(tmp.vmax, 0)} m${tmp.sect < D.char.secteur_min_deg ? " · <b>emplacement peu adapté</b>" : ""}</span></div>`); } }
+  if (c >= 0) { const tmp = {}; scanChar(c, (R && R.sig === sigChar() && R.p) || charParams(), null, tmp);
+   H.push(`<h2>Point testé</h2><div class="card ${st.vue === "test" ? "sel" : ""}" data-vue="test"><div class="t">${pos(st.test)}</div><span class="small">Sol à ${num(G.el[c], 0)} m · secteur utile ${num(tmp.sect, 0)}° · surface de tir utile ${num(tmp.surf/1e6, 2)} km² · vue jusqu'à ${num(tmp.vmax, 0)} m${tmp.sect < D.char.secteur_min_deg ? " · <b>emplacement peu adapté</b>" : ""}</span><div class="row"><button class="btn" data-poser="test">Poser un char ici</button></div></div>`); } }
  H.push(`<div class="small" style="margin-top:8px">Les forêts et le bâti cachent la vue ; la maille de la zone limite la précision. Valeurs fictives.</div>`);
  return H.join("");
 }
 function results(){
  $("resBody").innerHTML = resultsChar();
  const body = $("resBody"), st = ST.char;
- body.querySelectorAll(".card[data-vue]").forEach(c => c.onclick = () => { st.vue = c.dataset.vue; renderAll(); results(); const s = sitesChar()[0]; if (s) flyTo(gLL(ACT(), s.c), 8); });
+ body.querySelectorAll(".card[data-vue]").forEach(c => c.onclick = () => { st.vue = c.dataset.vue; SEL = null; renderAll(); results(); const s = sitesChar()[0]; if (s) flyTo(gLL(ACT(), s.c)); saveWork(); });
+ body.querySelectorAll(".card[data-char]").forEach(c => c.onclick = () => { const ch = st.chars.find(x => x.id === c.dataset.char); if (!ch) return; SEL = ch.id; results(); flyTo(ch.ll); });
+ body.querySelectorAll("[data-del]").forEach(b => b.onclick = e => { e.stopPropagation(); supprimerChar(b.dataset.del); });
+ body.querySelectorAll("[data-poser]").forEach(b => b.onclick = e => { e.stopPropagation(); const v = b.dataset.poser;
+  const ll = v === "test" ? st.test : topsChar()[+v.split(":")[1]].ll; if (ll) poserChar(ll); });
 }
 
 /* ---------- saisie sur la carte ---------- */
-const TOOLS = [["test","Tester ici"],["info","Infos"]];
-const HINT = {test:"Touchez la carte : l'outil mesure le champ de tir d'un char à cet endroit. Le point est déplaçable.", info:"Touchez la carte pour connaître l'altitude du sol et la pente."};
-function drawTools(){
- $("tools").innerHTML = TOOLS.map(([k, l]) => `<button data-t="${k}" class="${k === tool ? "on" : ""}">${l}</button>`).join("");
- $("tools").querySelectorAll("button").forEach(b => b.onclick = () => { tool = b.dataset.t; drawTools(); });
- $("hint").textContent = HINT[tool] || ""; $("hint").style.display = "";
- clearTimeout(window._hintT); if (PHONE()) window._hintT = setTimeout(() => { $("hint").style.display = "none"; }, 6000);
+const TOOLS = [["info","Infos"],["test","Tester ici"],["char","Poser un char"]];
+const HINT = {info:"Touchez la carte pour connaître l'altitude du sol et la pente.", test:"Touchez la carte : l'outil mesure le champ de tir d'un char à cet endroit. Le point est déplaçable.", char:"Touchez la carte pour poser un char ; ses zones battues s'ajoutent à celles des autres chars. Les chars sont déplaçables."};
+function drawTools(annoncer){
+ $("tools").innerHTML = TOOLS.map(([k, l]) => `<button data-t="${k}" class="${k === tool ? "on" : ""}" aria-pressed="${k === tool}">${l}</button>`).join("");
+ $("tools").querySelectorAll("button").forEach(b => b.onclick = () => { tool = b.dataset.t; drawTools(true); });
+ $("hint").textContent = PHONE() ? (HINT[tool] || "") : String(HINT[tool] || "").replace(/Touchez la carte/g, "Cliquez sur la carte").replace(/Touchez/g, "Cliquez");
+ if (annoncer && PHONE()) pastille(HINT[tool]);
 }
 function resumeTest(p){
  const c = gCell(G, p[0], p[1]), tmp = {}; scanChar(c, charParams(), null, tmp);
  return `<b>Char : secteur utile ${num(tmp.sect, 0)}°</b><br>Surface de tir utile ${num(tmp.surf/1e6, 2)} km², vue jusqu'à ${num(tmp.vmax, 0)} m.${tmp.sect < D.char.secteur_min_deg ? "<br><b>Emplacement peu adapté.</b>" : ""}`;
 }
-function testerIci(p){ const s = ST.char; s.test = p; s.vue = "test"; renderAll(); results(); saveWork(); }
+function testerIci(p){ const s = ST.char; s.test = p; s.vue = "test"; renderAll(); results(); drawUI(); saveWork(); }
 function onMapClick(ll){
+ if (popup) { closePopup(); return; }   // un appui qui ferme une bulle ne fait rien d'autre
  const d = ACT(); if (!d) return; const c = gCell(d, ll.lng, ll.lat); if (c < 0) return; const p = [ll.lng, ll.lat];
  if (tool === "info") return openPopup(p, `<div class="small"><b>${pos(p)}</b><br>Altitude du sol : ${num(G.el[c], 0)} m · pente ${num(G.sl[c], 0)} %</div>`);
+ if (tool === "char") return poserChar(p);
  testerIci(p); openPopup(p, `<div class="small">${resumeTest(p)}</div>`);
 }
 
 /* ---------- réglages ---------- */
 function montrerReglages(){
- $("chPortee").value = D.char.portee_m; $("chFrac").value = D.char.fraction_pct; $("chOeil").value = D.char.oeil_m; $("chCible").value = D.char.cible_m; $("chSect").value = D.char.secteur_min_deg;
+ for (const k in BORNES) $(BORNES[k][2]).value = D.char[k];
  document.querySelectorAll("#regChar input").forEach(e => e.onchange = onReglage);
 }
+// lit les champs ; valeur vide ou hors bornes : ramenée dans les bornes, réécrite dans le champ, message. Renvoie false si rien de lisible.
 function lireReglages(){
- const c = D.char; c.portee_m = Math.max(200, +$("chPortee").value || c.portee_m); c.fraction_pct = Math.min(100, Math.max(10, +$("chFrac").value || c.fraction_pct)); c.oeil_m = Math.max(0, +$("chOeil").value || 0); c.cible_m = Math.max(0, +$("chCible").value || 0); c.secteur_min_deg = Math.min(360, Math.max(0, +$("chSect").value || 0));
+ const c = D.char, msg = [];
+ for (const k in BORNES) { const [a, b, id, lib, u] = BORNES[k], el = $(id), t = String(el.value).trim(), v = +t;
+  if (t === "" || !isFinite(v)) { msg.push(`${lib} : valeur illisible, ${num(c[k])} ${u} gardé`); el.value = c[k]; continue; }
+  const w = Math.min(b, Math.max(a, v)); if (w !== v) { msg.push(`${lib} : ${num(v)} ${u} hors bornes (${num(a)} à ${num(b)} ${u}), ramené à ${num(w)} ${u}`); el.value = w; }
+  c[k] = w; }
+ if (msg.length) status(msg.join(" ; ") + ".", true);
+ return true;
 }
-function onReglage(){ lireReglages(); saveD(); if (G) results(); drawUI(); }
+function onReglage(){ lireReglages(); saveD(); if (G) { renderAll(); results(); } drawUI(); }
 
 /* ---------- panneau ---------- */
 function drawUI(){
- const ok = [[!!G, "Ouvrir un terrain (onglet « Zone »)"], [!!G, "Régler le char (facultatif)"], [!!RES.char, "Calculer les emplacements"], [!!(RES.char || ST.char.test), "Lire les résultats ; « Tester ici » mesure un point de la carte"]];
+ const ou = PHONE() ? "bouton « Zone » en bas" : "en tête du panneau";
+ const ok = [[!!G, `Ouvrir une zone de l'outil Terrain (${ou})`], [!!G, "Régler le char (facultatif)"], [!!RES.char, "Calculer les emplacements"],
+  [!!(ST.char.chars.length || ST.char.test), "Poser un ou plusieurs chars, ou tester un point (outils de la carte)"], [!!(RES.char || ST.char.chars.length || ST.char.test), "Lire les résultats ; enregistrer (.json)"]];
  const first = ok.findIndex(x => !x[0]);
  $("etapes").innerHTML = ok.map(([v, t], i) => `<div class="${v ? "ok" : i === first ? "cur" : ""}">${v ? "✓" : i === first ? "→" : "·"} ${t}</div>`).join("");
  $("newWork").style.display = G ? "" : "none";
+ // en-tête : une ligne « Zone : … [changer] » une fois la zone ouverte ; le choix des zones sinon
+ $("zoneLigne").style.display = G && !CHOIX ? "flex" : "none"; $("boxChar").style.display = G && !CHOIX ? "none" : "";
+ $("zoneFermer").style.display = G ? "" : "none";
+ $("zoneNom").textContent = G ? G.nom + (TREF && TREF.type === "demo" ? " (démonstration)" : "") : ""; $("zoneNom").title = G ? G.nom + " – maille " + G.cell + " m" : "";
+ const sel = TREF ? (TREF.type === "demo" ? "__demo" : TREF.type === "zone" ? TREF.id : "") : ""; if (sel && [...$("zoneSel").options].some(o => o.value === sel)) $("zoneSel").value = sel;
 }
+$("zoneChanger").onclick = e => { e.preventDefault(); CHOIX = true; drawUI(); $("zoneSel").focus(); };
+$("zoneFermer").onclick = e => { e.preventDefault(); CHOIX = false; drawUI(); };
 function fitData(){ const d = ACT(); if (d && map.fitBounds) map.fitBounds([[d.b.w, d.b.s], [d.b.e, d.b.n]], {padding:fitPad(), duration:0}); }
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id === "tab-" + b.dataset.tab)); });
-$("glossBtn").onclick = e => { e.preventDefault(); $("modal").classList.add("on"); };
-$("modalClose").onclick = () => $("modal").classList.remove("on");
+$("glossBtn").onclick = e => { e.preventDefault(); ouvrirGlossaire(); };
 CG.barreCoord(map, ll => { const d = ACT(); if (!d) return ""; const c = gCell(d, ll.lng, ll.lat); return c < 0 ? "hors zone" : "altitude du sol " + num(d.el[c], 0) + " m"; });
-/* raccourcis clavier (hors champs de saisie) : Échap, 1 et 2 = outils de la barre */
+/* raccourcis clavier (hors champs de saisie) : Échap, 1 à 3 = outils de la carte */
 document.addEventListener("keydown", e => {
  if (!CG.horsSaisie(e)) { if (e.key === "Escape") e.target.blur(); return; }
- if (e.key === "Escape") { if ($("modal").classList.contains("on")) return $("modal").classList.remove("on"); if (popup) return closePopup(); if (PHONE() && document.body.classList.contains("sheet")) return closeSheet(); }
- else if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[1-2]$/.test(e.key)) { tool = TOOLS[+e.key - 1][0]; drawTools(); }
+ if (e.key === "Escape") { if (document.getElementById("cgGloss")) return; if (popup) return closePopup(); if (PHONE() && document.body.classList.contains("sheet")) return closeSheet(); }
+ else if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[1-3]$/.test(e.key)) { tool = TOOLS[+e.key - 1][0]; drawTools(true); }
 });
 
-/* ---------- zones enregistrées par l'outil terrain (même site, même navigateur) ---------- */
+/* ---------- zones enregistrées par l'outil Terrain (même site, même navigateur) ---------- */
 const ZK = ["sl","el","gx","gy","M"];
-function encZone(z){ if (z.format === "terrain-gtia") return z;   // zone v3 : déjà au format du fichier (CONTRAT-JSON.md)
- const f = z.faits, o = Object.assign({}, f, {L:{}}); for (const k of ZK) o[k] = enc(f[k]); for (const k in f.L) o.L[k] = enc(f.L[k]); return Object.assign({}, z, {faits:o}); }
 function decZone(z){ const f = z.faits; if (z.format === "terrain-gtia" || !f || !f.sl || !f.sl.b64) return z;   // zone v3 acceptée telle quelle
  const o = Object.assign({}, f, {L:{}}); for (const k of ZK) o[k] = dec(f[k]); for (const k in f.L) o.L[k] = dec(f.L[k]); return Object.assign({}, z, {faits:o}); }
 function terrainDB(){ return new Promise((res, rej) => { const r = indexedDB.open("terrain-gtia", 1);
- r.onupgradeneeded = () => r.result.createObjectStore("zones", {keyPath:"id"});   // même structure que l'outil terrain
+ r.onupgradeneeded = () => r.result.createObjectStore("zones", {keyPath:"id"});   // même structure que l'outil Terrain
  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
 let ZONES = [];
 async function listerZones(){
  try { const db = await terrainDB(); ZONES = await new Promise((res, rej) => { const rq = db.transaction("zones").objectStore("zones").getAll(); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }); }
  catch(e) { ZONES = []; }
  ZONES.sort((a, b) => (b.t || 0) - (a.t || 0));
- $("zoneSel").innerHTML = ZONES.length ? ZONES.map(z => `<option value="${esc(z.id)}">${esc(z.nom)} – ${esc(z.date || "")}</option>`).join("") : `<option value="">Aucune zone : analysez-en une dans l'outil terrain</option>`;
- $("zoneOpen").disabled = !ZONES.length;
+ $("zoneSel").innerHTML = ZONES.map(z => `<option value="${esc(z.id)}">${esc(z.nom)} – ${esc(z.date || "")}</option>`).join("") + `<option value="__demo">Terrain de démonstration (démonstration)</option>`;
+ drawUI();
 }
-function ouvrirZone(id){ const z = ZONES.find(x => x.id === id); if (z) ouvrir({format:"terrain-gtia-zone", zone:z}, null); }
-$("zoneOpen").onclick = () => ouvrirZone($("zoneSel").value);
+$("zoneOpen").onclick = () => { const v = $("zoneSel").value; if (v === "__demo") return ouvrirDemo(); const z = ZONES.find(x => x.id === v); if (z) ouvrir(z, {type:"zone", id:z.id}); };
 
-
-/* ---------- terrain pour les chars : zone courante de l'outil terrain ---------- */
+/* ---------- ouverture d'un terrain : zone enregistrée, démonstration ou fichier terrain ---------- */
 const ZC = "terrain-gtia-zone-courante";
 const zoneCourante = () => { try { return localStorage.getItem(ZC); } catch(e) { return null; } };
-const terrainKey = t => t.format === "terrain-gtia-zone" ? "zone:" + t.zone.id : "fichier:" + (t.nom || "?");
-let KEY = null;
-function ouvrir(terr){
- TERR = terr; status("Calcul du terrain…"); if (window.closeSheet) closeSheet();
- setTimeout(async () => {
+let KEY = null, OUVRE = null;
+// ouvre le terrain ; reprend le travail conservé de ce terrain, puis pose un travail importé en attente. Renvoie true si ouvert.
+async function ouvrir(terr, ref){
+ if (RUN) RUN.stop = true; status("Calcul du terrain…"); if (window.closeSheet) closeSheet(); closePopup();
+ const tache = (async () => { await pause(20);
   try {
-   if (terr.format === "terrain-gtia-zone") { terr.zone = decZone(terr.zone); await calculerZoneEtapes(terr.zone, undefined, (t, f) => status("Calcul du terrain : " + t.toLowerCase() + " (" + Math.round(f*100) + " %)…")); }
-   else { G = chargerTerrain(terr); }   // fichier exporté (v2 ou v3) : même calcul ; P = paramètres du fichier complétés par défaut (moteur)
-   G.H = surfaceHeights(); KEY = terrainKey(TERR); RES.char = null; ST.char.test = null; ST.char.vue = "top:0";
-   if (KEY.startsWith("zone:")) { try { localStorage.setItem(ZC, KEY.slice(5)); } catch(e) {} if ($("zoneSel")) $("zoneSel").value = KEY.slice(5); }
-   status(`Terrain « ${G.nom} » : ${num(G.n*G.cell/1000)} km, maille ${G.cell} m.`);
-   restaurerChars().then(() => { if (MODE === "char") { fitData(); renderAll(); } results(); drawUI(); });
-   if (MODE === "char") { fitData(); renderAll(); } results(); drawUI();
-  } catch(e) { console.error(e); status("Échec : " + e.message, true); }
- }, 20);
+   if (ref.type === "zone") { await calculerZoneEtapes(decZone(terr), undefined, (t, f) => status("Calcul du terrain : " + t.toLowerCase() + " (" + Math.round(f*100) + " %)…")); }
+   else { G = chargerTerrain(terr); }   // fichier exporté (v2 ou v3) ou démonstration : même calcul ; P = paramètres du fichier complétés (moteur)
+   G.H = surfaceHeights(); TREF = ref; KEY = ref.type + ":" + G.id; RES.char = null; ST.char = stVide(); HEATC = EAUC = null; CHOIX = false;
+   if (ref.type === "zone") { try { localStorage.setItem(ZC, ref.id); } catch(e) {} }
+   if (ref.type === "fichier") travPut({id:"implantation:fichier", doc:terr}).catch(() => {});
+   status(`Terrain « ${G.nom} » ouvert : ${num(G.n*G.cell/1000)} km, maille ${G.cell} m.`);
+   const rec = await travGet("implantation:st").catch(() => null);
+   if (rec && rec.key === KEY && rec.st) { Object.assign(ST.char, stVide(), rec.st); ST.char.chars = (rec.st.chars || []).filter(c => Array.isArray(c.ll)); }
+   await restaurerChars();
+   if (PENDING) await poserImport();
+   fitData(); renderAll(); results(); drawUI(); saveWork();
+   return true;
+  } catch(e) { console.error(e); status("Échec de l'ouverture du terrain : " + e.message, true); drawUI(); return false; }
+ })();
+ OUVRE = tache; return tache;
+}
+async function ouvrirDemo(){ status("Chargement du terrain de démonstration…");
+ try { const r = await fetch("terrain-demo.json"); if (!r.ok) throw new Error("fichier absent"); return await ouvrir(await r.json(), {type:"demo"}); }
+ catch(err) { status("Terrain de démonstration indisponible (" + err.message + ").", true); return false; } }
+$("demoBtn").onclick = e => { e.preventDefault(); ouvrirDemo(); };
+async function ouvrirRef(ref){
+ if (!ref) return false;
+ if (ref.type === "demo") return ouvrirDemo();
+ if (ref.type === "zone") { const z = ZONES.find(x => x.id === ref.id); return z ? ouvrir(z, ref) : false; }
+ if (ref.type === "fichier") { const f = await travGet("implantation:fichier").catch(() => null); return f && f.doc ? ouvrir(f.doc, ref) : false; }
+ return false;
 }
 async function ouvrirZoneCourante(){
- if (G) return; const want = new URLSearchParams(location.search).get("zone") || zoneCourante(), z = ZONES.find(x => x.id === want) || ZONES[0];
- if (!z) { status("Aucune zone enregistrée : analysez-en une dans l'outil terrain, ou ouvrez le terrain de démonstration.", true); return; }
- ouvrir({format:"terrain-gtia-zone", zone:z});
+ if (G) return true; const want = new URLSearchParams(location.search).get("zone") || zoneCourante(), z = ZONES.find(x => x.id === want) || ZONES[0];
+ if (!z) { status("Aucune zone enregistrée : analysez-en une dans l'outil Terrain, ou ouvrez le terrain de démonstration.", true); return false; }
+ return ouvrir(z, {type:"zone", id:z.id});
 }
-$("demoBtn").onclick = async e => { e.preventDefault(); status("Chargement du terrain de démonstration…");
- try { const r = await fetch("terrain-demo.json"); if (!r.ok) throw new Error("fichier absent"); ouvrir(await r.json()); }
- catch(err) { status("Terrain de démonstration indisponible (" + err.message + ").", true); } };
 
 /* ---------- travail en cours : conservé dans le navigateur (IndexedDB) ---------- */
 function travDB(){ return new Promise((res, rej) => { const r = indexedDB.open("terrain-gtia-travail", 1);
@@ -597,45 +702,116 @@ function travDB(){ return new Promise((res, rej) => { const r = indexedDB.open("
 async function travPut(rec){ const db = await travDB(); return new Promise((res, rej) => { const tx = db.transaction("travaux", "readwrite"); tx.objectStore("travaux").put(rec); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); }
 async function travGet(id){ const db = await travDB(); return new Promise((res, rej) => { const rq = db.transaction("travaux").objectStore("travaux").get(id); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }); }
 async function travDel(id){ const db = await travDB(); return new Promise((res, rej) => { const tx = db.transaction("travaux", "readwrite"); tx.objectStore("travaux").delete(id); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); }
-let saveT = null;
+let saveT = null, SAUVE = null;
 function saveWork(now){
  clearTimeout(saveT);
- const go = () => { try {
-  travPut({id:"implantation:st", mode:"char", st:JSON.parse(JSON.stringify(ST)), date:dateCourte()}).catch(() => {});
-  const C = RES.char; if (C && KEY) travPut({id:"implantation:char", key:KEY, res:{cands:C.cands, surf:C.surf, sect:C.sect, tops:C.tops, date:C.date, sig:C.sig}}).catch(() => {});
+ const go = () => { try { if (!G || !KEY) return;
+  const p1 = travPut({id:"implantation:st", mode:"char", key:KEY, terrain:TREF, nom:G.nom, st:clone(ST.char), date:dateCourte()});
+  const C = RES.char, p2 = C ? travPut({id:"implantation:char", key:KEY, res:{cands:C.cands, surf:C.surf, sect:C.sect, tops:C.tops, date:C.date, sig:C.sig}}) : Promise.resolve();
+  SAUVE = Promise.all([p1, p2]).catch(() => {});
  } catch(e) { console.error(e); } };
- if (now) go(); else saveT = setTimeout(go, 600);
+ if (now) go(); else saveT = setTimeout(go, 400);
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveWork(true); });
 async function restaurerChars(){
  try { const rec = await travGet("implantation:char"); if (rec && rec.key === KEY && rec.res.sig === sigChar() && G) RES.char = Object.assign({p:charParams(), key:KEY}, rec.res); } catch(e) { console.error(e); }
 }
+// reprise à l'ouverture : le terrain du travail conservé (zone, démonstration ou fichier) est rouvert ; « repris » seulement si terrain ET travail rouverts
 async function restaurer(){
  try {
-  const st = await travGet("implantation:st");
-  if (st && st.st && st.st.char) Object.assign(ST.char, st.st.char);   // un ancien travail « radar » est ignoré : les radars sont dans radars.html
-  await ouvrirZoneCourante();
-  drawUI(); fitData(); renderAll(); results();
-  if (st && st.st && st.st.char && (st.st.char.test || st.mode === "char")) toast("Travail précédent repris (" + st.date + ").");
+  const rec = await travGet("implantation:st").catch(() => null), url = new URLSearchParams(location.search).get("zone");
+  if (rec && rec.terrain && !url) {
+   const ok = await ouvrirRef(rec.terrain);
+   if (ok && KEY === rec.key) { const st = ST.char, n = st.chars.length;
+    const quoi = [RES.char ? topsChar().length + " emplacements classés" : "", n ? n + (n > 1 ? " chars posés" : " char posé") : "", st.test ? "point testé" : ""].filter(Boolean);
+    if (quoi.length) { toast(`Travail précédent repris (${rec.date}) : terrain « ${G.nom} », ${quoi.join(", ")}.`); REPRIS = true; }
+    return; }
+   if (!ok) status(`Le travail précédent portait sur « ${rec.nom || "?"} », introuvable dans ce navigateur : ouvrez une zone.`, true);
+  }
+  if (!G) await ouvrirZoneCourante();
  } catch(e) { console.error(e); }
 }
-$("newWork").onclick = async () => { if (!confirm("Effacer les résultats et les réglages de ce travail et repartir de zéro ? (les zones de l'outil terrain ne sont pas touchées)")) return;
- try { await travDel("implantation:st"); await travDel("implantation:char"); localStorage.removeItem("implantation-gtia-reglages"); } catch(e) {} location.href = location.pathname; };
+$("newWork").onclick = async () => { if (!confirm("Effacer les résultats, les chars posés et les réglages de ce travail et repartir de zéro ? (les zones de l'outil Terrain ne sont pas touchées)")) return;
+ try { await travDel("implantation:st"); await travDel("implantation:char"); await travDel("implantation:fichier"); localStorage.removeItem("implantation-gtia-reglages"); } catch(e) {} location.href = location.pathname; };
 
-/* ---------- liste et export ---------- */
+/* ---------- liste, export et import (.json, contrat implantation-gtia v2 : CONTRAT-JSON.md) ---------- */
 function listeTexte(){
- const R = RES.char; if (!R) return ""; const t = topsChar();
- return [`Emplacements de char (portée pratique ${D.char.portee_m} m, distance utile dès ${D.char.fraction_pct} %)`].concat(t.map((o, i) => `Emplacement ${i + 1} | ${CG.mgrs(o.ll[0], o.ll[1])} | sol ${num(o.z, 0)} m | secteur utile ${num(o.sect, 0)}° | surface de tir utile ${num(o.surf/1e6, 2)} km²`)).join("\n");
+ const R = RES.char, L = [], ch = G ? charsValides() : [];
+ if (R) { const t = topsChar(); L.push(`Emplacements de char (portée pratique ${D.char.portee_m} m, distance utile dès ${D.char.fraction_pct} %)`);
+  t.forEach((o, i) => L.push(`Emplacement ${i + 1} | ${CG.mgrs(o.ll[0], o.ll[1])} | sol ${num(o.z, 0)} m | secteur utile ${num(o.sect, 0)}° | surface de tir utile ${num(o.surf/1e6, 2)} km²`)); }
+ if (ch.length) { const cv = couverture(false); L.push(`Chars posés (${ch.length}) : battu ${num(cv.battu_km2, 2)} km², non battu ${num(cv.non_battu_km2, 2)} km²`);
+  ch.forEach(c => L.push(`${c.nom} | ${CG.mgrs(c.ll[0], c.ll[1])}`)); }
+ return L.join("\n");
 }
-$("copy").onclick = async () => { const t = listeTexte(); if (!t) return status("Rien à copier : lancez d'abord le calcul.", true);
+$("copy").onclick = async () => { const t = listeTexte(); if (!t) return status("Rien à copier : lancez d'abord le calcul ou posez un char.", true);
  try { await navigator.clipboard.writeText(t); toast("Liste copiée."); } catch(e) { prompt("Copiez cette liste :", t); } };
+// empreinte du terrain : même calcul que ME.empreinteTerrain (moteur-ennemi.js) et MR.empreinteTerrain (moteur-radar.js)
+const fnv1a = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, "0"); };
+function empreinteTerrain(){
+ const b = G.b, coup = (G.coupures || []).map(x => [x.ouvrage == null ? null : String(x.ouvrage), x.etat]).sort((a, c) => String(a).localeCompare(String(c)));
+ const eau = (G.saisiesEau || []).map(x => [x.troncon, +x.largeur_m > 0 ? +x.largeur_m : null, +x.profondeur_m > 0 ? +x.profondeur_m : null]).sort((a, c) => String(a).localeCompare(String(c)));
+ const r6 = v => Math.round(v*1e6)/1e6;
+ return "e" + fnv1a(JSON.stringify([[r6(b.w), r6(b.s), r6(b.e), r6(b.n)], G.n, G.cell, P, coup, eau]));
+}
+const referenceTerrain = () => ({id:G.id, nom:G.nom, date:G.date, empreinte:empreinteTerrain(), bbox:{w:G.b.w, e:G.b.e, s:G.b.s, n:G.b.n}, n:G.n, maille_m:G.cell, demonstration:TREF && TREF.type === "demo" || undefined});
+const ptDoc = ll => ll ? {lonlat:[+ll[0], +ll[1]], mgrs:CG.mgrs(ll[0], ll[1])} : null;
+function exporter(){
+ const st = ST.char, ch = charsValides(), R = RES.char && RES.char.sig === sigChar() ? RES.char : null, cv = ch.length ? couverture(false) : null, p = charParams();
+ return {format:"implantation-gtia", version:2, outil:"implantation.html", mode:"char", nom:"Implantation – " + G.nom, date:dateCourte(),
+  note:"Travail de l'outil « Implantation » (chars ; valeurs fictives). Le terrain n'est pas inclus : référence à la zone (id + empreinte). Les résultats sont recalculés à l'ouverture.",
+  reglages:clone(D), zone:{type:"terrain", terrain:referenceTerrain()},
+  chars:st.chars.map(c => Object.assign({id:c.id, nom:c.nom}, ptDoc(c.ll))), test:ptDoc(st.test), vue:st.vue,
+  resultats:{calcule:!!R, date:R ? R.date : null, nb_candidats:R ? R.cands.length : 0,
+   emplacements:R ? topsChar().map(o => ({lonlat:o.ll, mgrs:CG.mgrs(o.ll[0], o.ll[1]), sol_m:o.z, secteur_utile_deg:o.sect, surface_tir_utile_km2:o.surf/1e6, vue_max_m:o.vmax})) : [],
+   chars:ch.map(c => { const t = {}; scanChar(c.c, p, null, t); return {id:c.id, secteur_utile_deg:t.sect, surface_tir_utile_km2:t.surf/1e6, vue_max_m:t.vmax}; }),
+   couverture:cv ? {battu_km2:cv.battu_km2, non_battu_km2:cv.non_battu_km2, vu_proche_km2:cv.proche_km2} : null}};
+}
 $("exp").onclick = () => {
- const out = {format:"implantation-gtia", version:1, date:dateCourte(), mode:"char", note:"Résultats de l'outil « Implantation » (valeurs fictives).", reglages:D};
- if (RES.char) { out.terrain = G.nom; out.emplacements = topsChar().map(o => ({lonlat:o.ll, mgrs:CG.mgrs(o.ll[0], o.ll[1]), sol_m:o.z, secteur_utile_deg:o.sect, surface_tir_utile_km2:o.surf/1e6, vue_max_m:o.vmax})); }
- else return status("Rien à enregistrer : lancez d'abord le calcul.", true);
- const blob = new Blob([JSON.stringify(out)], {type:"application/json"}), a = document.createElement("a");
- a.href = URL.createObjectURL(blob); a.download = "implantation-" + MODE + ".json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+ if (!G) return status("Rien à enregistrer : ouvrez d'abord une zone.", true);
+ if (!RES.char && !ST.char.chars.length && !ST.char.test) return status("Rien à enregistrer : lancez le calcul, posez un char ou testez un point.", true);
+ CG.telecharger("implantation-" + CG.nomFichier(G.nom) + ".json", JSON.stringify(exporter()), "application/json");
+ toast("Travail enregistré (fichier .json).");
 };
+$("impBtn").onclick = $("impBtn2").onclick = () => $("imp").click();
+$("imp").onchange = async e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+ let o; try { o = JSON.parse(await f.text()); } catch(err) { return status("Fichier illisible (" + err.message + ").", true); }
+ await importer(o, f.name); };
+async function importer(o, nomFichier){
+ if (o && o.format === "terrain-gtia") return ouvrir(o, {type:"fichier", nom:nomFichier || o.nom});
+ if (!o || o.format !== "implantation-gtia") return status("Ce fichier n'est ni un travail Implantation (implantation-gtia) ni un terrain (terrain-gtia).", true);
+ const v = +o.version || 0;
+ if (v > 2) return status(`Fichier Implantation de version ${v}, plus récente que cet outil (version 2) : mettez l'outil à jour.`, true);
+ if (o.mode !== "char") return status("Ce fichier vient de l'ancien mode Radars (ou de l'outil Radars) : ouvrez-le dans l'outil Radars (« Ouvrir (.json) »).", true);
+ PENDING = {doc:o, v1:v < 2};
+ const ref = v >= 2 && o.zone && o.zone.terrain;
+ if (G && (!ref || G.id === ref.id)) return poserImport().then(() => { renderAll(); results(); drawUI(); saveWork(); });
+ if (ref) { const z = ZONES.find(x => x.id === ref.id);
+  if (z) { status(`Ouverture de la zone « ${ref.nom} » du fichier…`); return ouvrir(z, {type:"zone", id:z.id}); } }
+ const nom = ref ? ref.nom : (o.terrain || "?");
+ CHOIX = true; drawUI(); if (PHONE() && window.openPane) openPane("terr");
+ status(`Ce travail porte sur la zone « ${nom} »${ref && ref.date ? " (" + ref.date + ")" : ""}, absente de ce navigateur : ouvrez-la (zone, fichier terrain .json${ref && ref.demonstration ? " ou démonstration" : ", démonstration"}), le travail y sera posé.`, true);
+}
+// pose le travail importé sur le terrain ouvert (G) : réglages, chars, point testé ; résultats recalculés
+async function poserImport(){
+ const I = PENDING; if (!I || !G) return; const o = I.doc, ref = !I.v1 && o.zone && o.zone.terrain, av = [];
+ if (ref && ref.id !== G.id) {
+  if (!confirm(`Ce travail porte sur la zone « ${ref.nom} », la zone ouverte est « ${G.nom} ». Poser le travail sur la zone ouverte quand même ?`)) { status(`Travail en attente : ouvrez la zone « ${ref.nom} ».`, true); return; }
+  av.push(`posé sur « ${G.nom} » au lieu de « ${ref.nom} »`); }
+ else if (ref && ref.empreinte && ref.empreinte !== empreinteTerrain()) av.push("le terrain a changé depuis l'export (coupure, saisie de cours d'eau ou paramètres) : résultats recalculés sur le terrain actuel");
+ if (I.v1) av.push(`ancien fichier (version 1) : zone désignée par son nom seulement (« ${o.terrain || "?"} »), travail posé sur la zone ouverte`);
+ PENDING = null;
+ D = withDef(o.reglages); saveD(); montrerReglages();
+ const st = stVide(); st.chars = (o.chars || []).filter(c => c && Array.isArray(c.lonlat)).map((c, i) => ({id:String(c.id || "C" + (i + 1)), nom:String(c.nom || "Char " + (i + 1)), ll:[+c.lonlat[0], +c.lonlat[1]]}));
+ st.seq = st.chars.reduce((m, c) => Math.max(m, +String(c.id).replace(/\D/g, "") || 0), 0);
+ if (o.test && Array.isArray(o.test.lonlat)) st.test = [+o.test.lonlat[0], +o.test.lonlat[1]];
+ st.vue = typeof o.vue === "string" ? o.vue : "top:0"; if (st.vue === "test" && !st.test) st.vue = "top:0";
+ ST.char = st; RES.char = null; HEATC = null;
+ const calc = I.v1 ? (o.emplacements || []).length > 0 : !!(o.resultats && o.resultats.calcule);
+ const fin = () => status("Travail importé" + (av.length ? " – " + av.join(" ; ") : "") + ".", av.length > 0);
+ renderAll(); results(); drawUI(); saveWork();
+ const vue = st.vue;
+ if (calc) await new Promise(res => lancerChars(() => { ST.char.vue = vue; renderAll(); results(); saveWork(); fin(); res(); })); else fin();
+}
 
 /* ---------- démarrage ---------- */
 montrerReglages(); drawTools(); drawUI();
@@ -648,10 +824,10 @@ navInit([
   {key:"aff", label:"Affichage", icon:"👁️", activate:() => { const b = document.querySelector('.tabs button[data-tab="aff"]'); if (b) b.click(); }}
 ], "terr");
 CG.tuto("implantation", "Implantation : comment faire", [
-  "Ouvrez une zone de l'outil terrain (bouton « Zone ») : la carte se charge.",
-  "Réglez le char : portée pratique, distance utile, hauteur des yeux.",
+  PHONE() ? "Ouvrez une zone de l'outil Terrain (bouton « Zone » en bas) : la carte se charge." : "Ouvrez une zone de l'outil Terrain (en tête du panneau) : la carte se charge.",
+  "Réglez le char : portée pratique, distance utile, hauteur du viseur.",
   "Lancez le calcul : les meilleurs emplacements sont classés dans « Résultats ».",
-  "Touchez la carte pour tester un point précis, puis copiez la liste. Les radars sont dans l'outil « Radars »."
+  "Choisissez « Poser un char » pour poser un ou plusieurs chars (zones battues cumulées), ou « Tester ici » pour mesurer un point ; puis copiez la liste ou enregistrez (.json)."
 ]);
 </script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function(){});</script>

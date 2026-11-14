@@ -20,6 +20,10 @@ Statuts : `[ ]` à faire · `[x]` fait · `[~]` en cours · `[à valider]`
   Réussite : compte rendu avec captures ; gel < 1 s.
 - [ ] **Outil Ennemi : étiquettes qui se chevauchent** (regroupement et jalon proches, zone à survoler sur un contact) : décaler ou masquer par collision.
   Réussite : capture sans chevauchement sur la démonstration à deux unités.
+- [ ] **Chars : site / dépression du canon** (reporté par le propriétaire le 14/11/2026) : limiter le champ de tir aux angles que le canon peut prendre.
+  Réussite : réglage dans l'outil ; un char en contre-pente ne bat plus le fond de vallée trop proche ; test.
+- [ ] **Chars : essai sur un vrai relief et un vrai téléphone** (zone réelle analysée dans l'outil Terrain) : emplacements comparés à la carte, lisibilité vert / rouge, temps de calcul.
+  Réussite : compte rendu avec captures.
 - [ ] **Chars : tenir compte du couvert** (défilement, lisière, crête) en plus du champ de tir : un bon emplacement est caché de l'ennemi.
   Réussite : le résultat distingue « vu de loin » et « abrité » ; test sur relief synthétique avec une crête.
 
@@ -41,6 +45,8 @@ Statuts : `[ ]` à faire · `[x]` fait · `[~]` en cours · `[à valider]`
 - [à valider] **Radars, contre-batterie : valeurs** à remplacer par des valeurs de référence : temps vu minimal (3 s, estimé), portées minimales estimées (mortier 120 mm, 2S19), portée du COBRA pour les mortiers (inconnue). Portées ennemies vérifiées le 13/11/2026 (2B11 0,5–7,1 km, 2S19 24,7 km, BM-21 9M22U 5–20,4 km : encyclopédie et FAS, fiabilité moyenne).
 - [ ] **Radars : export vers les autres outils** (lire `radars-gtia` dans l'outil Ennemi : axes vus, positions de nos radars).
 - [à valider] **Radars : valeurs estimées de la bibliothèque** (hauteurs d'antenne, secteur du COBRA, portées par cible du Giraffe 1X et du GM400α) : à remplacer par des valeurs de référence du propriétaire.
+- [ ] **Radars : vérifier le lot A sur un vrai PC et un vrai téléphone** (panneau en haut sur 1366 × 768, poids du rendu lissé sur une zone 50 km maille 100 m : image de 2 000 px refaite à chaque nouveau calcul).
+  Réussite : captures, temps de rafraîchissement < 0,5 s après la pose d'un radar.
 - [ ] **Radars : vulnérabilité du site** (visibilité depuis le sol, pente, distance à une route) pour classer autrement les emplacements.
 - [ ] **Lien Radars ↔ outil Ennemi (planification)** : mesurer la part de chaque axe ennemi couverte par le radar choisi ; exporter les positions vers « Nos positions » de l'outil Ennemi.
 - [ ] **Outil terrain : points hauts amis / ennemis / inoccupés** (défaut 2 de la liste du 16/10) : l'axe discret de la prépa suppose tous les points hauts libres.
@@ -58,7 +64,9 @@ Statuts : `[ ]` à faire · `[x]` fait · `[~]` en cours · `[à valider]`
 ## Fait récemment
 
 - [x] Socle commun, lot C (14/11/2026) : `CG.panneau` (panneau unique repliable, à gauche ou en haut, mémorisé, carte redimensionnée, feuille du bas sur téléphone), « Aller à » en MGRS seul, `CG.nomFichier` (accents, ligatures) utilisé par l'export de l'outil terrain, `CG.liensOutils` et ligne de navigation de l'outil terrain (glossaire, aide), `--accent` ; banc `tests/panneau-demo.html`, deux scénarios dans `tests/run.js`.
-- [ ] Reste : adopter `CG.panneau` dans `radars.html` et `implantation.html` (en cours par d'autres lots), puis dans `index.html` et `ennemi.html` (Annuler / Rétablir et « Aller à » à ramener dans le panneau) ; `CG.liensOutils` dans les autres pages ; `--accent` à la place de `var(--rouge)` pour leurs boutons principaux.
+- [x] `CG.panneau`, `CG.liensOutils`, `--accent` et rendu lissé adoptés par `implantation.html` (15/11/2026, lot B : panneau unique, couleurs battu / non battu / eau, reprise honnête, export v2 avec référence de zone, plusieurs chars ; 3 scénarios, 64 vérifications).
+- [x] `CG.panneau`, `--accent`, rendu lissé et `CG.nomFichier` adoptés par `radars.html` (15/11/2026, lot A Radars : panneau unique avec modes, outils, Vu / Plancher et bibliothèque, en-tête replié en « Zone : … [changer] », état et « Arrêter » visibles sur téléphone feuille ouverte, une seule bulle ; totaux du réseau posé séparés de l'emplacement proposé ; vu en vert, eau en bleu partout, emplacements proposés en or ; consigne « Cliquez » / « Touchez » ; 2 scénarios, 38 vérifications de plus).
+- [ ] Reste : adopter `CG.panneau` dans `index.html` et `ennemi.html` (Annuler / Rétablir et « Aller à » à ramener dans le panneau) ; `CG.liensOutils` dans les autres pages ; `--accent` à la place de `var(--rouge)` pour leurs boutons principaux.
 
 - [x] Outil Radars, lot 3 (13/11/2026) : mode Contre-batterie (deux points de vue, systèmes de tir sourcés, trajectoire parabolique comparée au plancher de détection, carte repérable / peu / non repérable, meilleures positions expliquées, trajectoire tracée, calcul par tranches et allégé si besoin) ; export / import `radars-gtia` v1 (trois modes, référence terrain + empreinte ou relief, résultats recalculés identiques) et migration des `implantation-gtia` v1 ; tests Node (98 vérifications, 103 après la vérification indépendante) et trois scénarios navigateur.
 
@@ -69,12 +77,12 @@ Statuts : `[ ]` à faire · `[x]` fait · `[~]` en cours · `[à valider]`
 - [x] Outil Ennemi unique (12/11/2026) : `ennemi.html` branché sur le vrai moteur et le vrai rendu (calcul par étapes, « Arrêter », import / export par le moteur, migration des v1), rendu lissé commun `rendu-lisse.js` (plus de fetch), légende repliable placée sans cacher les objectifs, étiquettes de jalons et d'isochrones corrigées, anciennes pages redirigées, tests `ennemi-ui.js` et `rendu-ennemi.js` sur le moteur réel, `run.js` réécrit pour `ennemi.html`.
 
 - [x] Outil terrain (10/11) : rendu lissé, légende sur la carte, fond à 35 %, cours d'eau en vraies lignes (tracé des ruisseaux conservé), test associé.
-- [ ] Reste : mêmes améliorations de rendu dans les outils Implantation et Radars (fait pour l'outil Ennemi par `rendu-lisse.js`).
+- [x] Mêmes améliorations de rendu dans l'outil Radars (15/11/2026 : `rendu-lisse.js`, case « Rendu lissé », légende sur la carte repliable, eau en bleu).
 - [x] Téléchargement OpenStreetMap (10/11) : serveur Europe en premier, délais courts, file par serveur, pause après refus, progression vivante, cache 30 jours, test de repli.
 - [ ] Reste : essai réel sur 50 km (Naples) ; source de secours sans Overpass (tuiles vectorielles) à étudier.
 
 - [x] Finitions d'interface : aide au premier lancement (bouton « Aide »), bandeau d'erreur persistant, focus clavier visible, « Maintenant » (conduite), « Copier les horaires » et étiquettes d'axes selon le zoom (prépa).
-- [ ] Reste : pastilles radar/altitude sur la carte (Implantation), accueil avec nom de la zone courante et « travail en cours ».
+- [ ] Reste : accueil avec nom de la zone courante et « travail en cours ».
 
 - [x] Outil 1 « Ennemi prépa mission » et outil 2 « Ennemi conduite » (remplacés le 12/11/2026 par l'outil unique `ennemi.html`, modes Planification / Conduite).
 - [x] Web app installable (accueil, manifeste, hors ligne), ergonomie téléphone (barre du bas, pastilles).

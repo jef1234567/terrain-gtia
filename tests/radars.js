@@ -110,6 +110,12 @@ section("réseau : couverture cumulée, trous");
  const T1 = MR.trous(Z, R1); ok(T1.liste.length >= 1 && T1.liste[0].km2 > 1, "un radar seul : trou derrière le mur (" + (T1.liste[0] ? Math.round(T1.liste[0].km2) : 0) + " km²)");
  ok(R1.trousKm2 > R2.trousKm2 || R2.trousKm2 < R1.trousKm2 + R1.envKm2, "trous recalculés avec le 2e radar (" + Math.round(R1.trousKm2) + " → " + Math.round(R2.trousKm2) + " km²)");
  const Ra = MR.reseau(Z, [p1], 2.5, [p2]); ok(Ra.ajoutKm2 > 50 && Ra.vuKm2 === R1.vuKm2, "emplacement proposé : surface ajoutée comptée à part (" + Math.round(Ra.ajoutKm2) + " km²)");
+ // consulter un emplacement proposé ne change AUCUN chiffre du réseau posé (correction du 14/11/2026)
+ const clef = R => [R.vuKm2, R.envKm2, R.trousKm2, R.vuPct].join("|"), rasters = R => [R.cnt, R.env, R.plancher].map(x => Buffer.from(x.buffer).toString("base64")).join("|");
+ ok(clef(Ra) === clef(R1) && rasters(Ra) === rasters(R1), "emplacement consulté : vuKm2, envKm2, trousKm2 (et rasters vu, portée, plancher) du réseau posé inchangés (" + clef(R1).split("|").map(x => Math.round(+x)).join(", ") + ")");
+ ok(Ra.avec && Ra.avec.envKm2 > R1.envKm2 && Math.abs(Ra.avec.vuKm2 - (R1.vuKm2 + Ra.ajoutKm2)) < 1e-6 && Ra.avec.trousKm2 !== R1.trousKm2 && Ra.avec.plancher !== Ra.plancher, "avec l'emplacement proposé : chiffres à part (vu " + Math.round(Ra.avec.vuKm2) + ", portée " + Math.round(Ra.avec.envKm2) + ", trous " + Math.round(Ra.avec.trousKm2) + " km²)");
+ ok(!R1.avec && R1.ajoutKm2 === 0, "sans emplacement proposé : pas de chiffres « avec »");
+ ok(JSON.stringify(MR.trous(Z, Ra).liste.map(t => t.mailles)) === JSON.stringify(MR.trous(Z, R1).liste.map(t => t.mailles)), "trous du réseau posé : mêmes trous que l'emplacement soit consulté ou non");
 }
 
 section("recherche des meilleurs emplacements");

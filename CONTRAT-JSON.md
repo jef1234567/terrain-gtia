@@ -134,3 +134,28 @@ Principes :
 - **Export des lots 1 et 2 de l'outil Radars** (`outil:"radars.html"`, `mode` `radar` ou `radar-ennemi`) : `reseau[]` → radars du mode Ami ou Ennemi (type, position, orientation, antenne, statut, incertitude), `cible.id`, `reglages`, `itineraires.depart/arrivee` → A et B. Zone terrain désignée **par son nom seulement** (pas d'empreinte : posée sur la zone terrain ouverte, signalé) ; grande zone **sans relief** : la carte est centrée sur les radars du fichier et l'outil demande de recharger le relief (`reglages.taille_km`).
 - **Ancien mode Radars d'Implantation** (`mode:"radar"`, sans `outil`) : pas de réseau posé ; le meilleur emplacement de chaque radar comparé devient un radar « Générique » posé (antenne `reglages.antenne_m`), centre et taille de la grande zone repris, relief à recharger (signalé).
 - Fichier Implantation des chars : refusé, expliqué.
+
+# Export `implantation-gtia` version 2 (outil Implantation, chars, `implantation.html`)
+
+Posé le 15/11/2026 ; écrit par `exporter()`, lu par `importer()` (`implantation.html`). Nom du fichier : `implantation-<nom de la zone>.json` (`CG.nomFichier`).
+
+- **Le terrain n'est pas inclus** : seulement une **référence** à la zone, même forme et même empreinte que `ennemi-gtia` v3 / `radars-gtia` v1 (`id` + `empreinte`, calcul identique à `ME.empreinteTerrain`, vérifié par `tests/run.js`). À l'ouverture : zone `id` déjà ouverte → travail posé ; zone enregistrée dans ce navigateur → ouverte puis travail posé ; sinon l'outil **demande la zone** (zone, fichier terrain `.json` ou démonstration) et y pose le travail dès qu'elle est ouverte. Autre `id` : question (poser quand même ?). Empreinte différente : signalé, résultats recalculés sur le terrain actuel.
+- **Résultats recalculés** à l'ouverture (identiques pour un même terrain et les mêmes réglages, vérifié) ; ceux du fichier servent à la lecture humaine et à la traçabilité.
+
+| Champ | Obligatoire | Contenu |
+|---|---|---|
+| `format`, `version` | oui | `"implantation-gtia"`, `2` (version supérieure refusée) |
+| `outil`, `mode` | oui | `"implantation.html"`, `"char"` |
+| `nom`, `date`, `note` | non | libellés |
+| `reglages` | oui | `{char:{portee_m, fraction_pct, oeil_m (hauteur du viseur), cible_m, secteur_min_deg}, niveaux:{forte_deg, moyenne_deg}}` (bornes appliquées à la lecture) |
+| `zone` | oui | `{type:"terrain", terrain:{id, nom, date, empreinte, bbox:{w,e,s,n}, n, maille_m, demonstration?}}` |
+| `chars` | oui | chars posés `[{id, nom, lonlat, mgrs}]` (zones battues cumulées) |
+| `test` | non | point testé `{lonlat, mgrs}` ou `null` |
+| `vue` | non | emplacement affiché : `"top:<i>"` ou `"test"` |
+| `resultats` | oui | `{calcule, date, nb_candidats, emplacements:[{lonlat, mgrs, sol_m, secteur_utile_deg, surface_tir_utile_km2, vue_max_m}], chars:[{id, secteur_utile_deg, surface_tir_utile_km2, vue_max_m}], couverture:{battu_km2, non_battu_km2, vu_proche_km2} \| null}` ; `calcule:true` → le calcul des emplacements est relancé à l'ouverture |
+
+## Lecture des anciens fichiers Implantation (`implantation-gtia` v1)
+
+- **Mode char** (`mode:"char"`, `terrain` = nom de la zone, `emplacements[]`, `reglages`) : réglages repris ; zone désignée **par son nom seulement** : travail posé sur la zone ouverte (ou demandée si aucune), signalé ; calcul relancé si le fichier avait des emplacements. Pas de chars posés.
+- **Mode radar** (ancien mode Radars d'Implantation, ou export provisoire de l'outil Radars) : refusé ici, avec renvoi vers l'outil Radars (« Ouvrir (.json) » de `radars.html`, migration `MR.migrerImplantation`).
+- Un fichier `terrain-gtia` choisi par « Ouvrir (.json) » ouvre ce terrain.
