@@ -57,6 +57,9 @@ Statuts : `[ ]` à faire · `[x]` fait · `[~]` en cours · `[à valider]`
 
 ## Fait récemment
 
+- [x] Socle commun, lot C (14/11/2026) : `CG.panneau` (panneau unique repliable, à gauche ou en haut, mémorisé, carte redimensionnée, feuille du bas sur téléphone), « Aller à » en MGRS seul, `CG.nomFichier` (accents, ligatures) utilisé par l'export de l'outil terrain, `CG.liensOutils` et ligne de navigation de l'outil terrain (glossaire, aide), `--accent` ; banc `tests/panneau-demo.html`, deux scénarios dans `tests/run.js`.
+- [ ] Reste : adopter `CG.panneau` dans `radars.html` et `implantation.html` (en cours par d'autres lots), puis dans `index.html` et `ennemi.html` (Annuler / Rétablir et « Aller à » à ramener dans le panneau) ; `CG.liensOutils` dans les autres pages ; `--accent` à la place de `var(--rouge)` pour leurs boutons principaux.
+
 - [x] Outil Radars, lot 3 (13/11/2026) : mode Contre-batterie (deux points de vue, systèmes de tir sourcés, trajectoire parabolique comparée au plancher de détection, carte repérable / peu / non repérable, meilleures positions expliquées, trajectoire tracée, calcul par tranches et allégé si besoin) ; export / import `radars-gtia` v1 (trois modes, référence terrain + empreinte ou relief, résultats recalculés identiques) et migration des `implantation-gtia` v1 ; tests Node (98 vérifications, 103 après la vérification indépendante) et trois scénarios navigateur.
 
 - [x] Outil Radars, lot 2 (13/11/2026) : mode Ennemi (radars ennemis repérés / supposés, incertitude de position à enveloppe pessimiste, zones de défilement et plancher, liste des zones défilées, itinéraires le plus rapide et le plus défilé avec tronçons vus en MGRS, mobilité du moteur terrain et coupures, mobilité simplifiée en grande zone) ; tests Node (`tests/radars.js`, 59 vérifications) et deux scénarios navigateur (PC grande zone, téléphone zone terrain).

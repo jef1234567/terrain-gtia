@@ -35,7 +35,7 @@ h2{font-size:13px;margin:12px 0 6px;text-transform:uppercase;letter-spacing:.04e
 .row{display:flex;gap:8px;align-items:center;margin:4px 0;flex-wrap:wrap}
 select,button,textarea,input{font:inherit}
 input[type=text]{flex:1;min-width:120px;padding:4px 6px;border:1px solid #c5ccd6;border-radius:6px}
-button.main{width:100%;padding:9px;border:0;border-radius:8px;background:#2b5fd9;color:#fff;font-weight:600;margin-top:6px}
+button.main{width:100%;padding:9px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-weight:600;margin-top:6px}
 button.sec{padding:6px 10px;border:1px solid #c5ccd6;border-radius:6px;background:#f5f7fa}
 button.tool.on{background:#ffe08a;border-color:#d9a400}
 #undoMap{position:absolute;left:372px;top:8px;z-index:3;padding:8px 12px;border:1px solid #c5ccd6;border-radius:8px;background:#fff;font-weight:600;box-shadow:0 1px 6px rgba(0,0,0,.25)}
@@ -45,7 +45,7 @@ body.panelOff #undoMap{left:8px}body.panelOff #redoMap{left:106px}
 .cg-aller{left:578px;top:8px}body.panelOff .cg-aller{left:200px}
 .ptabs{display:flex;gap:2px;margin:8px -12px 4px;padding:0 8px;border-bottom:1px solid #d5dbe3;position:sticky;top:-10px;background:#fff;z-index:2}
 .ptabs button{flex:1;border:0;background:none;padding:7px 2px;font-weight:600;color:#5a6474;border-bottom:3px solid transparent;cursor:pointer}
-.ptabs button.on{color:#2b5fd9;border-bottom-color:#2b5fd9}
+.ptabs button.on{color:var(--accent);border-bottom-color:var(--accent)}
 #panel[data-pane="zone"]>[data-p]:not([data-p="zone"]):not([data-p="tete"]),#panel[data-pane="carte"]>[data-p]:not([data-p="carte"]):not([data-p="tete"]),#panel[data-pane="outil"]>[data-p]:not([data-p="outil"]):not([data-p="tete"]),#panel[data-pane="synth"]>[data-p]:not([data-p="synth"]):not([data-p="tete"]){display:none}
 .kbd{font-size:11.5px;color:#5a6474;margin-top:6px}
 .toolgrid{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:stretch;margin:4px 0}
@@ -71,7 +71,7 @@ textarea{width:100%;font:11px/1.3 ui-monospace,Consolas,monospace;box-sizing:bor
 #fiche .box{background:#fff;border-radius:10px;padding:12px;width:min(780px,94vw);max-height:90vh;display:flex;flex-direction:column;gap:8px;box-sizing:border-box}
 #ficheTxt{flex:1;min-height:55vh;font:12px/1.45 ui-monospace,Consolas,monospace}
 /* ---------- téléphone (Android) : barre d'onglets en bas, feuille courte, pastilles sur la carte ---------- */
-:root{--bar:56px;--sh:0px;--accent:#2b5fd9}
+:root{--bar:56px;--sh:0px}   /* --accent (bleu des boutons principaux) : commun.js */
 body.sheet{--sh:40vh}
 @supports (height:1dvh){body.sheet{--sh:40dvh}}
 #navBar,#statusPill,#sheetBar,#chips{display:none}
@@ -113,6 +113,7 @@ body.sheet{--sh:40vh}
 <div id="panel">
  <h1>Analyse terrain GTIA – outil terrain <small style="font-weight:400;font-size:11px;color:#5a6474">version 10/11 c</small></h1>
  <div class="small">Mobilité par arme, franchissements, goulets, couloirs et axes, couverts, intervisibilité. Données OpenStreetMap + relief mondial (~30 m). <b>Seuils fictifs ou de seconde main</b>, modifiables en bas.</div>
+ <div class="small" id="liensNav"><a href="#" id="glossBtn">Glossaire</a> · <span id="liensOutils"></span></div>
  <div class="small" style="margin-top:4px">Étape suivante : l'outil Ennemi, modes <a href="ennemi.html?mode=planification" target="_blank">planification</a> et <a href="ennemi.html?mode=conduite" target="_blank">conduite</a> (nouvel onglet), où les zones analysées ici apparaissent directement (boutons « Prépa → » et « Conduite → » dans la liste des zones).</div>
 
  <h2>Zone (centrée sur la carte)</h2>
@@ -931,9 +932,7 @@ async function restore(z, fit){
 }
 function exportFile(){
  const out = documentTerrain();   // contrat v3 (CONTRAT-JSON.md) : même contenu que la zone enregistrée
- const blob = new Blob([JSON.stringify(out)], {type:"application/json"}), a = document.createElement("a");
- a.href = URL.createObjectURL(blob); a.download = "terrain-" + G.nom.replace(/[^\w\-]+/g, "_").slice(0, 60) + ".json"; a.click();
- setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+ CG.telecharger("terrain-" + CG.nomFichier(G.nom) + ".json", JSON.stringify(out), "application/json");   // nom sans accents (commun.js)
 }
 async function importFile(file){
  try {
@@ -1027,6 +1026,24 @@ async function analyser(job){
  } finally { btn.disabled = false; ABORT = null; $("progBox").style.display = "none"; majReprise(); }
 }
 listZones(); majReprise();
+/* ---------- navigation, glossaire, aide ---------- */
+$("liensOutils").innerHTML = CG.liensOutils("terrain");
+$("glossBtn").onclick = (() => { const o = CG.glossaire("Glossaire – outil terrain", [
+ ["GTIA", "Groupement tactique interarmes : niveau d'emploi visé par l'outil."],
+ ["GO / SLOW-GO / NO-GO", "Terrain praticable / praticable lentement / impraticable pour l'arme affichée (seuils fictifs, modifiables). Le rouge est réservé au NO-GO."],
+ ["MGRS", "Système de coordonnées militaire (carroyage UTM). Seul format affiché et accepté par « Aller à »."],
+ ["OAKOC", "Méthode d'analyse du terrain : observation et champs de tir, voies d'approche, points clés, obstacles, couverts et abris. Fiche de synthèse."],
+ ["PH", "Point haut : maille découverte qui domine le plus ses environs (1 km)."],
+ ["Couloir A→B", "Bande de passage la plus rapide de A vers B pour l'arme affichée."],
+ ["Goulet unique", "Ouvrage dont la perte isole une part de la zone pour l'arme affichée."],
+ ["OSM", "OpenStreetMap : carte collaborative d'où viennent routes, cours d'eau, forêts et bâti."],
+ ["KML", "Format de fichier de carte lu par Google Earth, Géoportail et QGIS."],
+ ["JSON", "Format de fichier texte du terrain exporté, relu par les autres outils."]]); return e => { e.preventDefault(); o(); }; })();
+CG.tuto("terrain", "Outil terrain : comment faire", [
+ "Centrez la carte sur la zone voulue (ou « Aller à » une coordonnée MGRS, Ctrl+F), choisissez la taille, puis « Analyser la zone ».",
+ "Choisissez l'arme (touches 1 à 4) et la vue : GO / SLOW-GO / NO-GO, qui passe où, vitesse relative.",
+ "Onglet Outils : touchez un point de franchissement pour le couper, tracez un couloir A→B, posez des points d'observation.",
+ "Onglet Synthèse : fiche OAKOC, carte en image, KML ; « Exporter la zone » pour les autres outils."], {auto:false});
 /* ouvre la zone courante (ou la plus récente) au chargement : le terrain « reste chargé » en passant d'un outil à l'autre */
 (async function(){
  try { const all = await idbDo("readonly", s => s.getAll()); if (!all.length || G) return;

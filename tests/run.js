@@ -728,6 +728,77 @@ test("aide au démarrage, « Maintenant », copie des horaires", async T => {
  const q = await page(c, T); await q.goto(T.base + "ennemi.html?mode=conduite"); await prets(q); T.ok(await q.locator("#clockNow").count() === 1 && !(await q.isVisible("#cgTuto")), "bouton « Maintenant » présent (aide déjà vue)");
  T.ok(p.erreurs.length === 0 && q.erreurs.length === 0, "aucune erreur de script"); await c.close(); });
 
+/* ---------- socle commun : « Aller à » en MGRS seul, noms de fichiers sans accents, navigation et couleur de l'outil terrain ---------- */
+test("socle commun : Aller à MGRS seul, noms de fichiers, navigation (PC)", async T => {
+ const ctx = await contexte(T, false), p = await page(ctx, T);
+ await p.goto(T.base + "index.html"); await prets(p); await p.waitForTimeout(800);
+ const c0 = await p.evaluate(() => map.getCenter().toArray());
+ for (const dec of ["47.26 -0.07", "47,26 ; -0,07", "47°15'N 0°04'O"]) {
+  await p.fill(".cg-aller input", dec); await p.press(".cg-aller input", "Enter"); await p.waitForTimeout(300);
+  const st = await p.textContent("#status");
+  T.ok(/^Saisissez une coordonnée MGRS \(ex\. \d{1,2}[C-X] [A-Z]{2} \d{5} \d{5}\)/.test(st) && await p.evaluate(() => document.getElementById("status").classList.contains("err")), "« Aller à » refuse « " + dec + " » avec un exemple MGRS (" + st.slice(0, 70) + ")"); }
+ T.ok(JSON.stringify(await p.evaluate(() => map.getCenter().toArray())) === JSON.stringify(c0), "coordonnées décimales : la carte n'a pas bougé");
+ const cible = await p.evaluate(() => CG.mgrs(-0.2, 47.3));
+ await p.fill(".cg-aller input", cible); await p.press(".cg-aller input", "Enter"); await p.waitForTimeout(2500);
+ T.ok(/^Point MGRS – /.test(await p.textContent("#status")), "« Aller à » accepte le MGRS " + cible);
+ T.ok(await p.evaluate(() => { const c = map.getCenter(); return Math.abs(c.lng + 0.2) < 0.01 && Math.abs(c.lat - 47.3) < 0.01; }), "la carte est centrée sur le point MGRS");
+ // noms de fichiers : accents retirés proprement (NFD puis diacritiques), ligatures développées
+ const noms = await p.evaluate(() => [CG.nomFichier("Zone Évreux – côte d'Œuf à Saint-Étienne"), CG.nomFichier("Forêt de l'Aïgoual, ça"), CG.nomFichier("  "), CG.nomFichier("Ñandú œuvre")]);
+ T.ok(JSON.stringify(noms) === JSON.stringify(["Zone_Evreux_cote_d_OEuf_a_Saint-Etienne", "Foret_de_l_Aigoual_ca", "zone", "Nandu_oeuvre"]), "CG.nomFichier sans accent cassé (" + noms.join(" | ") + ")");
+ await p.setInputFiles("#imp", DEMO); await p.waitForFunction(() => /Zone «.*chargée/.test(document.getElementById("status").textContent), null, T_MAP);
+ await p.evaluate(() => { G.nom = "Écluse à Pré-Œil"; });
+ const [dl] = await Promise.all([p.waitForEvent("download"), p.evaluate(() => document.getElementById("exp").click())]);
+ T.ok(dl.suggestedFilename() === "terrain-Ecluse_a_Pre-OEil.json", "export : nom de fichier sans accents (" + dl.suggestedFilename() + ")");
+ // navigation : Glossaire · Aide · Accueil · Ennemi · Radars · Implantation
+ const liens = await p.evaluate(() => [...document.querySelectorAll("#liensNav a")].map(a => [a.textContent, a.getAttribute("href")]));
+ T.ok(JSON.stringify(liens.map(l => l[0])) === JSON.stringify(["Glossaire", "Aide", "Accueil", "Ennemi", "Radars", "Implantation"]), "ligne de navigation de l'outil terrain (" + liens.map(l => l[0]).join(" · ") + ")");
+ T.ok(["app.html", "ennemi.html", "radars.html", "implantation.html"].every(h => liens.some(l => l[1] === h)), "liens vers l'accueil et les autres outils");
+ await p.evaluate(() => document.querySelector('.ptabs button[data-k="zone"]').click());
+ await p.click("#glossBtn"); T.ok(/OAKOC/.test(await p.textContent("#cgGloss")) && /SLOW-GO/.test(await p.textContent("#cgGloss")), "le glossaire s'ouvre (OAKOC, SLOW-GO expliqués)");
+ await p.keyboard.press("Escape"); T.ok(await p.locator("#cgGloss").count() === 0, "Échap ferme le glossaire");
+ await p.click("#aideBtn"); T.ok(await p.isVisible("#cgTuto"), "« Aide » ouvre l'aide"); await p.click("#cgTutoOk");
+ T.ok(await p.evaluate(() => getComputedStyle(document.getElementById("go")).backgroundColor) === "rgb(43, 95, 217)", "bouton principal en --accent (bleu)");
+ T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
+
+/* ---------- panneau de commande unique (CG.panneau), banc tests/panneau-demo.html ---------- */
+test("socle commun : panneau de commande unique, repliable, en haut ou à gauche", async T => {
+ const ctx = await contexte(T, false), p = await page(ctx, T);
+ await p.goto(T.base + "tests/panneau-demo.html"); await p.waitForFunction(() => map.loaded()); await p.waitForTimeout(400);
+ const m = () => p.evaluate(() => { const e = document.getElementById("panel"), r = e.getBoundingClientRect(), c = map.getContainer().getBoundingClientRect(), cv = map.getCanvas();
+  return {g:e.classList.contains("cgp-gauche"), h:e.classList.contains("cgp-haut"), rep:e.classList.contains("cgp-replie"), pw:Math.round(r.width), ph:Math.round(r.height), pr:Math.round(r.right), pb:Math.round(r.bottom),
+   cl:Math.round(c.left), ct:Math.round(c.top), cw:Math.round(c.width), ch:Math.round(c.height), vw:cv.clientWidth, vh:cv.clientHeight, titre:document.querySelector(".cgp-titre").textContent,
+   pli:document.querySelector(".cgp-plier").getBoundingClientRect().width > 20 && getComputedStyle(document.querySelector(".cgp-plier")).visibility === "visible"}; });
+ let a = await m();
+ T.ok(a.g && !a.h && !a.rep, "à gauche par défaut");
+ T.ok(a.cl === a.pr && a.ct === 0 && a.vw === a.cw && a.vh === a.ch, "à gauche : la carte commence après le panneau et son canevas suit (" + JSON.stringify(a) + ")");
+ await p.click(".cgp-pos"); await p.waitForTimeout(300); a = await m();
+ T.ok(a.h && !a.g, "bouton de place : en haut, jamais les deux");
+ T.ok(a.ct === a.pb && a.cl === 0 && a.vw === a.cw && a.vh === a.ch && a.pw === 1500, "en haut : bandeau sur toute la largeur, carte dessous redimensionnée (" + JSON.stringify(a) + ")");
+ await p.click(".cgp-plier"); await p.waitForTimeout(300); a = await m();
+ T.ok(a.rep && a.h && a.ph <= 50 && a.titre === "Démonstration" && a.pli && a.ct === a.pb && a.vh === a.ch, "replié en haut : fine barre avec le nom et « Déplier », carte agrandie (" + a.ph + " px)");
+ T.ok(!(await p.isVisible(".cgp-corps")) && !(await p.isVisible(".cgp-pos")), "replié : commandes masquées");
+ await p.click(".cgp-plier"); await p.click(".cgp-pos"); await p.click(".cgp-plier"); await p.waitForTimeout(300); a = await m();
+ T.ok(a.rep && a.g && a.pw <= 50 && a.pli && a.cl === a.pr && a.vw === a.cw, "replié à gauche : fine colonne (" + a.pw + " px), carte agrandie");
+ await p.screenshot({path:path.join(OUT, "panneau-replie-gauche.png")});
+ const ev = await p.evaluate(() => ev.length); T.ok(ev >= 4, "événement « cg-panneau » à chaque changement (" + ev + ")");
+ await p.reload(); await p.waitForFunction(() => map.loaded()); await p.waitForTimeout(400); a = await m();
+ T.ok(a.rep && a.g && a.cl === a.pr, "état replié et place mémorisés après rechargement");
+ await p.click(".cgp-plier"); await p.click(".cgp-pos"); await p.waitForTimeout(300); await p.screenshot({path:path.join(OUT, "panneau-haut.png")});
+ await p.evaluate(() => localStorage.setItem("cg-panneau-demo", "{illisible")); await p.reload(); await p.waitForFunction(() => map.loaded()); a = await m();
+ T.ok(a.g && !a.rep, "mémoire illisible : valeurs par défaut, sans erreur");
+ // téléphone : feuille du bas repliable, pas de choix de place
+ const tc = await contexte(T, true), q = await page(tc, T); await q.goto(T.base + "tests/panneau-demo.html"); await q.waitForFunction(() => map.loaded()); await q.waitForTimeout(400);
+ const s0 = await q.evaluate(() => { const r = document.getElementById("panel").getBoundingClientRect(); return {bas:Math.round(innerHeight - r.bottom), h:Math.round(r.height), pos:getComputedStyle(document.querySelector(".cgp-pos")).display, mb:Math.round(map.getContainer().getBoundingClientRect().bottom), top:Math.round(r.top)}; });
+ T.ok(s0.bas === 0 && s0.h > 100 && s0.pos === "none" && Math.abs(s0.mb - s0.top) <= 1, "téléphone : feuille du bas, sans bouton de place, carte au-dessus (" + JSON.stringify(s0) + ")");
+ await q.tap(".cgp-plier"); await q.waitForTimeout(300);
+ const s1 = await q.evaluate(() => Math.round(document.getElementById("panel").getBoundingClientRect().height));
+ T.ok(s1 < 70 && await q.isVisible(".cgp-plier"), "téléphone : feuille repliée en barre (" + s1 + " px), « Déplier » visible");
+ T.ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "téléphone : pas de défilement horizontal");
+ await q.screenshot({path:path.join(OUT, "panneau-telephone-replie.png")});
+ const r = await page(tc, T); await r.goto(T.base + "tests/panneau-demo.html?feuille=page"); await r.waitForFunction(() => map.loaded());
+ T.ok(await r.evaluate(() => getComputedStyle(document.querySelector(".cgp-tete")).display === "none" && map.getContainer().style.bottom === ""), "feuille:\"page\" : le module laisse la feuille de la page");
+ T.ok(p.erreurs.length + q.erreurs.length + r.erreurs.length === 0, "aucune erreur de script " + p.erreurs.concat(q.erreurs, r.erreurs).join(" | ")); await ctx.close(); await tc.close(); });
+
 /* ---------- 10. application installable et hors ligne ---------- */
 test("application : manifeste, icônes et hors ligne", async T => {
  // sw.js : tous les fichiers du site (pages, scripts, données, icônes) sont dans la liste mise en cache

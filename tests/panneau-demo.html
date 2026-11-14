@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Démonstration du panneau de commande</title>
+<link rel="stylesheet" href="../lib/maplibre-gl.css">
+<script src="../lib/maplibre-gl.js"></script>
+<script src="../commun.js"></script>
+<style>
+/* banc d'essai de CG.panneau (commun.js) : aucun fond de carte, aucun réseau ; ?feuille=page : la page garde sa propre feuille sur téléphone */
+html,body{margin:0;height:100%;font:14px/1.35 system-ui,Segoe UI,Roboto,sans-serif;color:#1d2430}
+#map{position:absolute;inset:0}
+h2{font-size:13px;margin:12px 0 6px;text-transform:uppercase;letter-spacing:.04em;color:#4a5568}
+.row{display:flex;gap:8px;align-items:center;margin:4px 0;flex-wrap:wrap}
+.small{font-size:12px;color:#5a6474}
+button.main{width:100%;padding:9px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-weight:600;margin-top:6px}
+button.sec{padding:6px 10px;border:1px solid #c5ccd6;border-radius:6px;background:#f5f7fa}
+#etat{position:absolute;right:8px;top:8px;z-index:3;background:rgba(29,36,48,.86);color:#fff;font:12px system-ui;padding:4px 8px;border-radius:6px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+ <div class="small">Banc d'essai du panneau commun. <a href="#" id="glossBtn">Glossaire</a> · <span id="liens"></span></div>
+ <h2>Zone</h2>
+ <div class="row">Taille <select><option>10 km</option><option selected>20 km</option></select></div>
+ <button class="main" id="go">Action principale</button>
+ <h2>Carte</h2>
+ <div class="row"><label><input type="checkbox" checked> Couche 1</label><label><input type="checkbox"> Couche 2</label></div>
+ <div class="row">Opacité <input type="range"></div>
+ <h2>Outils</h2>
+ <div class="row"><button class="sec">Infos</button><button class="sec">Couloir A→B</button><button class="sec">Effacer</button></div>
+ <h2>Synthèse</h2>
+ <div class="row"><button class="sec">Carte en image (.png)</button><button class="sec">Imprimer / PDF</button></div>
+ <h2>Paramètres</h2>
+ <div class="small">Texte long pour remplir le panneau. Les sections passent en colonnes quand le panneau est en haut, et défilent de gauche à droite.</div>
+ <div class="small">Ligne 2.</div><div class="small">Ligne 3.</div><div class="small">Ligne 4.</div><div class="small">Ligne 5.</div>
+</div>
+<div id="etat"></div>
+<script>
+"use strict";
+const map = new maplibregl.Map({container:"map", center:[2.35, 48.85], zoom:10, style:{version:8, sources:{}, layers:[{id:"fond", type:"background", paint:{"background-color":"#dfe6d8"}}]}});
+const $ = id => document.getElementById(id);
+$("liens").innerHTML = CG.liensOutils("demo", {base:"../"});
+const ligne = $("panel").firstElementChild;
+const P = CG.panneau({titre:"Démonstration", cle:"demo", map, el:$("panel"), fixe:[ligne], feuille:new URLSearchParams(location.search).get("feuille") === "page" ? "page" : "module"});
+CG.allerA(map, {parent:P.fixe, message:(t, err) => { $("etat").textContent = t; $("etat").dataset.err = err ? "1" : ""; }});
+const ev = [];
+P.el.addEventListener("cg-panneau", e => { ev.push(e.detail); $("etat").textContent = JSON.stringify(e.detail); });
+$("glossBtn").onclick = e => { e.preventDefault(); CG.glossaire("Glossaire", [["MGRS", "Système de coordonnées militaire (carroyage UTM)."]])(); };
+CG.tuto("demo", "Démonstration", ["Étape 1", "Étape 2"], {auto:false});
+</script>
+</body>
+</html>

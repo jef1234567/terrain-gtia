@@ -27,6 +27,8 @@ Outil terrain seul (partie ennemi/ami et itinéraires retirées ; copie de l'anc
 - **Fiche de synthèse chiffrée** copiable (paragraphe terrain).
 - **Conservation** : sauvegarde automatique IndexedDB avec liste des zones rechargeables ; export/import `.json` (faits bruts + paramètres + résultats), entrée de l'outil ennemi.
 
+Socle commun (14/11/2026, `commun.js`) : **« Aller à » en MGRS seul** (décision du propriétaire ; coordonnées décimales ou en degrés refusées avec un exemple MGRS pris au centre de la carte ; recherche d'un nom de lieu conservée) ; **panneau de commande unique** `CG.panneau` (toutes les commandes d'un outil dans un seul panneau, à gauche ou en haut au choix de l'utilisateur, jamais les deux, repliable en fine barre gardant le nom de l'outil, place et repli mémorisés par outil, carte redimensionnée ; feuille du bas sur téléphone) : API en tête du module, banc `tests/panneau-demo.html`, à adopter par Radars et Implantation ; `CG.liensOutils` (ligne Accueil · outils), `CG.glossaire` ; couleur `--accent` (bleu #2b5fd9) des boutons principaux, le rouge restant réservé au NO-GO ; noms de fichiers sans accents (`CG.nomFichier`). Outil terrain : ligne « Glossaire · Aide · Accueil · Ennemi · Radars · Implantation » (glossaire des sigles, aide sans ouverture automatique).
+
 Décisions du 16/10/2026 : « passe » = GO ; pas de mention « toutes armes », les classes sont nommées ; NO-GO reste rouge ; zones d'installation écartées.
 
 ### Ajouts du 16/10/2026 (état de l'art, lots 1, 2 et intervisibilité)
