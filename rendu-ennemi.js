@@ -64,11 +64,17 @@
    + RE.pret() → Promise (rendu lissé disponible). */
 "use strict";
 const RE = {};
-RE.COULEURS = {nogo:"#c8282d", slowgo:"#eb8c1e", go:"#2ea043", eau:"#1e5ac8"};   // = RT.COL (rendu-lisse.js)
+// couleurs du terrain : dérivées de RT.COL (rendu-lisse.js, palette partagée avec l'outil Terrain) ; valeurs de repli identiques
+const _hex = c => "#" + c.map(v => (+v).toString(16).padStart(2, "0")).join("");
+RE.COULEURS = typeof RT !== "undefined" && RT.COL ? {nogo:_hex(RT.COL.no), slowgo:_hex(RT.COL.slow), go:_hex(RT.COL.go), eau:_hex(RT.COL.eau)}
+ : {nogo:"#d61820", slowgo:"#ff8c00", go:"#00963c", eau:"#0050c8"};
 RE.COUCHES = ["en-terrain", "en-presence", "en-iso", "en-regroup", "en-axes", "en-colonne", "en-horaires", "en-saisies"];   // ordre d'empilement : étiquettes de jalons au-dessus de la colonne
 RE.AMI = "#1565c0";
-RE.UNITES_COUL = ["#c62828", "#ad1457", "#8e1b8e", "#d84315", "#6d1b1b", "#e53970"];
-RE.ISO_COUL = ["#3d0a5c", "#6a1b9a", "#9c3fc0", "#c47fd8", "#e0b3ea"];
+// teintes franches et bien séparées d'une unité à l'autre (rouge vif, magenta, orange brûlé, violet, bordeaux, rose)
+RE.UNITES_COUL = ["#d50000", "#c51162", "#e65100", "#6a1b9a", "#8d1c1c", "#f50057"];
+// isochrones : du plus proche (indigo sombre) au plus lointain (magenta), teintes franches bien séparées, lisibles sur fond clair
+// (liseré blanc) ; pas d'orange ni de rouge pur, réservés aux unités ennemies et au terrain
+RE.ISO_COUL = ["#311b92", "#6a1b9a", "#9c27b0", "#c2185b", "#880e4f"];
 const _FC0 = () => ({type:"FeatureCollection", features:[]});
 const _fc = f => ({type:"FeatureCollection", features:f});
 const _pt = (ll, p) => ({type:"Feature", properties:p || {}, geometry:{type:"Point", coordinates:ll}});
@@ -178,25 +184,30 @@ RE.init = map => {
  const add = (id, ...couches) => { if (!map.getSource(id)) map.addSource(id, {type:"geojson", data:_FC0()}); couches.forEach(l => map.addLayer(l)); };
  for (const k of ["en-terrain", "en-presence"]) { _CV[k] = _vide1();
   map.addSource(k, {type:"canvas", canvas:_CV[k], coordinates:coords, animate:false});
-  map.addLayer({id:k, type:"raster", source:k, layout:{visibility:"none"}, paint:{"raster-opacity":k === "en-terrain" ? 0.75 : 0.85, "raster-resampling":"linear", "raster-fade-duration":0}});
+  map.addLayer({id:k, type:"raster", source:k, layout:{visibility:"none"}, paint:{"raster-opacity":k === "en-terrain" ? 0.75 : 0.9, "raster-resampling":"linear", "raster-fade-duration":0}});
   if (k === "en-terrain") { _CV["en-terrain-z"] = _vide1();
    map.addSource("en-terrain-z", {type:"canvas", canvas:_CV["en-terrain-z"], coordinates:coords, animate:false});
    map.addLayer({id:"en-terrain-z", type:"raster", source:"en-terrain-z", layout:{visibility:"none"}, paint:{"raster-opacity":0.75, "raster-resampling":"linear", "raster-fade-duration":0}});
    add("en-terrain-eau", {id:"en-terrain-eau", type:"line", source:"en-terrain-eau", layout:{"line-cap":"round", "line-join":"round"}, paint:{"line-color":RE.COULEURS.eau, "line-width":2, "line-opacity":0.9}});
    add("en-terrain-coup", _sym("en-terrain-coup", "en-terrain-coup", {layout:{"icon-image":["get", "ic"], "icon-allow-overlap":true}})); }
-  else add("en-presence-z", {id:"en-presence-z", type:"fill", source:"en-presence-z", filter:["==", ["geometry-type"], "Polygon"], paint:{"fill-color":"#6a1b9a", "fill-opacity":0.10}},
-   {id:"en-presence-zl", type:"line", source:"en-presence-z", paint:{"line-color":"#4a148c", "line-width":2.5}, filter:["==", ["get", "k"], "zone"]},
-   {id:"en-presence-zo", type:"line", source:"en-presence-z", paint:{"line-color":"#4a148c", "line-width":1.5, "line-dasharray":[3, 2]}, filter:["==", ["get", "k"], "ordre"]},
+  else add("en-presence-z", {id:"en-presence-z", type:"fill", source:"en-presence-z", filter:["==", ["geometry-type"], "Polygon"], paint:{"fill-color":"#4a148c", "fill-opacity":0.08}},
+   {id:"en-presence-zb", type:"line", source:"en-presence-z", paint:{"line-color":"#fff", "line-width":5, "line-opacity":0.85}, filter:["==", ["get", "k"], "zone"]},
+   {id:"en-presence-zl", type:"line", source:"en-presence-z", paint:{"line-color":"#38006b", "line-width":2.8}, filter:["==", ["get", "k"], "zone"]},
+   {id:"en-presence-zo", type:"line", source:"en-presence-z", paint:{"line-color":"#38006b", "line-width":2, "line-dasharray":[3, 2]}, filter:["==", ["get", "k"], "ordre"]},
    _sym("en-presence-zn", "en-presence-z", {filter:["==", ["geometry-type"], "Point"], layout:{"icon-image":["get", "ic"], "icon-allow-overlap":true, "symbol-sort-key":["get", "rang"]}})); }
- add("en-iso", {id:"en-iso", type:"line", source:"en-iso", layout:{"line-join":"round"}, paint:{"line-color":["get", "couleur"], "line-width":2.2}});
+ add("en-iso", {id:"en-iso-bord", type:"line", source:"en-iso", layout:{"line-join":"round"}, paint:{"line-color":"#fff", "line-width":5.5, "line-opacity":0.8}},
+  {id:"en-iso", type:"line", source:"en-iso", layout:{"line-join":"round"}, paint:{"line-color":["get", "couleur"], "line-width":2.8}});
  add("en-iso-et", _sym("en-iso-et", "en-iso-et", {layout:{"icon-image":["get", "ic"], "icon-allow-overlap":true}}));
- add("en-regroup", {id:"en-regroup", type:"fill", source:"en-regroup", filter:["==", ["geometry-type"], "Polygon"], paint:{"fill-color":["get", "couleur"], "fill-opacity":0.22}},
-  {id:"en-regroup-l", type:"line", source:"en-regroup", filter:["==", ["geometry-type"], "Polygon"], paint:{"line-color":["get", "couleur"], "line-width":2, "line-dasharray":[2, 1.5]}});
+ add("en-regroup", {id:"en-regroup", type:"fill", source:"en-regroup", filter:["==", ["geometry-type"], "Polygon"], paint:{"fill-color":["get", "couleur"], "fill-opacity":0.3}},
+  {id:"en-regroup-l", type:"line", source:"en-regroup", filter:["==", ["geometry-type"], "Polygon"], paint:{"line-color":["get", "couleur"], "line-width":2.6, "line-dasharray":[2.5, 1.2]}});
  const aLigne = (id, plaus, w, dash) => ({id, type:"line", source:"en-axes", filter:["all", ["==", ["geometry-type"], "LineString"], ["==", ["get", "plaus"], plaus]],
-  layout:{"line-join":"round", "line-cap":dash ? "butt" : "round"}, paint:Object.assign({"line-color":["get", "couleur"], "line-width":w, "line-opacity":["case", ["==", ["get", "estompe"], 1], 0.45, 1]}, dash ? {"line-dasharray":dash} : {})});
+  layout:{"line-join":"round", "line-cap":dash ? "butt" : "round"}, paint:Object.assign({"line-color":["get", "couleur"], "line-width":w, "line-opacity":["case", ["==", ["get", "estompe"], 1], 0.55, 1]}, dash ? {"line-dasharray":dash} : {})});
  add("en-axes", {id:"en-axes-halo", type:"line", source:"en-axes", filter:["all", ["==", ["geometry-type"], "LineString"], ["==", ["get", "sel"], 1]], layout:{"line-join":"round", "line-cap":"round"},
-   paint:{"line-color":"#fff", "line-width":["match", ["get", "plaus"], "forte", 11, "moyenne", 9, 7], "line-opacity":0.95}},
-  aLigne("en-axes-faible", "faible", 2.5, [1, 1.6]), aLigne("en-axes-moyenne", "moyenne", 3.5, [3, 1.5]), aLigne("en-axes", "forte", 5.5, null),
+   paint:{"line-color":"#fff", "line-width":["match", ["get", "plaus"], "forte", 12, "moyenne", 10, 8], "line-opacity":0.95}},
+  // liseré blanc fin sous tous les axes : trait net sur n'importe quel fond (plan, photo, mobilité)
+  {id:"en-axes-bord", type:"line", source:"en-axes", filter:["all", ["==", ["geometry-type"], "LineString"], ["!=", ["get", "sel"], 1]], layout:{"line-join":"round", "line-cap":"round"},
+   paint:{"line-color":"#fff", "line-width":["match", ["get", "plaus"], "forte", 8.5, "moyenne", 6.5, 5], "line-opacity":["case", ["==", ["get", "estompe"], 1], 0.5, 0.8]}},
+  aLigne("en-axes-faible", "faible", 3, [1, 1.5]), aLigne("en-axes-moyenne", "moyenne", 4, [3, 1.4]), aLigne("en-axes", "forte", 6, null),
   _sym("en-axes-pts", "en-axes", {filter:["==", ["geometry-type"], "Point"], layout:{"icon-image":["get", "ic"], "icon-allow-overlap":true, "symbol-sort-key":["get", "ordre"]}}));
  add("en-colonne", {id:"en-colonne-bord", type:"line", source:"en-colonne", filter:["==", ["geometry-type"], "LineString"], layout:{"line-cap":"round", "line-join":"round"}, paint:{"line-color":"#fff", "line-width":10}},
   {id:"en-colonne", type:"line", source:"en-colonne", filter:["==", ["geometry-type"], "LineString"], layout:{"line-cap":"round", "line-join":"round"}, paint:{"line-color":"#111", "line-width":6}},
@@ -207,7 +218,7 @@ RE.init = map => {
  // pas les étiquettes de jalons (ignore-placement) : c'est _decaler qui les écarte de celles-ci
  map.addLayer(_sym("en-regroup-et", "en-regroup", {filter:["==", ["geometry-type"], "Point"], layout:{"icon-image":["get", "ic"], "icon-allow-overlap":true, "icon-ignore-placement":true, "icon-anchor":["coalesce", ["get", "ancre"], "top"],
   "icon-offset":["coalesce", ["get", "decal"], ["literal", [0, 6]]]}}));
- add("en-saisies", {id:"en-saisies-trace", type:"line", source:"en-saisies", filter:["==", ["geometry-type"], "LineString"], paint:{"line-color":["get", "couleur"], "line-width":1.8, "line-dasharray":[2, 2]}},
+ add("en-saisies", {id:"en-saisies-trace", type:"line", source:"en-saisies", filter:["==", ["geometry-type"], "LineString"], paint:{"line-color":["get", "couleur"], "line-width":2.4, "line-dasharray":[2, 1.6]}},
   _sym("en-saisies", "en-saisies", {filter:["==", ["geometry-type"], "Point"], layout:{"icon-image":["get", "ic"], "icon-allow-overlap":true, "icon-anchor":["coalesce", ["get", "ancre"], "center"],
    "icon-offset":["coalesce", ["get", "decal"], ["literal", [0, 0]]], "symbol-sort-key":["get", "prio"]}}));
 };
@@ -446,7 +457,7 @@ RE.presence = (map, presence, g, opts) => {
   for (let y = 0; y < C; y++) { const j = ix[y]*n, v = tx[y], v1 = 1 - v;
    for (let x = 0; x < C; x++) { const k0 = j + ix[x], u = tx[x], u1 = 1 - u, s = (f[k0]*u1 + f[k0+1]*u)*v1 + (f[k0+n]*u1 + f[k0+n+1]*u)*v;
     if (s < 0.08) continue; const q = (y*C + x)*4, t = Math.min(1, (s - 0.08)/0.92);
-    d[q] = 120 + 80*t; d[q+1] = 30*(1 - t); d[q+2] = 170 - 40*t; d[q+3] = Math.round(25 + 195*Math.pow(t, 0.7)); } }
+    d[q] = 110 + 100*t; d[q+1] = 40*(1 - t); d[q+2] = 200 - 90*t; d[q+3] = Math.round(45 + 200*Math.pow(t, 0.6)); } }
   _majCanevas(map, "en-presence", im, g.b);
   info.carte = true; _dessine("en-presence", info);
  });
@@ -552,7 +563,7 @@ RE.etiquettesPlacees = map => { _decaler(map || _ETAT.map); return _ETQ.places.s
 // + couleurs du terrain (GO / SLOW-GO / NO-GO / eau) si le fond de mobilité est affiché, sinon "" (tête de la légende repliée)
 RE.legendeTerrain = couchesVisibles => { const vis = couchesVisibles || RE.couchesVisibles(); if (!vis.includes("en-terrain") || !_ETAT.dessin["en-terrain"]) return "";
  const sw = (c, t, op) => `<span class="re-l"><span class="re-sw" style="background:${c}${op ? ";opacity:" + op : ""}"></span>${t}</span>`;
- return sw(RE.COULEURS.go, "GO", ".7") + sw(RE.COULEURS.slowgo, "SLOW-GO") + sw(RE.COULEURS.nogo, "NO-GO") + sw(RE.COULEURS.eau, "eau"); };
+ return sw(RE.COULEURS.go, "GO", (typeof RT !== "undefined" && RT.ALPHA_GO ? +(RT.ALPHA_GO/255).toFixed(2) : .7)) + sw(RE.COULEURS.slowgo, "SLOW-GO") + sw(RE.COULEURS.nogo, "NO-GO") + sw(RE.COULEURS.eau, "eau"); };
 RE.legende = (etat, couchesVisibles) => {
  const vis = couchesVisibles || RE.couchesVisibles(), D = _ETAT.dessin, h = [];
  const sw = (st, t) => `<span class="re-l"><span class="re-sw" style="${st}"></span>${_esc(t)}</span>`;
@@ -560,17 +571,17 @@ RE.legende = (etat, couchesVisibles) => {
  const img = (u, t) => `<span class="re-l"><img class="re-ic" src="${u}" alt="">${_esc(t)}</span>`;
  const on = g => vis.includes(g) && D[g];
  if (on("en-terrain")) { const d = D["en-terrain"];
-  let l = sw(`background:${RE.COULEURS.go};opacity:.7`, "GO") + sw(`background:${RE.COULEURS.slowgo}`, "SLOW-GO") + sw(`background:${RE.COULEURS.nogo}`, "NO-GO") + sw(`background:${RE.COULEURS.eau}`, "Eau");
+  let l = sw(`background:${RE.COULEURS.go};opacity:${typeof RT !== "undefined" && RT.ALPHA_GO ? +(RT.ALPHA_GO/255).toFixed(2) : .7}`, "GO") + sw(`background:${RE.COULEURS.slowgo}`, "SLOW-GO") + sw(`background:${RE.COULEURS.nogo}`, "NO-GO") + sw(`background:${RE.COULEURS.eau}`, "Eau");
   if (d.coupes) l += img(_pictoURL("coupe", "#d50000"), "Ouvrage coupé"); if (d.degrades) l += img(_pictoURL("degrade", "#ef6c00"), "Ouvrage dégradé");
   h.push(`<div><b>Terrain – ${_esc(RE.CLS_LBL[d.classe] || d.classe)}</b></div><div class="re-g">${l}</div>`); }
  if (on("en-presence")) { const d = D["en-presence"]; let l = "";
-  if (d.carte) l += sw("width:40px;background:linear-gradient(90deg,rgba(124,30,166,.25),rgb(200,0,130))", "Présence probable (faible → forte)");
-  if (d.zones) l += img(_URL.num1 || (_URL.num1 = (() => { const {c, g} = _canevas(24, 24); g.fillStyle = "#4a148c"; g.beginPath(); g.arc(12, 12, 10, 0, 7); g.fill(); g.fillStyle = "#fff"; g.font = "700 12px system-ui"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("1", 12, 12.5); return c.toDataURL(); })()), "Zone à survoler (ordre)");
+  if (d.carte) l += sw("width:40px;background:linear-gradient(90deg,rgba(110,40,200,.3),rgb(210,0,110))", "Présence probable (faible → forte)");
+  if (d.zones) l += img(_URL.num1 || (_URL.num1 = (() => { const {c, g} = _canevas(24, 24); g.fillStyle = "#4a148c"; g.beginPath(); g.arc(12, 12, 10, 0, 7); g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke(); g.fillStyle = "#fff"; g.font = "700 12px system-ui"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("1", 12, 12.5); return c.toDataURL(); })()), "Zone à survoler (ordre)");
   if (l) h.push(`<div class="re-g">${l}</div>`); }
- if (on("en-iso")) h.push(`<div class="re-g">${D["en-iso"].delais.map(x => trait(x.coul, `T+${x.d} min`, 2)).join("")}</div>`);
- if (on("en-regroup")) h.push(`<div class="re-g">${sw("background:rgba(198,40,40,.25);border:2px dashed #c62828", "Zone de regroupement (durée)")}</div>`);
+ if (on("en-iso")) h.push(`<div class="re-g">${D["en-iso"].delais.map(x => trait(x.coul, `T+${x.d} min`, 3)).join("")}</div>`);
+ if (on("en-regroup")) h.push(`<div class="re-g">${sw("background:rgba(213,0,0,.3);border:2px dashed #d50000;box-sizing:border-box;height:12px", "Zone de regroupement (durée)")}</div>`);
  if (on("en-axes")) { const d = D["en-axes"], c = "#6d1b1b";
-  const l = ["forte", "moyenne", "faible"].filter(p => d.plaus.includes(p)).map(p => trait(c, "Axe, " + RE.PLAUS_LBL[p], p === "forte" ? 5 : p === "moyenne" ? 3 : 2, p === "forte" ? "solid" : p === "moyenne" ? "dashed" : "dotted"));
+  const l = ["forte", "moyenne", "faible"].filter(p => d.plaus.includes(p)).map(p => trait(c, "Axe, " + RE.PLAUS_LBL[p], p === "forte" ? 5 : p === "moyenne" ? 4 : 3, p === "forte" ? "solid" : p === "moyenne" ? "dashed" : "dotted"));
   l.push(sw("height:6px;width:22px;background:#6d1b1b;box-shadow:0 0 0 3px #fff,0 0 0 4px #bbb;vertical-align:2px", "Axe choisi"));
   if (d.ouv) l.push(img(_pictoURL("ouvrage"), "Ouvrage sur l'axe")); if (d.gou) l.push(img(_pictoURL("goulet"), "Goulet")); if (d.pd) l.push(img(_pictoURL("pd"), "Point de décision"));
   h.push(`<div class="re-g">${l.join("")}</div>`); }
@@ -605,7 +616,7 @@ function _pointsCles(map){
 }
 function _placerLegende(map, d){
  const o = _LEG.o, ct = map.getContainer(), W = ct.clientWidth, H = ct.clientHeight;
- const replie = v => { d.classList.toggle("re-replie", v); d.querySelector(".re-tete").setAttribute("aria-expanded", String(!v)); };
+ const replie = v => { d.classList.toggle("re-replie", v); d.classList.toggle("ferme", v); d.querySelector(".re-tete").setAttribute("aria-expanded", String(!v)); };
  const g = (o.gauche || 0) + 10, dr = (o.droite || 0) + 10, hb = (o.haut || 0) + 10, bb = (o.bas || 0) + 34;
  const cr = ct.getBoundingClientRect(), evite = (o.eviter || []).filter(e => e && e.offsetParent !== null).map(e => { const r = e.getBoundingClientRect(); return [r.left - cr.left, r.top - cr.top, r.right - cr.left, r.bottom - cr.top]; });
  const pts = _pointsCles(map), M = 14;
@@ -621,7 +632,9 @@ function _placerLegende(map, d){
    for (const r of evite) if (c.x < r[2] && c.x + w > r[0] && c.y < r[3] && c.y + h > r[1]) c.poids += 1e5;
    if (T && c.x < T[2] && c.x + w > T[0] && c.y < T[3] && c.y + h > T[1]) c.poids += 1;
    for (const [x, y, wt] of pts) if (x > c.x - M && x < c.x + w + M && y > c.y - M && y < c.y + h + M) { c.poids += wt; if (wt >= 3) c.cle++; } }
-  return coins.slice().sort((a, b) => a.cle - b.cle || a.poids - b.poids)[0]; };
+  // d'abord jamais hors de la carte ni sur l'interface (barre, curseur d'heure…), puis le moins d'objets clés cachés, puis le moins de traits
+  const dur = c => c.poids >= 1e5 ? Math.floor(c.poids/1e5) : 0;
+  return coins.slice().sort((a, b) => dur(a) - dur(b) || a.cle - b.cle || a.poids - b.poids)[0]; };
  replie(false); const deplie = meilleur();
  const auto = deplie.cle > 0 || deplie.poids > 0;   // même le meilleur emplacement recouvre un résultat (ou l'interface) : repliée par défaut
  const ferme = _LEG.manuel != null ? _LEG.manuel : auto;
@@ -634,16 +647,20 @@ function _placerLegende(map, d){
 }
 RE.legendeCarte = (map, etat, opts) => {
  const ct = map.getContainer(); let d = ct.querySelector("#reLeg");
- if (!d) { d = document.createElement("div"); d.id = "reLeg"; d.innerHTML = `<button type="button" class="re-tete" aria-expanded="true">Légende <span class="re-fl"></span><span class="re-resume"></span></button><div class="re-corps"></div>`; ct.appendChild(d);
+ if (!d) { d = document.createElement("div"); d.id = "reLeg"; d.className = "legc";   // composant commun .legc (theme.css) : en-tête toujours visible, corps repliable
+  d.innerHTML = `<button type="button" class="re-tete legc-h" aria-expanded="true">Légende<span class="re-resume"></span></button><div class="re-corps legc-b"></div>`; ct.appendChild(d);
   d.querySelector(".re-tete").onclick = () => { _LEG.manuel = !d.classList.contains("re-replie"); try { localStorage.setItem("re-legende-repliee", _LEG.manuel ? "1" : "0"); } catch(e) {}
    _placerLegende(map, d); };   // repliée ou dépliée à la demande, et replacée pour sa nouvelle taille
   if (!_LEG.rs) { _LEG.rs = () => { const x = ct.querySelector("#reLeg"); if (x && x.style.display !== "none") _placerLegende(map, x); }; window.addEventListener("resize", _LEG.rs); }
   if (!document.getElementById("reLegCss")) { const s = document.createElement("style"); s.id = "reLegCss";
-   s.textContent = "#reLeg{position:absolute;right:10px;bottom:40px;z-index:2;max-width:270px;max-height:calc(100% - 140px);overflow:auto;background:rgba(255,255,255,.94);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);padding:3px 8px 4px;font:11px/1.3 system-ui,Segoe UI,Roboto,sans-serif;color:#1d2430}"
-    + "#reLeg .re-tete{display:flex;align-items:center;gap:5px;border:0;background:none;padding:1px 0;font:700 11.5px system-ui,Segoe UI,Roboto,sans-serif;color:#1d2430;cursor:pointer}"
-    + "#reLeg .re-fl::after{content:'▾'}#reLeg.re-replie .re-fl::after{content:'▸'}#reLeg.re-replie{padding:2px 8px}#reLeg.re-replie .re-corps{display:none}"
-    + "#reLeg.re-replie{max-width:none}#reLeg .re-resume{display:none;gap:6px;font-weight:600;margin-left:4px;white-space:nowrap}#reLeg.re-replie .re-resume:not(:empty){display:inline-flex}#reLeg .re-resume .re-l{gap:3px}"
-    + ".re-g{display:flex;flex-wrap:wrap;gap:1px 8px;margin:2px 0}.re-l{display:inline-flex;align-items:center;gap:4px}.re-sw{display:inline-block;width:12px;height:10px;border-radius:2px}.re-ic{width:16px;height:16px;object-fit:contain}"
+   // aspect donné par .legc (theme.css) ; ici la géométrie, et un repli autonome si la page ne charge pas theme.css
+   s.textContent = "#reLeg{position:absolute;right:10px;bottom:40px;z-index:2;max-width:290px;max-height:calc(100% - 140px);overflow:auto;background:rgba(255,255,255,.97);border-radius:8px;box-shadow:0 1px 3px rgba(16,24,40,.12),0 4px 14px rgba(16,24,40,.14);font-size:11.5px;line-height:1.3;color:#1d2430}"
+    + "#reLeg .re-tete{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;border:0;background:none;padding:5px 9px;font:inherit;font-weight:700;color:#3a4352;cursor:pointer;text-align:left;position:sticky;top:0;background:inherit;z-index:1}"
+    + "#reLeg .re-tete:hover{color:#1d2430}#reLeg.re-replie .re-corps{display:none}#reLeg.re-replie{max-width:none}"
+    + "#reLeg .re-corps{padding:3px 9px 7px}"
+    + "#reLeg .re-resume{display:none;gap:7px;font-weight:600;margin-left:4px;white-space:nowrap}#reLeg.re-replie .re-resume:not(:empty){display:inline-flex}#reLeg .re-resume .re-l{gap:3px}"
+    + ".re-g{display:flex;flex-wrap:wrap;gap:2px 10px;padding:3px 0}.re-g+.re-g,.re-leg>div+div:not(.re-g){border-top:1px solid #eef1f5}.re-l{display:inline-flex;align-items:center;gap:5px}"
+    + ".re-sw{display:inline-block;width:13px;height:11px;border-radius:2px;flex:none}.re-ic{width:16px;height:16px;object-fit:contain;flex:none}"
     + "@media (max-width:760px){#reLeg{display:none!important}}"; document.head.appendChild(s); } }
  if (opts) _LEG.o = opts;
  const html = RE.legende(etat, RE.couchesVisibles(map));

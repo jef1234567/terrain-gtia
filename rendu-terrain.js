@@ -3,11 +3,11 @@
    Script classique chargé avant le script principal d'index.html : même portée globale. */
 /* ---------- qui passe où ---------- */
 const QPO = [
- {m:15, c:[20,120,50],  t:"Chenillé, roue, logistique et fantassin"},
- {m:11, c:[130,200,70], t:"Chenillé, roue et fantassin"},
- {m:9,  c:[240,210,40], t:"Chenillé et fantassin"},
- {m:8,  c:[240,130,30], t:"Fantassin seul"},
- {m:-1, c:[150,140,190],t:"Autre combinaison (voir la maille)"}
+ {m:15, c:[0,120,50],   t:"Chenillé, roue, logistique et fantassin"},
+ {m:11, c:[110,190,30], t:"Chenillé, roue et fantassin"},
+ {m:9,  c:[250,205,0],  t:"Chenillé et fantassin"},
+ {m:8,  c:[255,110,0],  t:"Fantassin seul"},
+ {m:-1, c:[140,120,200],t:"Autre combinaison (voir la maille)"}
 ];
 // couleurs (COL, ALPHA_GO, ALPHA_PLEIN) et rendu lissé (tailleLisse, adoucir, poids, plusFort, champsDe, contours) : rendu-lisse.js
 // (espace de noms RT, partagé avec l'outil Ennemi), repris ici sous leurs noms habituels : rien ne change pour index.html.
@@ -15,13 +15,16 @@ const {COL, ALPHA_GO, ALPHA_PLEIN, tailleLisse, adoucir, poids, plusFort, champs
 // couches raster de l'analyse : sous les cours d'eau en lignes, les contours et les routes
 const SOUS = () => map.getLayer("rusv") ? "rusv" : "roads-casing";
 const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+// vue « vitesse relative » : dégradé lent (rouge NO-GO) → moyen (jaune) → rapide (vert GO)
+const colScore = v => v < 0.5 ? [214, 24 + 400*v, 32] : [214 - 428*(v-0.5), 224 - 148*(v-0.5), 32 + 56*(v-0.5)];
+const VUE_COURTE = {arme:"GO / SLOW-GO / NO-GO", qpo:"qui passe où", score:"vitesse relative"};
 
 function legend(){
  const m = $("mode").value, sw = (c, t) => `<span><span class="sw" style="background:${c}"></span>${t}</span>`;
  let h;
  if (m === "arme") h = sw(rgb(COL.go), "GO") + sw(rgb(COL.slow), "SLOW-GO") + sw(rgb(COL.no), "NO-GO");
  else if (m === "qpo") h = QPO.map(q => sw(rgb(q.c), q.t)).join("") + `<span>Sans couleur : personne en GO</span>`;
- else h = `<span><span class="sw" style="width:40px;background:linear-gradient(90deg,rgb(200,40,45),rgb(200,210,45),rgb(46,160,67))"></span>lent → rapide</span>`;
+ else h = `<span><span class="sw" style="width:40px;background:linear-gradient(90deg,${rgb(colScore(0))},${rgb(colScore(0.5))},${rgb(colScore(1))})"></span>lent → rapide</span>`;
  $("leg").innerHTML = h + sw(rgb(COL.eau), "Eau");
 }
 
@@ -157,20 +160,40 @@ function eauDeRiviere(){
   if (e < 18) { out[p] = 1; any = true; } }   // 5 × 5 pixels : moins de 18 en eau = bande étroite, pas une surface
  return any ? out : null;
 }
+/* légende sur la carte (ordinateur), compacte et repliable (.legc de theme.css) :
+   en-tête toujours visible (arme, sol, vue + pastilles des classes) ; corps repliable avec toute la légende
+   (vue affichée, puis seulement les couches cochées et présentes dans la zone). État replié mémorisé. */
+const LEG_KEY = "terrain-gtia-legende-repliee";
+function legCarteEl(){
+ let d = $("mapLeg"); if (d && d.querySelector(".legc-b")) return d;
+ if (!d) { d = document.createElement("div"); d.id = "mapLeg"; document.body.appendChild(d); }
+ d.className = "legc"; d.innerHTML = '<div class="legc-h" role="button" tabindex="0" title="Replier / déplier la légende"></div><div class="legc-b"></div>';
+ let ferme = false; try { ferme = localStorage.getItem(LEG_KEY) === "1"; } catch(e) {}
+ d.classList.toggle("ferme", ferme);
+ const bascule = () => { const f = d.classList.toggle("ferme"); try { localStorage.setItem(LEG_KEY, f ? "1" : "0"); } catch(e) {} };
+ const h = d.firstChild; h.onclick = bascule; h.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); bascule(); } };
+ return d;
+}
 function majLegCarte(){
- let d = $("mapLeg"); if (!d) { d = document.createElement("div"); d.id = "mapLeg"; document.body.appendChild(d); }
- if (!G) { d.innerHTML = ""; return; }
+ const d = legCarteEl();
+ if (!G) { d.style.display = "none"; return; }
+ d.style.display = "";
  const sol = `sol ${P.sol_humide ? "humide" : "sec"}`, mode = $("mode").value, coche = id => $(id) && $(id).checked;
  const sw = (st, t) => `<span><span class="sw" style="${st}"></span>${t}</span>`, trait = (c, t, tir) => sw(`height:0;border-top:3px ${tir ? "dashed" : "solid"} ${c};vertical-align:3px;border-radius:0`, t);
- let h = (mode === "qpo" ? `<b>Qui passe où (GO)</b> – ${sol}` : `<b>${ARM_LBL[cls]}</b> – ${sol}`) + `<div class="leg">${$("leg").innerHTML}</div>`;
+ // en-tête : arme (ou « qui passe où ») et sol, puis rappel compact des classes (pastilles sans texte, info-bulle)
+ const mini = (c, t) => `<i style="background:${c}" title="${t}"></i>`;
+ const pastilles = mode === "arme" ? mini(rgb(COL.go), "GO") + mini(rgb(COL.slow), "SLOW-GO") + mini(rgb(COL.no), "NO-GO") + mini(rgb(COL.eau), "Eau")
+  : `<em>${VUE_COURTE[mode]}</em>`;
+ d.firstChild.innerHTML = (mode === "qpo" ? `<span class="lg-t"><b>Qui passe où (GO)</b> – ${sol}</span>` : `<span class="lg-t"><b>${ARM_LBL[cls]}</b> – ${sol}</span>`) + `<span class="lg-p">${pastilles}</span>`;
+ let h = `<div class="leg">${$("leg").innerHTML}</div>`;
  const lig = [];
  if (coche("lay-obs")) {
   if (!OBS_PRESENTS || OBS_PRESENTS[0] !== G.id) { let m = 0; for (let p = 0; p < G.M.length; p++) m |= G.M[p]; OBS_PRESENTS = [G.id, m]; }
   const m = OBS_PRESENTS[1];
-  [[2, "#3caae6", "Ruisseau"], [4, "#141414", "Autoroute"], [8, "#7a4f1e", "Voie ferrée (obstacle)"], [32, "#2d8a2d", "Haie"]].forEach(([b, c, t]) => { if (m & b) lig.push(trait(c, t)); });
+  [[2, "#1e96e6", "Ruisseau"], [4, "#141414", "Autoroute"], [8, "#7a4f1e", "Voie ferrée (obstacle)"], [32, "#1e7d1e", "Haie"]].forEach(([b, c, t]) => { if (m & b) lig.push(trait(c, t)); });
  }
- if (coche("lay-corr") && G.corr[cls].some(v => v)) lig.push(trait("#1e5adc", "Couloir de mobilité"));
- if (coche("lay-axe") && G.axm[cls].some(v => v)) lig.push(trait("#e07800", "Axe d'approche", true));
+ if (coche("lay-corr") && G.corr[cls].some(v => v)) lig.push(trait("#1446c8", "Couloir de mobilité"));
+ if (coche("lay-axe") && G.axm[cls].some(v => v)) lig.push(trait("#c45500", "Axe d'approche", true));
  if (coche("lay-cov") && G.cov[cls].some(v => v)) lig.push(sw("background:repeating-linear-gradient(45deg,#005a46 0 2px,transparent 2px 4px)", "Couvert accessible"));
  if (coche("lay-iso") && G.isoPct && G.isoPct[cls] > 0) lig.push(sw("background:repeating-linear-gradient(-45deg,#d50000 0 2px,transparent 2px 4px);border:1px solid #d50000", "Zone coupée"));
  if (coche("lay-cl") && G.cl && G.cl.some(c => c.ok)) lig.push(sw("background:rgba(106,27,154,.45);border:1px solid #6a1b9a", "Couloir A→B"));
@@ -182,7 +205,7 @@ function majLegCarte(){
   .map(k => `<span><img class="ic" src="${iconeURL(k)}" alt="">${PT[k].court || PT[k].t}</span>`);
  if (coche("lay-gou") && G.gou && G.gou[cls].length) pts.push(`<span><span class="dot" style="background:none;box-shadow:0 0 0 2px #d50000;border-color:transparent"></span>Goulet unique</span>`);
  if (pts.length) h += `<div class="leg">${pts.join("")}</div>`;
- d.innerHTML = h;
+ d.lastChild.innerHTML = h;
 }
 /* ---------- symboles des points de franchissement ----------
    Un pictogramme par type (forme et dessin différents, pas seulement la couleur), dessiné sur canevas :
@@ -235,7 +258,7 @@ function renderOv(){
    if (cl[c] === 0) col = COL.eau;
    else if (mode === "arme") col = cl[c] === 3 ? COL.go : cl[c] === 2 ? COL.slow : COL.no;
    else if (mode === "qpo") { const m = qpoMask(c); if (m) col = qpoEntry(m).c; }
-   else { const v = Math.min(1, rel[c]); col = v < 0.5 ? [200, 40 + 340*v, 45] : [200 - 300*(v-0.5), 210, 45 + 40*(v-0.5)]; }
+   else col = colScore(Math.min(1, rel[c]));
    if (col) { d[c*4] = col[0]; d[c*4+1] = col[1]; d[c*4+2] = col[2]; d[c*4+3] = (col === COL.go || col === QPO[0].c) ? ALPHA_GO : ALPHA_PLEIN; }
   }
   A.g.putImageData(A.im, 0, 0); setImage("ov", A.c, +$("op").value, "roads-casing");
@@ -247,7 +270,6 @@ function renderOv(){
  else { pal = [COL.eau, COL.no, COL.slow, COL.go]; for (let c = 0; c < n*n; c++) lab[c] = cl[c] === 0 ? 0 : cl[c] === 3 ? 3 : cl[c] === 2 ? 2 : 1; }
  const up = plusFort(champsDe(lab, n, pal.length, true), n, C, 0, 0);
  let sc = null, scG = null;
- const colScore = v => v < 0.5 ? [200, 40 + 340*v, 45] : [200 - 300*(v-0.5), 210, 45 + 40*(v-0.5)];
  if (mode === "score") { const {ix, tx} = poids(n, C), r = Float32Array.from(rel, v => Math.min(1, v));
   sc = (x, y) => { const k0 = ix[y]*n + ix[x], u = tx[x], v = tx[y]; return (r[k0]*(1-u) + r[k0+1]*u)*(1-v) + (r[k0+n]*(1-u) + r[k0+n+1]*u)*v; };
   scG = (gx, gy) => { const i = Math.min(n - 2, Math.floor(gx)), j = Math.min(n - 2, Math.floor(gy)), u = gx - i, v = gy - j, k0 = j*n + i;   // même interpolation, en coordonnées de grille
@@ -261,7 +283,7 @@ function renderOv(){
  A.g.putImageData(A.im, 0, 0); setImage("ov", A.c, +$("op").value, "roads-casing");
  vueZ("ov"); visibility();
 }
-const OBS_COL = [null, [20,60,160], [20,20,20], [122,79,30], [60,170,230], [45,138,45]];   // eau, autoroute, voie ferrée, ruisseau, haie
+const OBS_COL = [null, [0,70,180], [20,20,20], [122,79,30], [30,150,230], [30,125,30]];   // eau, autoroute, voie ferrée, ruisseau, haie
 function renderObs(){
  if (!G || !mapReady) return;
  const {W, M} = G;
@@ -327,8 +349,8 @@ function renderCtr(){
  if ($("lay-cov").checked) draw(G.cov[cls], null, [0,90,70,210], p1);
  if ($("lay-iso").checked && G.iso && G.isoPct[cls] > 0) draw(G.iso[cls], {c:[213,0,0,255], k:"iso"}, [213,0,0,150], p2);
  if ($("lay-cl").checked) for (const c of G.cl) if (c.ok) draw(c.m, {c:[106,27,154,255], k:"cl"}, [106,27,154,70]);
- if ($("lay-axe").checked) draw(G.axm[cls], {c:[224,120,0,255], dash:true, k:"axe"});
- if ($("lay-corr").checked) draw(G.corr[cls], {c:[30,90,220,255], k:"corr"});
+ if ($("lay-axe").checked) draw(G.axm[cls], {c:[196,85,0,255], dash:true, k:"axe"});
+ if ($("lay-corr").checked) draw(G.corr[cls], {c:[20,70,200,255], k:"corr"});
  B.g.putImageData(B.im, 0, 0); setImage("ctr", B.c, 1, "roads-casing");
  if (map.getSource("ctrv")) map.getSource("ctrv").setData(FC(lignes));
  majLegCarte();
@@ -356,7 +378,7 @@ function visibility(){
  majVisZ("ov"); majVisZ("obs"); vis("hp", $("lay-vue").checked);
  const ev = $("lay-obs").checked && lisse() && !!G; vis("rivv", ev && !!G.rivs); vis("rusv", ev && !!G.rus);
  ["roads-casing","roads","roads-tunnel"].forEach(l => vis(l, $("lay-roads").checked));
- vis("ctrv", lisse() && !!G); vis("ctrv-axe", lisse() && !!G);
+ vis("ctrv-halo", lisse() && !!G); vis("ctrv", lisse() && !!G); vis("ctrv-axe", lisse() && !!G);
  if (G) majLegCarte();
 }
 function renderAll(){

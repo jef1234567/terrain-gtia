@@ -8,103 +8,119 @@
 <link rel="icon" href="icon-192.png">
 <title>Radars</title>
 <link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="stylesheet" href="theme.css">
+<script src="navigation.js"></script>
 <script src="lib/maplibre-gl.js"></script>
 <script src="commun.js"></script>
 <script src="moteur-terrain.js"></script>
 <script src="moteur-radar.js"></script>
 <style>
-:root{--rouge:#b3261e;--rouge-f:#8a1c1c;--gris:#5a6474;--bord:#d5dbe3;--fond:#f5f7fa}
-html,body{margin:0;height:100%;font:14px/1.4 system-ui,Segoe UI,Roboto,sans-serif;color:#1d2430}
+/* Aspect commun (couleurs, boutons, onglets, cartes, légende .legc) : theme.css. Ici : géométrie et éléments propres à l'outil. */
+html,body{margin:0;height:100%;font-size:14px;line-height:1.4}
 #map{position:absolute;inset:0}
-select,button,input,textarea{font:inherit}
-button{cursor:pointer}
-.btn{padding:6px 10px;border:1px solid var(--bord);border-radius:6px;background:var(--fond)}
-.btn:hover{background:#e9edf2}
-.btn.main{background:var(--rouge);color:#fff;border-color:var(--rouge);font-weight:600}
-.btn:disabled{opacity:.5;cursor:default}
-.small{font-size:12px;color:var(--gris)}
-abbr{text-decoration:underline dotted;cursor:help}
-#panel{position:absolute;left:10px;top:10px;bottom:10px;width:380px;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.25);display:flex;flex-direction:column;z-index:3;overflow:hidden}
-#panel header{padding:10px 12px 6px}
-#panel h1{font-size:16px;margin:0}
-.tabs{display:flex;border-bottom:1px solid var(--bord);padding:0 8px}
-.tabs button{flex:1;border:0;background:none;padding:8px 4px;font-weight:600;color:var(--gris);border-bottom:3px solid transparent}
-.tabs button.on{color:var(--rouge-f);border-bottom-color:var(--rouge)}
-.tab{display:none;overflow:auto;padding:10px 12px;flex:1}
+/* ---------- panneau de commande (unique, à gauche, repliable) ---------- */
+#panel{position:absolute;left:10px;top:10px;bottom:10px;width:380px;background:#fff;border-radius:var(--rayon-g);box-shadow:var(--ombre);border:1px solid rgba(0,0,0,.06);display:flex;flex-direction:column;z-index:3;overflow:hidden}
+#panel header{padding:12px 14px 10px;border-bottom:1px solid var(--fond-2);max-height:48%;overflow:auto;flex:none}
+#panel .ph{display:flex;align-items:center;gap:8px}
+#panel h1{font-size:17px;margin:0;font-weight:700}
+#panel .ph .liens{margin-left:auto;font-size:12px;white-space:nowrap}
+#panel .ph .liens a{color:var(--gris);text-decoration:none;border-bottom:1px dotted var(--gris-c)}
+#panel .ph .liens a:hover{color:var(--ardoise)}
+#panHide{border:1px solid var(--bord);background:#fff;border-radius:6px;padding:2px 7px;color:var(--gris);font-size:12px;line-height:1.4}
+#panHide:hover{background:var(--fond);color:var(--ardoise)}
+.intro{font-size:12px;color:var(--gris);margin:4px 0 8px}
+.zbloc{background:var(--fond);border:1px solid var(--bord);border-radius:var(--rayon);padding:8px 10px;margin-top:6px}
+.zbloc .zt{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--rouge-f)}
+.zbloc .zt button{margin-left:auto;white-space:nowrap;text-transform:none;letter-spacing:0;font-weight:500;font-size:12px;padding:2px 8px}
+.zbloc.replie .zchoix{display:none}
+.tabs{flex:none}
+.tab{display:none;overflow:auto;padding:12px 14px 16px;flex:1}
 .tab.on{display:block}
-h2{font-size:12.5px;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em;color:var(--rouge-f)}
-h2:first-child{margin-top:2px}
-.row{display:flex;gap:8px;align-items:center;margin:5px 0;flex-wrap:wrap}
-.card{border:1px solid var(--bord);border-radius:8px;padding:7px 9px;margin:6px 0;cursor:pointer;background:#fff}
-.card:hover{border-color:var(--rouge);background:#fff8f7}
-.card.sel{border:2px solid var(--rouge);background:#fff3f1}
-.card .t{font-weight:600}
-.empty{font-size:12.5px;color:var(--gris);background:var(--fond);border-radius:8px;padding:8px 10px}
-.warn{font-size:12px;color:var(--rouge-f);background:#fdecea;border-radius:6px;padding:5px 8px;margin:6px 0}
-#status{font-size:12px;min-height:16px;margin-top:4px}
-#status.err{color:var(--rouge)}
-.lay label{display:block;margin:3px 0}
-.sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:5px}
-.steps{background:var(--fond);border-radius:8px;padding:6px 10px;margin-bottom:6px}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.card{cursor:pointer}
+#status{font-size:12px;min-height:0;margin-top:6px}
+#status:empty{display:none}
+.lay label{display:flex;align-items:center;gap:6px;margin:2px 0;padding:4px 6px;border-radius:6px;cursor:pointer}
+.lay label:hover{background:var(--fond)}
+.sw{display:inline-block;flex:none;width:14px;height:14px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.steps{background:var(--fond);border:1px solid var(--fond-2);border-radius:var(--rayon);padding:6px 10px;margin-bottom:8px}
 .steps div{font-size:12.5px;margin:3px 0;color:var(--gris)}
-.steps div.ok{color:#2e7d32}
-.steps div.cur{color:#1d2430;font-weight:600}
-.item{display:flex;gap:6px;align-items:center;border-top:1px solid #e8ecf0;padding:4px 0;font-size:12.5px}
+.steps div.ok{color:var(--ok)}
+.steps div.cur{color:var(--ardoise);font-weight:600}
+.item{display:flex;gap:6px;align-items:center;padding:5px 0;font-size:12.5px}
 .item div{flex:1;min-width:0;cursor:pointer}
 .item button{padding:1px 7px}
-.lvl{display:inline-block;font-size:11.5px;font-weight:700;padding:0 7px;border-radius:9px;color:#fff;margin-left:4px}
+.lvl{display:inline-block;font-size:11.5px;font-weight:700;padding:0 7px;color:#fff;margin-left:4px}
 .lvl-forte{background:#b71c1c}.lvl-moyenne{background:#e65100}.lvl-faible{background:#78909c}
 table.hor{border-collapse:collapse;width:100%;font-size:12px}
-table.hor td,table.hor th{border-bottom:1px solid #e3e7ec;padding:3px 4px;text-align:left;vertical-align:top}
+table.hor td,table.hor th{border-bottom:1px solid var(--fond-2);padding:4px 4px;text-align:left;vertical-align:top}
+table.hor th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--gris)}
 table.hor tr.lien{cursor:pointer}
-table.hor tr.lien:hover{background:#fff3f1}
+table.hor tr.lien:hover{background:var(--rouge-voile)}
 table.hor td.h{font-weight:700;white-space:nowrap}
-#bar{position:absolute;left:402px;top:10px;right:200px;display:flex;gap:8px;flex-wrap:wrap;z-index:2;pointer-events:none}
+/* ---------- barre d'outils sur la carte ---------- */
+#bar{position:absolute;left:402px;top:10px;right:210px;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;z-index:2;pointer-events:none}
 #bar>*{pointer-events:auto}
-.seg{display:flex;background:#fff;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);overflow:hidden}
-.seg button{border:0;background:#fff;padding:7px 11px;font-weight:600;color:#3a4352;border-right:1px solid #e3e7ec}
-.seg button:last-child{border-right:0}
-.seg button:disabled{opacity:.4;cursor:default}
-.seg.tools button.on{background:#ffd54f;color:#1d2430}
-#terBtn.on{background:#2e7d32;color:#fff}
-#gear{position:absolute;right:10px;top:10px;z-index:3;padding:8px 12px;border:0;border-radius:8px;background:#1d2430;color:#fff;font-weight:600;box-shadow:0 1px 6px rgba(0,0,0,.3)}
-#hint{flex-basis:100%;background:rgba(29,36,48,.88);color:#fff;font-size:12.5px;padding:5px 10px;border-radius:6px;max-width:560px;box-sizing:border-box}
-#drawer{position:absolute;right:10px;top:54px;bottom:10px;width:410px;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.3);z-index:4;display:none;flex-direction:column}
+#modeSeg button.on{background:var(--rouge);color:#fff}
+#couSeg button.on{background:var(--fond-2);color:var(--ardoise);box-shadow:inset 0 -3px 0 var(--rouge)}
+#panShow{display:none}
+#gear{position:absolute;right:10px;top:10px;z-index:3;padding:7px 12px;border:1px solid rgba(0,0,0,.06);border-radius:var(--rayon);background:#fff;color:var(--ardoise-3);font-weight:600;box-shadow:var(--ombre)}
+#gear:hover{background:var(--fond)}
+#hint{flex-basis:100%;background:rgba(29,36,48,.9);color:#fff;font-size:12.5px;padding:6px 11px;border-radius:var(--rayon);max-width:560px;box-sizing:border-box;box-shadow:var(--ombre-l)}
+#hint:empty{display:none}
+#bar .cg-aller{position:static;box-shadow:var(--ombre);border:1px solid rgba(0,0,0,.06)}
+#bar .cg-aller input{width:230px}
+/* ---------- tiroir « bibliothèque » ---------- */
+#drawer{position:absolute;right:10px;top:56px;bottom:10px;width:440px;background:#fff;border-radius:var(--rayon-g);box-shadow:var(--ombre);border:1px solid rgba(0,0,0,.06);z-index:4;display:none;flex-direction:column}
 #drawer.on{display:flex}
-#drawer header{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--bord)}
-#drawer .body{overflow:auto;padding:8px 12px;flex:1}
-.mod{border:1px solid var(--bord);border-radius:8px;padding:6px 8px;margin:6px 0}
+#drawer header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--bord)}
+#drawer header b{font-size:15px}
+#drawer .body{overflow:auto;padding:10px 14px 16px;flex:1}
+#bibAvert{background:var(--fond);border-radius:6px;padding:6px 9px}
+.mod{border:1px solid var(--bord);border-radius:var(--rayon);padding:6px 8px;margin:6px 0}
 .mod .row{margin:3px 0}
 .mod input[type=number]{width:62px}
 .mod input[type=text]{flex:1;min-width:120px;padding:2px 5px}
-.num{width:62px}
-#legend{position:absolute;left:402px;bottom:34px;z-index:2;background:rgba(255,255,255,.95);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);padding:6px 10px;font-size:12px;display:none;max-width:320px}
-#legend div{margin-top:3px}
-#clock{position:absolute;left:402px;bottom:110px;z-index:2;background:rgba(255,255,255,.95);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);padding:6px 12px;display:none;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap;max-width:520px}
-#clock input[type=range]{width:260px}
-.mk{font:700 11px system-ui;color:#fff;padding:2px 6px;border-radius:9px;box-shadow:0 0 3px #000;white-space:nowrap}
+.num{width:68px}
+/* ---------- légende (repliable, .legc de theme.css) ---------- */
+#legend{position:absolute;left:402px;bottom:34px;z-index:2;display:none;max-width:330px}
+#legend .legc-b>div{margin-top:4px}
+#legend .lgc{display:inline-flex;align-items:center;gap:3px;font-weight:500;color:var(--ardoise-3);white-space:nowrap}
+#legend .lgc i{display:inline-block;width:11px;height:11px;border-radius:2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}
+#legend .legc-h>span:first-child{white-space:nowrap}
+#legend .lgc-r{display:flex;gap:4px 8px;flex-wrap:wrap;font-weight:400}
+#legend .lg{display:flex;gap:2px;align-items:center;flex-wrap:wrap}
+#legend .lg i{display:inline-block;width:24px;height:10px}
+#legend .lg small{font-size:10.5px;color:var(--ardoise-3);margin-right:3px}
+#legend .q{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}
+#clock{display:none}
+/* ---------- marqueurs ---------- */
+.mk{font:700 11px var(--police);color:#fff;padding:2px 6px;border-radius:9px;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.45);white-space:nowrap}
 .mk-dep{background:#6d4c41;cursor:grab}
 .mk-obj{background:#2e7d32;cursor:grab}
-.mk-ami{background:#1e88e5;border:2px solid #fff;cursor:grab}
-.mk-jal{background:#37474f;cursor:pointer}
-.mk-ouv{background:#0d47a1;cursor:pointer}
-.mk-ouv.gou{background:#b71c1c}
-.mk-tete{background:#e53935;font-size:12px;border:2px solid #fff}
+.mk-top{background:#6a1b9a;border:2px solid #fff;cursor:pointer;font-size:12px;min-width:16px;text-align:center}
+.mk-plan{background:#2e7d32;border:2px solid #fff;font-size:12px;min-width:16px;text-align:center}
+.mk-test{background:#00897b;border:2px solid #fff;cursor:grab}
+.mk-rad{border:2px solid #fff;cursor:grab;font-size:12px}
+.mk-rad.sol{background:#6d4c41}.mk-rad.cb{background:#c62828}.mk-rad.air{background:#1e88e5}.mk-rad.dsa{background:#6a1b9a}
+.mk-rad.sel{outline:3px solid #ffd54f}
+.mk-rad.enn{box-shadow:0 0 0 2px #b71c1c,0 0 3px #000}
+.mk-rad.supp{opacity:.8;border-style:dashed}
+.mk-trou{background:#b71c1c;border:2px solid #fff;font-size:11px}
+.mk-cible{background:#2e7d32;border:2px solid #fff;cursor:grab;font-size:12px}
+.mk-tir{background:#ffd54f;color:#1d2430;border:2px solid #1d2430;font-size:12px}
 .maplibregl-popup-content{font-size:12.5px;max-width:330px}
 .pf .row{margin:4px 0}
-#modal{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:6;display:none;align-items:center;justify-content:center}
+/* ---------- glossaire ---------- */
+#modal{position:absolute;inset:0;background:rgba(16,24,40,.45);z-index:6;display:none;align-items:center;justify-content:center}
 #modal.on{display:flex}
-#modal .box{background:#fff;border-radius:10px;padding:14px 16px;width:min(680px,94vw);max-height:86vh;overflow:auto}
-#modal dt{font-weight:700;margin-top:8px}
-#modal dd{margin:2px 0 0 0}
-
-:root{--accent:#b3261e}
-#bar .cg-aller{position:static;box-shadow:0 1px 6px rgba(0,0,0,.25)}
-#bar .cg-aller input{width:230px}
-#panBtn{border-radius:8px}
+#modal .box{background:#fff;border-radius:var(--rayon-g);padding:14px 18px;width:min(680px,94vw);max-height:86vh;overflow:auto;box-shadow:var(--ombre)}
+#modal dt{font-weight:700;margin-top:10px}
+#modal dd{margin:2px 0 0 0;color:var(--ardoise-3)}
 @media (min-width:761px){
  body.panelOff #panel{display:none}
- body.panelOff #bar,body.panelOff #legend,body.panelOff #clock{left:10px}
+ body.panelOff #bar,body.panelOff #legend{left:10px}
+ body.panelOff #panShow{display:flex}
  .cg-coord{max-width:calc(100vw - 840px)}
 }
 .kbd{font-size:11.5px;color:var(--gris);margin-top:8px}
@@ -114,18 +130,20 @@ body.sheet{--sh:40vh}
 @supports (height:1dvh){body.sheet{--sh:40dvh}}
 #navBar,#statusPill,#sheetBar,.chips-m,.hm-only{display:none}
 @media (max-width:760px){.hm-desk{display:none!important}}
-#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;z-index:9;background:rgba(29,36,48,.94);color:#fff;font-size:13px;padding:8px 12px;border-radius:8px;max-width:min(420px,90vw);display:none}
+#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;z-index:9;background:rgba(29,36,48,.94);color:#fff;font-size:13px;padding:8px 12px;border-radius:var(--rayon);max-width:min(420px,90vw);display:none;box-shadow:var(--ombre)}
 @media (max-width:760px){
  html,body{overscroll-behavior:none}
- #navBar{display:flex;position:fixed;left:0;right:0;bottom:0;height:calc(var(--bar) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box;background:#fff;border-top:1px solid #d5dbe3;z-index:7}
- #navBar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;font-weight:600;color:#5a6474;padding:4px 2px;min-height:0}
+ #navBar{display:flex;position:fixed;left:0;right:0;bottom:0;height:calc(var(--bar) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box;background:#fff;border-top:1px solid var(--bord);z-index:7}
+ #navBar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;font-weight:600;color:var(--gris);padding:4px 2px;min-height:0}
  #navBar button span{font-size:19px;line-height:1}
  #navBar button.on{color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
- #panel{display:none;left:0;right:0;top:auto;bottom:calc(var(--bar) + env(safe-area-inset-bottom));width:auto;height:var(--sh);max-height:none;border-radius:14px 14px 0 0;box-shadow:0 -2px 12px rgba(0,0,0,.3);overflow-y:auto}
+ #panel{display:none;left:0;right:0;top:auto;bottom:calc(var(--bar) + env(safe-area-inset-bottom));width:auto;height:var(--sh);max-height:none;border-radius:14px 14px 0 0;box-shadow:0 -2px 12px rgba(0,0,0,.3);overflow-y:auto;border:0}
  body.sheet #panel{display:block}
- #sheetBar{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:6;height:48px;box-sizing:border-box;padding:6px 12px;background:#fff;border-bottom:1px solid #d5dbe3}
+ #panel header{max-height:none;overflow:visible}
+ #panHide{display:none}
+ #sheetBar{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:6;height:48px;box-sizing:border-box;padding:6px 12px;background:#fff;border-bottom:1px solid var(--bord)}
  #sheetBar b{font-size:15px}
- #sheetClose{width:44px;height:36px;border:1px solid #d5dbe3;border-radius:8px;background:#f5f7fa;font-size:18px;padding:0;min-height:0}
+ #sheetClose{width:44px;height:36px;border:1px solid var(--bord);border-radius:8px;background:var(--fond);font-size:18px;padding:0;min-height:0}
  #statusPill{position:fixed;left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 10px + env(safe-area-inset-bottom));z-index:6;background:rgba(29,36,48,.92);color:#fff;font-size:12.5px;padding:6px 10px;border-radius:8px}
  #statusPill.show{display:block}
  #statusPill.err{background:#b3261e}
@@ -136,7 +154,6 @@ body.sheet{--sh:40vh}
  .tab{overflow:visible}
  #bar{left:8px;right:62px;top:8px;gap:6px}
  .seg{flex-wrap:wrap}
- .seg button{padding:10px 12px}
  .chips-m{display:flex}
  .chips-m button.on{background:var(--accent);color:#fff}
  .seg button{padding:9px 10px;font-size:13px}
@@ -145,11 +162,9 @@ body.sheet{--sh:40vh}
  #hint{position:fixed;left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 112px + env(safe-area-inset-bottom));z-index:6;max-width:none;flex-basis:auto;font-size:12.5px;padding:6px 10px;cursor:pointer}
  #gear{top:8px;right:8px;padding:10px 14px}
  #gear .hm{display:none}
- #drawer{inset:0;width:auto;border-radius:0;z-index:8}
+ #drawer{inset:0;width:auto;border-radius:0;z-index:8;border:0}
  #drawer header,#drawer .body{padding-left:14px;padding-right:14px}
  #legend{display:none!important}
- #clock{left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 10px + env(safe-area-inset-bottom));max-width:none;gap:6px}
- #clock input[type=range]{flex:1 1 100%;width:100%}
  .maplibregl-ctrl-bottom-right{bottom:auto;top:112px}
  .maplibregl-ctrl-scale{display:none}
  .maplibregl-popup-content{max-width:78vw}
@@ -161,53 +176,39 @@ body.sheet{--sh:40vh}
  #toast{bottom:calc(var(--bar) + var(--sh) + 160px + env(safe-area-inset-bottom))}   /* au-dessus de la consigne et de l'état : plus de chevauchement */
  #modal .box{width:94vw}
 }
-.mk-top{background:#6a1b9a;border:2px solid #fff;cursor:pointer;font-size:12px;min-width:16px;text-align:center}
-.mk-plan{background:#2e7d32;border:2px solid #fff;font-size:12px;min-width:16px;text-align:center}
-.mk-test{background:#00897b;border:2px solid #fff;cursor:grab}
-#modeSeg button.on{background:var(--accent);color:#fff}
 progress{height:10px}
 /* ---------- propre à l'outil Radars ---------- */
-#masque{font-size:12px;background:#eef3fb;border-left:4px solid #1e64ff;border-radius:6px;padding:5px 8px;margin:6px 0}
-#masque.grande{background:#fff6e5;border-left-color:#e65100}
-.zmode label{display:block;margin:3px 0;font-weight:600}
+#masque{font-size:12px;background:#eef3fb;border-left:3px solid var(--info);border-radius:6px;padding:6px 9px;margin:8px 0 0}
+#masque.grande{background:#fff6e5;border-left-color:var(--alerte)}
+.zmode label{display:block;margin:5px 0;font-weight:600;cursor:pointer}
 .zmode label span{font-weight:400}
-.mk-rad{border:2px solid #fff;cursor:grab;font-size:12px}
-.mk-rad.sol{background:#6d4c41}.mk-rad.cb{background:#c62828}.mk-rad.air{background:#1e88e5}.mk-rad.dsa{background:#6a1b9a}
-.mk-rad.sel{outline:3px solid #ffd54f}
-.mk-trou{background:#b71c1c;border:2px solid #fff;font-size:11px}
-.fiche{border:1px solid var(--bord);border-radius:8px;padding:6px 8px;margin:8px 0}
-.fiche .t{font-weight:700}
-.fiche table{border-collapse:collapse;width:100%;font-size:12px;margin-top:4px}
-.fiche td{border-top:1px solid #eef1f4;padding:2px 3px;vertical-align:middle}
+.fiche{border:1px solid var(--bord);border-radius:var(--rayon);padding:8px 10px;margin:8px 0;background:#fff}
+.fiche .t{font-weight:700;font-size:13.5px}
+.fiche table{border-collapse:collapse;width:100%;font-size:12px;margin-top:6px}
+.fiche td{border-top:1px solid var(--fond-2);padding:3px 3px;vertical-align:middle}
+.fiche td:first-child{color:var(--ardoise-3)}
 .fiche td input{width:64px}
 .fb{font-size:11px;font-weight:700;border-radius:8px;padding:0 6px;white-space:nowrap}
 .fb-forte{background:#e3f2e6;color:#1b5e20}.fb-moyenne{background:#e8eefb;color:#0d47a1}.fb-faible{background:#fff3e0;color:#bf360c}
 .fb-estimé{background:#f3e5f5;color:#6a1b9a}.fb-inconnu{background:#eceff1;color:#455a64}.fb-saisie{background:#fffde7;color:#5d4037}
 .seg button.avenir{font-weight:500;font-style:italic}
-#couSeg button.on{background:#1d2430;color:#fff}
-#legend .lg{display:flex;gap:2px;align-items:center;flex-wrap:wrap}
-#legend .lg i{display:inline-block;width:22px;height:10px}
-#legend .lg small{font-size:10.5px;color:#3a4352;margin-right:3px}
-#busy{display:none;margin-top:4px}
+#busy{display:none;margin-top:6px}
 #busy.on{display:flex;gap:8px;align-items:center}
 #busy progress{flex:1}
 #busyTxt{font-size:11.5px;color:var(--gris)}
+#busyTxt:empty{display:none}
 @media (max-width:760px){.avn{display:none}#modeSeg button{padding:9px 8px}}
-.mk-rad.enn{box-shadow:0 0 0 2px #b71c1c,0 0 3px #000}
-.mk-rad.supp{opacity:.8;border-style:dashed}
-.itc .tr{font-size:12px;border-top:1px solid #eef1f4;padding:3px 0;cursor:pointer}
-.itc .tr:hover{background:#fff3f1}
+.itc .tr{font-size:12px;border-top:1px solid var(--fond-2);padding:3px 0;cursor:pointer}
+.itc .tr:hover{background:var(--rouge-voile)}
 #itPen{flex:1;min-width:120px}
 table.mob{border-collapse:collapse;width:100%;font-size:12px}
-table.mob td{border-bottom:1px solid #eef1f4;padding:2px 3px}
+table.mob td{border-bottom:1px solid var(--fond-2);padding:2px 3px}
 #chCB table.sys{border-collapse:collapse;width:100%;font-size:12px;margin:4px 0}
-#chCB table.sys td{border-bottom:1px solid #eef1f4;padding:2px 3px;vertical-align:middle}
+#chCB table.sys td{border-bottom:1px solid var(--fond-2);padding:2px 3px;vertical-align:middle}
 #chCB table.sys input{width:62px}
-.mk-cible{background:#2e7d32;border:2px solid #fff;cursor:grab;font-size:12px}
-.mk-tir{background:#ffd54f;color:#1d2430;border:2px solid #1d2430;font-size:12px}
 .cls{display:inline-block;font-size:11.5px;font-weight:700;padding:0 7px;border-radius:9px;color:#fff;margin-left:4px}
 .cls-3{background:#c62828}.cls-2{background:#ef6c00}.cls-1{background:#2e7d32}.cls-4{background:#78909c}
-.cbami .cls-3{background:#1e64ff}.cbami .cls-2{background:#5c8dd6}.cbami .cls-1{background:#c62828}
+.cbami .cls-3{background:#1d4ed8}.cbami .cls-2{background:#5c8dd6}.cbami .cls-1{background:#c62828}
 textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,monospace;box-sizing:border-box}
 </style>
 </head>
@@ -216,10 +217,12 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
 
 <div id="panel">
  <header>
-  <h1>Radars</h1>
-  <div class="small">Où placer nos radars, ce qu'ils voient, comment échapper aux radars ennemis et d'où nos tirs sont repérés, d'après le relief, les forêts et le bâti. Valeurs de sources ouvertes ou estimées. <a href="#" id="glossBtn">Glossaire</a> · <a href="#" id="bibBtn">Bibliothèque de radars</a> · <a href="app.html">Accueil</a></div>
+  <div class="ph"><h1>Radars</h1><span class="liens small"><a href="#" id="glossBtn">Glossaire</a> · <a href="#" id="bibBtn">Bibliothèque</a></span><button id="panHide" class="hm-desk" title="Replier le panneau (la carte prend toute la largeur)">◀</button></div>
+  <div class="intro">Où placer nos radars, ce qu'ils voient, comment échapper aux radars ennemis et d'où nos tirs sont repérés, d'après le relief, les forêts et le bâti. Valeurs de sources ouvertes ou estimées.</div>
 
-  <h2>Zone et masques</h2>
+  <div class="zbloc" id="zbloc">
+  <div class="zt">Zone et masques <button class="btn" id="zoneChg" style="display:none">Changer de zone</button></div>
+  <div class="zchoix">
   <div class="zmode">
    <label><input type="radio" name="zm" value="terrain"> Zone terrain <span class="small">(zone de l'outil terrain : relief, forêts et bâti, maille fine ; radars du GTIA)</span></label>
    <div id="boxTerrain" class="row"><select id="zoneSel" style="flex:1;min-width:0"></select><button class="btn main" id="zoneOpen">Ouvrir</button>
@@ -228,11 +231,13 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
    <div id="boxGrande"><div class="row">Taille <select id="rdTaille"><option value="100">100 km</option><option value="150">150 km</option><option value="200" selected>200 km</option><option value="250">250 km</option></select> <span class="small" id="rdMaille"></span> <button class="btn main" id="rdLoad">Charger le relief ici</button></div>
     <div class="small">Placez le centre de la carte sur la région voulue, puis chargez le relief autour de ce centre.</div></div>
   </div>
+  <div class="row"><button class="btn" id="newWork" style="display:none">Nouveau travail (efface celui en cours)</button></div>
+  </div>
   <div id="masque"></div>
+  </div>
   <div id="status"></div>
   <div id="busy"><progress id="prog" value="0" max="1"></progress><button class="btn" id="stop">Arrêter</button></div>
   <div id="busyTxt"></div>
-  <div class="row"><button class="btn" id="newWork" style="display:none">Nouveau travail (efface celui en cours)</button></div>
  </header>
  <div class="tabs"><button data-tab="reseau" class="on">1. Réseau</button><button data-tab="cherch">2. Chercher</button><button data-tab="res">3. Résultats</button><button data-tab="aff">Affichage</button></div>
 
@@ -316,8 +321,8 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
  <div class="tab" id="tab-aff">
   <h2>Couches</h2>
   <div class="lay">
-   <label><input type="checkbox" id="lay-vu" checked> <span class="sw" style="background:rgba(30,100,255,.6)"></span>Vu / non vu (cible choisie)</label>
-   <label><input type="checkbox" id="lay-trous" checked> <span class="sw" id="swTrous" style="background:rgba(220,40,40,.6)"></span><span id="lblTrous">Trous du réseau (dans la portée, non vus)</span></label>
+   <label><input type="checkbox" id="lay-vu" checked> <span class="sw" style="background:rgb(37,99,235)"></span>Vu / non vu (cible choisie)</label>
+   <label><input type="checkbox" id="lay-trous" checked> <span class="sw" id="swTrous" style="background:rgb(220,38,38)"></span><span id="lblTrous">Trous du réseau (dans la portée, non vus)</span></label>
    <label><input type="checkbox" id="lay-itin" checked> <span class="sw" style="background:linear-gradient(90deg,#2e7d32,#2e7d32 50%,#dc2828 50%)"></span>Itinéraires (mode Ennemi ; tronçons vus par l'ennemi en rouge)</label>
    <label><input type="checkbox" id="lay-traj" checked> <span class="sw" style="background:linear-gradient(90deg,#1d2430,#1d2430 50%,#dc2828 50%)"></span>Trajectoire de la position de tir choisie (contre-batterie ; partie vue en rouge)</label>
    <label><input type="checkbox" id="lay-floor"> <span class="sw" style="background:linear-gradient(90deg,#0b3d91,#2ea043,#f4c20d,#c62828)"></span>Plancher de détection (altitude minimale détectable)</label>
@@ -325,12 +330,13 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
    <label><input type="checkbox" id="lay-ring" checked> Portées et secteurs des radars</label>
    <label><input type="checkbox" id="lay-sites" checked> Radars, emplacements proposés et point testé</label>
   </div>
-  <div class="row">Opacité <input type="range" id="op" min="0" max="1" step="0.05" value="0.65"></div>
+  <div class="row">Opacité <input type="range" id="op" min="0" max="1" step="0.05" value="0.75"></div>
   <div class="row">Fond <select id="base"><option value="ignplan">IGN plan</option><option value="ignortho">IGN photo</option><option value="osm">OSM</option><option value="esri">Photo monde (Esri)</option><option value="otm">Topo monde (OpenTopoMap)</option></select></div>
  </div>
 </div>
 
 <div id="bar">
+ <div class="seg hm-desk" id="panShow"><button id="panShowBtn" title="Afficher le panneau de commande">▶ Panneau</button></div>
  <div class="seg" id="modeSeg"></div>
  <div class="seg tools" id="tools"></div>
  <div class="seg" id="couSeg"><button data-c="vu" class="on">Vu / non vu</button><button data-c="plancher">Plancher</button></div>
@@ -356,7 +362,7 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
  </div>
 </div>
 
-<div id="legend"></div>
+<div id="legend" class="legc"></div>
 <div id="navBar"></div>
 <div id="statusPill"></div>
 <div id="toast"></div>
@@ -481,7 +487,7 @@ function navInit(panes, start){
  const h = $("hint"); if (h) h.addEventListener("click", () => { h.style.display = "none"; });
  if (start) openPane(start);
 }
-const fitPad = () => PHONE() ? {left:10, right:10, top:150, bottom:sheetPx() + 10} : {left:410, right:20, top:60, bottom:20};
+const fitPad = () => PHONE() ? {left:10, right:10, top:150, bottom:sheetPx() + 10} : {left:document.body.classList.contains("panelOff") ? 20 : 410, right:20, top:60, bottom:20};
 
 /* ---------- carte ---------- */
 const TERRT = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
@@ -537,7 +543,7 @@ function openPopup(ll, content){ if (popup) popup.remove();
  if (typeof content === "string") popup.setHTML(content); else popup.setDOMContent(content);
  popup.on("close", () => { popup = null; }); popup.addTo(map); return popup; }
 const closePopup = () => { if (popup) { popup.remove(); popup = null; } };
-function flyTo(ll, z = 12){ if (map.flyTo) map.flyTo({center:ll, zoom:Math.max(z, map.getZoom()), padding:PHONE() ? {top:120, bottom:sheetPx()} : {top:0, bottom:0, left:400, right:0}}); }
+function flyTo(ll, z = 12){ if (map.flyTo) map.flyTo({center:ll, zoom:Math.max(z, map.getZoom()), padding:PHONE() ? {top:120, bottom:sheetPx()} : {top:0, bottom:0, left:document.body.classList.contains("panelOff") ? 0 : 400, right:0}}); }
 
 /* ---------- relief de la grande zone (tuiles Terrarium) ---------- */
 function gpx(lon, lat, z){ const n = 256*2**z, r = lat*Math.PI/180; return [(lon + 180)/360*n, (1 - Math.log(Math.tan(r) + 1/Math.cos(r))/Math.PI)/2*n]; }
@@ -804,7 +810,22 @@ const lerp = (a, b, t) => a.map((x, i) => x + (b[i] - x)*t);
 const heat = t => { t = Math.max(0, Math.min(1, t)); return t < 0.5 ? lerp([255, 243, 176], [242, 140, 40], t*2) : lerp([242, 140, 40], [156, 28, 28], (t - 0.5)*2); };
 const COL_PL = [[11,61,145], [21,101,192], [46,160,67], [156,204,101], [244,194,13], [242,140,40], [198,40,40]];
 const libClasse = i => { const B = MR.CLASSES_PLANCHER; return i === 0 ? "≤ " + B[0] : i === B.length ? "> " + num(B[B.length - 1], 0) : num(B[i - 1], 0) + "–" + num(B[i], 0); };
-function peindre(id, fn){ const n = Z.n, A = canvasImg(n); fn(A.im.data); A.g.putImageData(A.im, 0, 0); setImage(id, A.c, +$("op").value, "ring"); }
+/* couleurs des couches : franches et contrastées (bleu vu / rouge trou ou vu par l'ennemi / vert défilé ou ajouté) */
+const COL = {vu:[37, 99, 235], vu2:[109, 40, 217], neuf:[22, 163, 74], trou:[220, 38, 38], sel:[255, 140, 0], evu:[220, 38, 38], evu2:[127, 29, 29], def:[22, 163, 74]};
+const rgb = c => "rgb(" + c.join(",") + ")";
+// peint une couche maille par maille ; avec « contour », l'image est agrandie (2 à 4 pixels par maille) et chaque plage de couleur
+// reçoit un liseré plus sombre : limites nettes entre vu, trou, défilé… même à travers l'opacité
+function peindre(id, fn, contour){ const n = Z.n, A = canvasImg(n); fn(A.im.data);
+ const s = contour ? Math.min(4, Math.floor(1200/n)) : 1;
+ if (s < 2) { A.g.putImageData(A.im, 0, 0); return setImage(id, A.c, +$("op").value, "ring"); }
+ const W = n*s, B = canvasImg(W), d = A.im.data, o = B.im.data;
+ const same = (a, b) => d[a] === d[b] && d[a+1] === d[b+1] && d[a+2] === d[b+2] && d[a+3] === d[b+3];
+ for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = (j*n + i)*4; if (!d[k+3]) continue;
+  const bN = j === 0 || same(k, k - n*4), bS = j === n - 1 || same(k, k + n*4), bW = i === 0 || same(k, k - 4), bE = i === n - 1 || same(k, k + 4);
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const q = ((j*s + y)*W + i*s + x)*4;
+   if ((y === 0 && !bN) || (y === s - 1 && !bS) || (x === 0 && !bW) || (x === s - 1 && !bE)) { o[q] = d[k]*0.5; o[q+1] = d[k+1]*0.5; o[q+2] = d[k+2]*0.5; o[q+3] = 255; }
+   else { o[q] = d[k]; o[q+1] = d[k+1]; o[q+2] = d[k+2]; o[q+3] = d[k+3]; } } }
+ B.g.putImageData(B.im, 0, 0); setImage(id, B.c, +$("op").value, "ring"); }
 const setPx = (im, c, col, al) => { const k = c*4; im[k] = col[0]; im[k+1] = col[1]; im[k+2] = col[2]; im[k+3] = al; };
 let markers = [];
 const mk = (ll, cls, txt, title, onclick, drag) => { const el = document.createElement("div"); el.className = "mk " + cls; el.textContent = txt; if (title) el.title = title;
@@ -818,18 +839,18 @@ function renderAll(){
  const vueRch = ST.vue.startsWith("top:") || ST.vue === "plan";
  peindre("heat", im => { if (!vueRch || !RCH || RCH.key !== Z.key || !RCH.gainKm2) return; let mx = 0; for (const v of RCH.gainKm2) if (v > mx) mx = v; if (!mx) return; const h = RCH.sp;
   RCH.cands.forEach((c, k) => { const v = RCH.gainKm2[k]; if (v <= 0) return; const col = heat(v/mx), i0 = (c % n) - (c % n) % h, j0 = ((c/n) | 0) - ((c/n) | 0) % h;
-   for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < h; dx++) { const i = i0 + dx, j = j0 + dy; if (i < n && j < n) setPx(im, j*n + i, col, 120); } }); });
+   for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < h; dx++) { const i = i0 + dx, j = j0 + dy; if (i < n && j < n) setPx(im, j*n + i, col, 205); } }); });
  peindre("vu", im => { if (!R || R.cnt.length !== N) return; const tr = $("lay-trous").checked, sel = ST.trou != null && R.trous ? R.trous.lab : null;
   if (R.mode === "cb") { if (!CBR || CBR.manque || CBR.cb.classe.length !== N) return; const P = COL_CB[CBR.vue], K = CBR.cb.classe;   // positions de tir par classe
-   for (let c = 0; c < N; c++) { const k = K[c]; if (!k || (k === 1 && !tr)) continue; setPx(im, c, P[k], k === 4 ? 70 : 140); } return; }
+   for (let c = 0; c < N; c++) { const k = K[c]; if (!k || (k === 1 && !tr)) continue; setPx(im, c, P[k], k === 4 ? 120 : 215); } return; }
   if (R.mode === "ennemi") {   // vu par l'ennemi (rouge), défilé (vert), hors de portée (sans couleur)
-   for (let c = 0; c < N; c++) { if (R.cnt[c]) setPx(im, c, R.cnt[c] > 1 ? [150, 0, 0] : [220, 40, 40], R.cnt[c] > 1 ? 165 : 130);
-    else if (tr && R.env[c]) setPx(im, c, sel && sel[c] === ST.trou ? [255, 160, 0] : [46, 160, 67], sel && sel[c] === ST.trou ? 210 : 130); }
+   for (let c = 0; c < N; c++) { if (R.cnt[c]) setPx(im, c, R.cnt[c] > 1 ? COL.evu2 : COL.evu, R.cnt[c] > 1 ? 225 : 205);
+    else if (tr && R.env[c]) setPx(im, c, sel && sel[c] === ST.trou ? COL.sel : COL.def, sel && sel[c] === ST.trou ? 245 : 205); }
    return; }
-  for (let c = 0; c < N; c++) { if (R.cnt[c]) setPx(im, c, R.cnt[c] > 1 ? [120, 30, 200] : [20, 90, 255], R.cnt[c] > 1 ? 165 : 130);
-   else if (R.neuf[c]) setPx(im, c, [46, 160, 67], 185);
-   else if (tr && R.env[c]) setPx(im, c, sel && sel[c] === ST.trou ? [255, 120, 0] : [220, 40, 40], sel && sel[c] === ST.trou ? 210 : 140); } });
- peindre("floor", im => { if (!R || R.plancher.length !== N) return; for (let c = 0; c < N; c++) { const v = R.plancher[c]; if (v !== Infinity) setPx(im, c, COL_PL[MR.classePlancher(v)], 190); } });
+  for (let c = 0; c < N; c++) { if (R.cnt[c]) setPx(im, c, R.cnt[c] > 1 ? COL.vu2 : COL.vu, R.cnt[c] > 1 ? 220 : 200);
+   else if (R.neuf[c]) setPx(im, c, COL.neuf, 230);
+   else if (tr && R.env[c]) setPx(im, c, sel && sel[c] === ST.trou ? COL.sel : COL.trou, sel && sel[c] === ST.trou ? 245 : 205); } }, true);
+ peindre("floor", im => { if (!R || R.plancher.length !== N) return; for (let c = 0; c < N; c++) { const v = R.plancher[c]; if (v !== Infinity) setPx(im, c, COL_PL[MR.classePlancher(v)], 225); } });
  // portées et secteurs (portée de détection pour la cible choisie)
  const cib = cibleCour(), feats = [], featsP = [], proj = CB() ? sysCour().projectile : null;
  for (const r of postes()) { const f0 = fiche(r.type), cp = proj && MR.cibleProjectile(f0, proj), s = proj ? (cp ? MR.site(f0, r, cp.id, 0) : null) : MR.site(f0, r, cib.id, 0); if (s) { feats.push(secteurFeat(r.ll, s.max_m, s.secteur_deg, s.orient_deg)); if (s.min_m > 0) feats.push(secteurFeat(r.ll, s.min_m, 360, 0)); }
@@ -865,7 +886,7 @@ function renderAll(){
  map.getSource("traj").setData(FC(ft));
  visibility();
 }
-const COL_CB = {ennemi:[null, [46, 160, 67], [245, 150, 30], [220, 40, 40], [110, 110, 110]], ami:[null, [220, 40, 40], [120, 170, 255], [20, 90, 255], [110, 110, 110]]};
+const COL_CB = {ennemi:[null, [22, 163, 74], [245, 124, 0], [220, 38, 38], [107, 114, 128]], ami:[null, [220, 38, 38], [96, 165, 250], [29, 78, 216], [107, 114, 128]]};
 function visibility(){
  const has = !!Z, vis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on && has ? "visible" : "none"); };
  const cv = ST.couche === "vu";
@@ -877,25 +898,38 @@ function visibility(){
  $("couSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.c === ST.couche));
  legende();
 }
+/* légende compacte et repliable (.legc) : en-tête court toujours visible (pastilles des couleurs affichées), corps avec toute l'information */
+const LEG_K = "radars-legende-ferme", pastille = c => `<i class="q" style="background:${typeof c === "string" ? c : rgb(c)}"></i>`;
+function poserLegende(titre, chips, lignes){ const el = $("legend"); if (!lignes.length) { el.style.display = "none"; return; }
+ let ferme = false; try { ferme = localStorage.getItem(LEG_K) === "1"; } catch(e) {}
+ el.classList.toggle("ferme", ferme);
+ el.innerHTML = `<div class="legc-h" title="Afficher ou masquer le détail de la légende"><span>${titre}</span><span class="lgc-r">${chips.map(([c, t]) => `<span class="lgc"><i style="background:${typeof c === "string" ? c : rgb(c)}"></i>${t}</span>`).join("")}</span></div><div class="legc-b">${lignes.map(x => `<div>${x}</div>`).join("")}</div>`;
+ el.style.display = "block"; }
+$("legend").addEventListener("click", e => { if (!e.target.closest(".legc-h")) return; const f = $("legend").classList.toggle("ferme"); try { localStorage.setItem(LEG_K, f ? "1" : "0"); } catch(x) {} });
+const degPL = () => `linear-gradient(90deg,${COL_PL.map(rgb).join(",")})`;
+const lgPL = () => `<div class="lg">${COL_PL.map((c, i) => `<i style="background:${rgb(c)}"></i><small>${libClasse(i)}</small>`).join("")}</div>`;
 function legende(){
- const L = []; if (!Z) { $("legend").style.display = "none"; return; }
- const cib = cibleCour();
- if (CB()) { const sy = sysCour(), v = vueCB(), P = COL_CB[v], sw = k => `<span style="color:rgb(${P[k].join(",")})">■</span> ${clsTxt(k, v)}`;
+ const L = [], C = []; if (!Z) { $("legend").style.display = "none"; return; }
+ const cib = cibleCour(), plancher = ST.couche === "plancher" && $("lay-floor").checked, vu = ST.couche === "vu" && $("lay-vu").checked, tr = $("lay-trous").checked;
+ if (CB()) { const sy = sysCour(), v = vueCB(), P = COL_CB[v], sw = k => `${pastille(P[k])} ${clsTxt(k, v)}`;
   L.push(`<b>Contre-batterie</b> : ${esc(sy.nom)} (${esc(MR.PROJECTILES[sy.projectile])}, ${angleCour() === "haut" ? "tir courbe" : "tir tendu"}) · ${Z.kind === "terrain" ? "relief + forêts + bâti" : "relief seul"}`);
-  if (ST.couche === "vu" && $("lay-vu").checked) L.push(`Positions de tir ${v === "ennemi" ? "amies" : "ennemies"} : ${sw(3)} · ${sw(2)}${$("lay-trous").checked ? " · " + sw(1) : ""} · ${sw(4)}`);
-  if (ST.couche === "plancher" && $("lay-floor").checked) L.push(`Plancher de détection du projectile (m au-dessus du sol) :<div class="lg">${COL_PL.map((c, i) => `<i style="background:rgb(${c.join(",")})"></i><small>${libClasse(i)}</small>`).join("")}</div><span class="small">sans couleur : hors portée ou hors secteur</span>`);
-  if ($("lay-traj").checked && ST.tir != null) L.push(`Trajectoire (trace au sol, branche montante) : <span style="color:#1d2430">╍</span> non vue · <span style="color:#dc2828">━</span> vue`);
-  $("legend").innerHTML = L.map(x => `<div>${x}</div>`).join(""); $("legend").style.display = "block"; return; }
+  if (vu) { L.push(`Positions de tir ${v === "ennemi" ? "amies" : "ennemies"} : ${sw(3)} · ${sw(2)}${tr ? " · " + sw(1) : ""} · ${sw(4)}`);
+   C.push([P[3], v === "ennemi" ? "repérable" : "localisé"], [P[2], "peu"]); if (tr) C.push([P[1], v === "ennemi" ? "non repérable" : "non localisé"]); }
+  if (plancher) { L.push(`Plancher de détection du projectile (m au-dessus du sol) :${lgPL()}<span class="small">sans couleur : hors portée ou hors secteur</span>`); C.push([degPL(), "plancher (m)"]); }
+  if ($("lay-traj").checked && ST.tir != null) { L.push(`Trajectoire (trace au sol, branche montante) : <span style="color:#1d2430">╍</span> non vue · <span style="color:#dc2828">━</span> vue`); C.push(["#dc2828", "trajectoire vue"]); }
+  return poserLegende("Contre-batterie", C, L); }
  L.push(`<b>${esc(cib.nom)}</b> à ${num(cib.h_m)} m au-dessus du sol · ${Z.kind === "terrain" ? "relief + forêts + bâti" : "relief seul"}`);
  if (ENN()) {
-  if (ST.couche === "vu" && $("lay-vu").checked) L.push(`<span style="color:#dc2828">■</span> vu par l'ennemi (<span style="color:#960000">■</span> par plusieurs radars)` + ($("lay-trous").checked ? ` · <span style="color:#2ea043">■</span> défilé (dans la portée, caché)` : "") + ` · sans couleur : hors de portée`);
-  if (ST.couche === "plancher" && $("lay-floor").checked) L.push(`Plancher : hauteur (m au-dessus du sol) sous laquelle on passe sans être vu :<div class="lg">${COL_PL.map((c, i) => `<i style="background:rgb(${c.join(",")})"></i><small>${libClasse(i)}</small>`).join("")}</div><span class="small">sans couleur : hors de portée des radars ennemis</span>`);
+  if (vu) { L.push(`${pastille(COL.evu)} vu par l'ennemi (${pastille(COL.evu2)} par plusieurs radars)` + (tr ? ` · ${pastille(COL.def)} défilé (dans la portée, caché)` : "") + ` · sans couleur : hors de portée`);
+   C.push([COL.evu, "vu"]); if (tr) C.push([COL.def, "défilé"]); C.push(["#fff", "hors portée"]); }
+  if (plancher) { L.push(`Plancher : hauteur (m au-dessus du sol) sous laquelle on passe sans être vu :${lgPL()}<span class="small">sans couleur : hors de portée des radars ennemis</span>`); C.push([degPL(), "plancher (m)"]); }
   if ($("lay-itin").checked && ITIN && !ITIN.manque) L.push(`<span style="color:#1d2430">╍</span> le plus rapide · <span style="color:#2e7d32">━</span> le plus défilé · <span style="color:#dc2828">━</span> tronçon vu`);
-  $("legend").innerHTML = L.map(x => `<div>${x}</div>`).join(""); $("legend").style.display = "block"; return; }
- if (ST.couche === "vu" && $("lay-vu").checked) L.push(`<span style="color:#1e64ff">■</span> vu · <span style="color:#781ec8">■</span> vu par plusieurs radars` + (RESEAU && RESEAU.nbApercu ? ` · <span style="color:#2ea043">■</span> ajouté par l'emplacement proposé` : "") + ($("lay-trous").checked ? ` · <span style="color:#dc2828">■</span> trou (dans la portée, non vu)` : ""));
- if (ST.couche === "plancher" && $("lay-floor").checked) L.push(`Plancher de détection (m au-dessus du sol) :<div class="lg">${COL_PL.map((c, i) => `<i style="background:rgb(${c.join(",")})"></i><small>${libClasse(i)}</small>`).join("")}</div><span class="small">sans couleur : hors portée ou hors secteur</span>`);
- if ($("lay-heat").checked && RCH && RCH.key === Z.key && (ST.vue.startsWith("top:") || ST.vue === "plan")) { let mx = 0; for (const v of RCH.gainKm2 || []) if (v > mx) mx = v; L.push(`Emplacements : <span style="color:#f28c28">■</span> peu → <span style="color:#9c1c1c">■</span> beaucoup de surface nouvelle (jusqu'à ${num(mx, 0)} km²)`); }
- $("legend").innerHTML = L.map(x => `<div>${x}</div>`).join(""); $("legend").style.display = "block";
+  return poserLegende(esc(cib.nom), C, L); }
+ if (vu) { L.push(`${pastille(COL.vu)} vu · ${pastille(COL.vu2)} vu par plusieurs radars` + (RESEAU && RESEAU.nbApercu ? ` · ${pastille(COL.neuf)} ajouté par l'emplacement proposé` : "") + (tr ? ` · ${pastille(COL.trou)} trou (dans la portée, non vu)` : ""));
+  C.push([COL.vu, "vu"], [COL.vu2, "2+ radars"]); if (RESEAU && RESEAU.nbApercu) C.push([COL.neuf, "ajouté"]); if (tr) C.push([COL.trou, "trou"]); }
+ if (plancher) { L.push(`Plancher de détection (m au-dessus du sol) :${lgPL()}<span class="small">sans couleur : hors portée ou hors secteur</span>`); C.push([degPL(), "plancher (m)"]); }
+ if ($("lay-heat").checked && RCH && RCH.key === Z.key && (ST.vue.startsWith("top:") || ST.vue === "plan")) { let mx = 0; for (const v of RCH.gainKm2 || []) if (v > mx) mx = v; L.push(`Emplacements : ${pastille([242, 140, 40])} peu → ${pastille([156, 28, 28])} beaucoup de surface nouvelle (jusqu'à ${num(mx, 0)} km²)`); C.push(["linear-gradient(90deg,#fff3b0,#f28c28,#9c1c1c)", "emplacements"]); }
+ poserLegende(esc(cib.nom), C, L);
 }
 ["lay-vu","lay-trous","lay-floor","lay-heat","lay-ring","lay-sites","lay-itin","lay-traj"].forEach(id => $(id).onchange = () => { if (id === "lay-floor" && $(id).checked) ST.couche = "plancher"; if (id === "lay-vu" && $(id).checked) ST.couche = "vu"; if (id === "lay-trous") renderAll(); else visibility(); });
 $("op").oninput = visibility;
@@ -1073,7 +1107,7 @@ function majMode(){ const e = ENN(), cb = CB(), er = ENNR();
  const tb = document.querySelector(".tabs button[data-tab=cherch]"); if (tb) tb.textContent = e ? "2. Itinéraire" : cb ? "2. Tir" : "2. Chercher";
  const nb = document.querySelector("#navBar button[data-k=cherch]"); if (nb) nb.innerHTML = e ? "<span>🧭</span>Itinéraire" : cb ? "<span>🎯</span>Tir" : "<span>🔎</span>Chercher";
  $("lblTrous").textContent = cb ? (vueCB() === "ennemi" ? "Positions de tir non repérables" : "Positions de tir ennemies non localisées") : e ? "Zones défilées (dans la portée, cachées)" : "Trous du réseau (dans la portée, non vus)";
- $("swTrous").style.background = (cb && vueCB() === "ennemi") || e ? "rgba(46,160,67,.6)" : "rgba(220,40,40,.6)";
+ $("swTrous").style.background = (cb && vueCB() === "ennemi") || e ? "rgb(22,163,74)" : "rgb(220,38,38)";
  $("viderBtn").textContent = er ? "Retirer tous les radars ennemis" : "Retirer tous les radars";
  document.querySelectorAll("input[name=cbv]").forEach(r => r.checked = r.value === vueCB());
  majAB(); majObj(); }
@@ -1233,11 +1267,25 @@ function drawUI(){
  const first = ok.findIndex(x => !x[0]);
  $("etapes").innerHTML = ok.map(([v, t], i) => `<div class="${v ? "ok" : i === first ? "cur" : ""}">${v ? "✓" : i === first ? "→" : "·"} ${t}</div>`).join("");
  $("newWork").style.display = (RD || G) ? "" : "none";
+ // bloc « Zone et masques » : replié sur le résumé des masques une fois la zone ouverte (« Changer de zone » le déplie)
+ $("zbloc").classList.toggle("replie", !!Z && !zoneChoix); $("zoneChg").style.display = Z ? "" : "none"; $("zoneChg").textContent = zoneChoix ? "Replier" : "Changer de zone";
 }
+let zoneChoix = false;
+$("zoneChg").onclick = () => { zoneChoix = !zoneChoix; drawUI(); };
+/* bandeau de navigation commun (navigation.js) : nom de la zone ouverte ; calcul en cours = confirmation avant de quitter */
+function majNav(){ if (!window.NAV || !Z) return;
+ if (Z.kind === "terrain") NAV.zone(G.nom, KEY && KEY.startsWith("zone:") ? KEY.slice(5) : null);
+ else NAV.zone("Grande zone (relief) · " + RD.taille_km + " km", null); }   // l'identifiant de la zone terrain courante n'est pas écrasé
+if (window.NAV) NAV.occupe = () => EN_COURS.size > 0 || !!reseauT || !!itinT || $("busy").classList.contains("on");
+/* panneau de commande unique, repliable (PC) : état mémorisé */
+const PAN_K = "radars-panneau-replie";
+function panneau(off){ document.body.classList.toggle("panelOff", off); try { localStorage.setItem(PAN_K, off ? "1" : "0"); } catch(e) {} }
+$("panHide").onclick = () => panneau(true); $("panShowBtn").onclick = () => panneau(false);
+try { if (localStorage.getItem(PAN_K) === "1" && !PHONE()) document.body.classList.add("panelOff"); } catch(e) {}
 function fitData(){ if (Z && map.fitBounds) map.fitBounds([[Z.b.w, Z.b.s], [Z.b.e, Z.b.n]], {padding:fitPad(), duration:0}); }
 async function choisirZone(m, cadrer){
  ZM = m; closePopup(); if (m === "terrain" && !G) await ouvrirZoneCourante(true);
- construireZ(); RESEAU = null; ITIN = null; CBR = null; ST.trou = null; if (ST.tir != null && Z && ST.tir >= Z.n*Z.n) ST.tir = null; await chargerReseau(); drawUI(); if (cadrer) fitData(); listeRadars(); renderAll(); results(); recalculer(); saveWork();
+ construireZ(); zoneChoix = false; majNav(); RESEAU = null; ITIN = null; CBR = null; ST.trou = null; if (ST.tir != null && Z && ST.tir >= Z.n*Z.n) ST.tir = null; await chargerReseau(); drawUI(); if (cadrer) fitData(); listeRadars(); renderAll(); results(); recalculer(); saveWork();
 }
 document.querySelectorAll("input[name=zm]").forEach(r => r.onchange = () => choisirZone(r.value, true));
 function ouvrirOnglet(k){ const b = document.querySelector(`.tabs button[data-tab="${k}"]`); if (b) b.click(); }

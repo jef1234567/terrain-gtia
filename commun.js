@@ -9,7 +9,7 @@ const CG = {};
 CG.alerte = (txt) => {
  let b = document.getElementById("cgErr");
  if (!b) { b = document.createElement("div"); b.id = "cgErr";
-  b.style.cssText = "position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:99;background:#b3261e;color:#fff;font:13px system-ui;padding:8px 12px;border-radius:8px;max-width:min(640px,92vw);box-shadow:0 2px 10px rgba(0,0,0,.35);cursor:pointer";
+  b.style.cssText = "position:fixed;left:50%;top:calc(var(--nav-h,0px) + 8px);transform:translateX(-50%);z-index:99;background:#b3261e;color:#fff;font:13px system-ui;padding:8px 12px;border-radius:8px;max-width:min(640px,92vw);box-shadow:0 2px 10px rgba(0,0,0,.35);cursor:pointer";
   b.title = "Cliquer pour fermer"; b.onclick = () => b.remove(); document.body.appendChild(b); }
  b.textContent = txt;
 };
@@ -264,8 +264,8 @@ CG.imprimer = async (map, o) => {
 (function(){ const s = document.createElement("style"); s.textContent = `
 :focus-visible{outline:2px solid #1565c0;outline-offset:2px}
 button:focus:not(:focus-visible),a:focus:not(:focus-visible){outline:none}
-#cgTuto{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}
-#cgTuto .cg-t-box{background:#fff;color:#1d2430;border-radius:12px;padding:16px 18px;max-width:480px;max-height:90vh;overflow:auto;font:14px/1.45 system-ui,sans-serif;box-shadow:0 4px 24px rgba(0,0,0,.35)}
+#cgTuto{position:fixed;inset:var(--nav-h,0px) 0 0 0;z-index:30;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}
+#cgTuto .cg-t-box{background:#fff;color:#1d2430;border-radius:12px;padding:16px 18px;max-width:480px;max-height:calc(100vh - var(--nav-h,0px) - 24px);overflow:auto;font:14px/1.45 system-ui,sans-serif;box-shadow:0 4px 24px rgba(0,0,0,.35)}
 #cgTuto b.cg-t-titre{font-size:16px}
 #cgTuto ol{margin:10px 0 12px;padding-left:20px} #cgTuto li{margin:6px 0}
 #cgTuto label{display:block;margin:6px 0 10px;font-size:13px;color:#5a6474}

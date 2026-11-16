@@ -8,96 +8,173 @@
 <link rel="icon" href="icon-192.png">
 <title>Analyse terrain GTIA</title>
 <link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="stylesheet" href="theme.css">
 <script src="lib/maplibre-gl.js"></script>
 <script src="commun.js"></script>
 <script src="moteur-terrain.js"></script>
 <script src="donnees-osm.js"></script>
 <script src="rendu-lisse.js"></script>
 <script src="rendu-terrain.js"></script>
+<script src="navigation.js"></script>
 <style>
-html,body{margin:0;height:100%;font:14px/1.35 system-ui,Segoe UI,Roboto,sans-serif;color:#1d2430}
+/* Charte commune : theme.css (couleurs, boutons, onglets, champs). Ici : géométrie propre à l'outil Terrain,
+   et alignement des anciens noms de la page (button.main / .sec, .ptabs, .lay…) sur la charte. */
+html,body{margin:0;height:100%;font-size:14px;line-height:1.4}
 #map{position:absolute;inset:0}
-#panel{position:absolute;left:8px;top:8px;width:350px;max-height:calc(100% - 16px);overflow:auto;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.25);padding:10px 12px;box-sizing:border-box;z-index:2}
+
+/* ---------- panneau (ordinateur) ---------- */
+#panel{position:absolute;left:10px;top:10px;width:360px;max-height:calc(100% - 20px);overflow:auto;background:#fff;border-radius:var(--rayon-g);
+ box-shadow:var(--ombre);border:1px solid rgba(0,0,0,.06);padding:0 14px 14px;box-sizing:border-box;z-index:2}
 #panel.hidden{display:none}
-#mapLeg{position:absolute;left:10px;bottom:34px;z-index:2;background:rgba(255,255,255,.94);border:1px solid #c5ccd6;border-radius:8px;padding:6px 10px;font-size:11.5px;line-height:1.25;box-shadow:0 1px 6px rgba(0,0,0,.25);max-width:340px;max-height:calc(100% - 120px);overflow:hidden;pointer-events:none}
-#mapLeg:empty{display:none}
-#mapLeg .leg{display:grid;grid-template-columns:auto auto;gap:2px 12px;margin-top:4px;font-size:11.5px}
-#mapLeg .leg+.leg{border-top:1px solid #e3e7ec;padding-top:4px}
-img.ic{width:18px;height:18px;vertical-align:-4px;margin-right:4px}
-#mapLeg img.ic{width:15px;height:15px;vertical-align:-3px}
-@media (min-width:761px){#leg{display:none}}   /* ordinateur : la légende est sur la carte */
-#armRow{flex-wrap:nowrap;gap:2px 6px;justify-content:space-between}#armRow label{white-space:nowrap}#armRow input{margin:0 3px 0 0}
-#panel:not(.hidden)~#mapLeg{left:370px}
-#toggle{position:absolute;right:8px;top:8px;z-index:3;padding:8px 12px;border:0;border-radius:8px;background:#1d2430;color:#fff;font-weight:600}
-h1{font-size:16px;margin:0 0 4px}
-h2{font-size:13px;margin:12px 0 6px;text-transform:uppercase;letter-spacing:.04em;color:#4a5568}
-.small{font-size:12px;color:#5a6474}
-.row{display:flex;gap:8px;align-items:center;margin:4px 0;flex-wrap:wrap}
-select,button,textarea,input{font:inherit}
-input[type=text]{flex:1;min-width:120px;padding:4px 6px;border:1px solid #c5ccd6;border-radius:6px}
-button.main{width:100%;padding:9px;border:0;border-radius:8px;background:#2b5fd9;color:#fff;font-weight:600;margin-top:6px}
-button.sec{padding:6px 10px;border:1px solid #c5ccd6;border-radius:6px;background:#f5f7fa}
-button.tool.on{background:#ffe08a;border-color:#d9a400}
-#undoMap{position:absolute;left:372px;top:8px;z-index:3;padding:8px 12px;border:1px solid #c5ccd6;border-radius:8px;background:#fff;font-weight:600;box-shadow:0 1px 6px rgba(0,0,0,.25)}
-#undoMap:disabled,#redoMap:disabled{opacity:.45}
-#redoMap{position:absolute;left:470px;top:8px;z-index:3;padding:8px 12px;border:1px solid #c5ccd6;border-radius:8px;background:#fff;font-weight:600;box-shadow:0 1px 6px rgba(0,0,0,.25)}
-body.panelOff #undoMap{left:8px}body.panelOff #redoMap{left:106px}
-.cg-aller{left:578px;top:8px}body.panelOff .cg-aller{left:200px}
-.ptabs{display:flex;gap:2px;margin:8px -12px 4px;padding:0 8px;border-bottom:1px solid #d5dbe3;position:sticky;top:-10px;background:#fff;z-index:2}
-.ptabs button{flex:1;border:0;background:none;padding:7px 2px;font-weight:600;color:#5a6474;border-bottom:3px solid transparent;cursor:pointer}
-.ptabs button.on{color:#2b5fd9;border-bottom-color:#2b5fd9}
+#panel h1{font-size:15px;margin:0 -14px;padding:11px 14px 7px;display:flex;align-items:baseline;gap:8px;color:var(--ardoise)}
+#panel h1 small{font-weight:500;font-size:11px;color:var(--gris-c)}
+.intro{font-size:12px;color:var(--gris);background:var(--fond);border-radius:var(--rayon);padding:8px 10px;margin:10px 0 4px}
+.intro p{margin:0}.intro p+p{margin-top:5px}
+.small{font-size:12px;color:var(--gris)}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.row>select{flex:1;min-width:0}
+.champ{display:grid;grid-template-columns:78px 1fr;gap:6px 8px;align-items:center;margin:6px 0;font-size:13px;color:var(--ardoise-3)}
+.champ>*{min-width:0}
+.row input[type=text]{flex:1;min-width:120px}
+.champ.haut{grid-template-columns:1fr;gap:3px}
+input[type=range]{flex:1}
+
+/* onglets du panneau (anciens noms .ptabs) : même aspect que .tabs, collés en haut au défilement */
+.ptabs{display:flex;gap:2px;margin:0 -14px 0;padding:0 8px;border-bottom:1px solid var(--bord);position:sticky;top:0;background:#fff;z-index:2}
+.ptabs button{flex:1;border:0;background:none;padding:9px 4px 7px;font-weight:600;color:var(--gris);border-bottom:3px solid transparent;transition:color .12s}
+.ptabs button:hover{color:var(--ardoise)}
+.ptabs button.on{color:var(--rouge-f);border-bottom-color:var(--rouge)}
 #panel[data-pane="zone"]>[data-p]:not([data-p="zone"]):not([data-p="tete"]),#panel[data-pane="carte"]>[data-p]:not([data-p="carte"]):not([data-p="tete"]),#panel[data-pane="outil"]>[data-p]:not([data-p="outil"]):not([data-p="tete"]),#panel[data-pane="synth"]>[data-p]:not([data-p="synth"]):not([data-p="tete"]){display:none}
-.kbd{font-size:11.5px;color:#5a6474;margin-top:6px}
-.toolgrid{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:stretch;margin:4px 0}
-#status{margin-top:6px;font-size:12px;min-height:16px}
-#status.err{color:#b3261e}
+
+/* sélecteur d'arme : boutons segmentés (radios conservés, touches 1 à 4) */
+#armRow{display:flex;flex-wrap:nowrap;gap:0;margin:10px 0 4px;border:1px solid var(--bord-f);border-radius:var(--rayon);overflow:hidden;background:#fff;box-shadow:var(--ombre-l)}
+#armRow label{flex:1;position:relative;text-align:center;padding:7px 2px;font-weight:600;font-size:12.5px;color:var(--ardoise-3);cursor:pointer;white-space:nowrap;border-right:1px solid var(--fond-2);transition:background .12s,color .12s}
+#armRow label:last-child{border-right:0}
+#armRow label:hover{background:var(--fond)}
+#armRow input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+#armRow label:has(input:checked){background:var(--ardoise);color:#fff}
+#armRow label:has(input:focus-visible){outline:2px solid var(--info);outline-offset:-2px}
+
+/* statut et progression */
+#status{margin:6px 0 2px;font-size:12px;line-height:1.4;color:var(--ardoise-3);background:var(--fond);border-left:3px solid var(--bord-f);border-radius:6px;padding:6px 9px}
+#status:empty{display:none}
+#status.err{background:var(--rouge-pale);border-left-color:var(--rouge)}
+#progBox{margin-top:8px;padding:8px 10px;border:1px solid var(--bord);border-radius:var(--rayon);background:var(--fond)}
+progress{width:100%;height:8px;-webkit-appearance:none;appearance:none;border:0;border-radius:4px;background:var(--fond-2);overflow:hidden;display:block}
+progress::-webkit-progress-bar{background:var(--fond-2);border-radius:4px}
+progress::-webkit-progress-value{background:var(--rouge);border-radius:4px;transition:width .2s}
+progress::-moz-progress-bar{background:var(--rouge);border-radius:4px}
+#progBox .row{margin:6px 0 0}
+#resumeBox{margin-top:8px;padding:8px 10px;border:1px solid var(--bord-f);border-left:3px solid var(--alerte);border-radius:6px;background:#fff8f0}
+#bigInfo{margin:4px 0}
+
+/* boutons (anciens noms) alignés sur .btn / .btn.main */
+button.main{width:100%;padding:9px;border:1px solid var(--rouge);border-radius:6px;background:var(--rouge);color:#fff;font-weight:600;margin-top:8px;box-shadow:var(--ombre-l);transition:background .12s}
+button.main:hover{background:var(--rouge-f);border-color:var(--rouge-f)}
+button.main:disabled{opacity:.5;cursor:default;background:var(--rouge)}
+button.sec{padding:6px 11px;border:1px solid var(--bord-f);border-radius:6px;background:#fff;font-weight:500;color:var(--ardoise);box-shadow:var(--ombre-l);transition:background .12s,border-color .12s}
+button.sec:hover{background:var(--fond);border-color:var(--gris-c)}
+button.sec:active{background:var(--fond-2)}
+button.sec:disabled{opacity:.45;cursor:default}
+button.tool{text-align:left}
+button.tool.on,button.tool.on:hover{background:var(--ardoise);color:#fff;border-color:var(--ardoise)}
+.toolgrid{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:stretch;margin:6px 0}
+.toolgrid button:not(.tool){color:var(--gris)}
+#toolInfo{margin-top:6px;padding:6px 9px;background:var(--fond);border-radius:6px}
+.kbd{font-size:11.5px;color:var(--gris);margin-top:8px;line-height:1.6}
+
+/* couches et légendes du panneau */
+.lay label{display:flex;align-items:center;gap:6px;margin:0;padding:3px 0;font-size:13px;line-height:1.3;cursor:pointer}
+.lay label:hover{color:var(--ardoise)}
+.lay input{margin:0;flex:none}
 .leg{display:flex;gap:6px 10px;flex-wrap:wrap;font-size:12px}
-.sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:4px}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #888;vertical-align:-2px;margin-right:4px}
-.lay label{display:block;margin:2px 0;font-size:13px}
+.lay .leg{margin:0 0 4px 22px;color:var(--gris)}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px;flex:none}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #888;vertical-align:-2px;margin-right:4px;flex:none}
+img.ic{width:18px;height:18px;vertical-align:-4px;margin-right:2px;flex:none}
+@media (min-width:761px){#leg{display:none}}   /* ordinateur : la légende est sur la carte */
+
+/* listes */
+.zone{display:flex;gap:4px;align-items:center;padding:4px 0;font-size:12px}
+.zone div{flex:1;min-width:0}
+.zone b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ardoise);font-size:12.5px}
+.zone button{padding:3px 8px;font-size:12px}
+#zlist .zone{flex-wrap:wrap;border:1px solid var(--bord);border-radius:var(--rayon);padding:7px 9px;margin:6px 0;background:#fff}
+#zlist .zone:hover{border-color:var(--gris-c)}
+#zlist .zone div{flex:1 1 100%;margin-bottom:3px}
+#cutList .zone,#saisieEauList .zone{border-top:1px solid var(--fond-2)}
+.ex{font-size:11.5px;color:var(--gris)}
+details{margin-top:14px;border:1px solid var(--bord);border-radius:var(--rayon);padding:0 10px}
+details summary{cursor:pointer;padding:8px 0;color:var(--ardoise-3)}
+details[open]{padding-bottom:10px}
 textarea{width:100%;font:11px/1.3 ui-monospace,Consolas,monospace;box-sizing:border-box}
 #params{height:320px}
-#seuilsEau table{border-collapse:collapse;width:100%;font-size:12px}#seuilsEau td,#seuilsEau th{padding:2px 3px;text-align:left}#seuilsEau input{width:58px}
+#seuilsEau table{border-collapse:collapse;width:100%;font-size:12px;margin:6px 0}#seuilsEau td,#seuilsEau th{padding:3px 3px;text-align:left;border-bottom:1px solid var(--fond-2)}#seuilsEau th{color:var(--gris);font-weight:600}#seuilsEau input{width:54px;padding:3px 5px}
 .ficheEau .maplibregl-popup-content{padding:8px 10px}.tvEau td:first-child{white-space:nowrap}.tvEau{border-collapse:collapse;margin-top:4px;font-size:12px}.tvEau td,.tvEau th{padding:1px 4px;text-align:left;border-bottom:1px solid #eee}
-.ficheEau input{width:56px}.ficheEau .src{width:130px}.ficheEau .err{color:#c00}
-.zone{display:flex;gap:4px;align-items:center;border-top:1px solid #e3e7ec;padding:4px 0;font-size:12px}
-.zone div{flex:1;min-width:0}
-.zone b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.zone button{padding:3px 6px;font-size:12px}
-#zlist .zone{flex-wrap:wrap}#zlist .zone div{flex:1 1 100%}
-.ex{font-size:11.5px;color:#4a5568}
-#fiche{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:5;display:none;align-items:center;justify-content:center}
+.ficheEau input{width:56px}.ficheEau .src{width:130px}.ficheEau .err{color:var(--rouge)}
+
+/* ---------- commandes sur la carte (ordinateur) ---------- */
+#toggle{position:absolute;right:10px;top:10px;z-index:3;width:40px;height:36px;padding:0;border:1px solid rgba(0,0,0,.08);border-radius:var(--rayon);background:#fff;color:var(--ardoise);font-size:17px;box-shadow:var(--ombre)}
+#toggle:hover{background:var(--fond)}
+body.panelOff #toggle{background:var(--ardoise);color:#fff}
+#histo{position:absolute;left:382px;top:10px;z-index:3}
+body.panelOff #histo{left:10px}
+#histo button{padding:8px 12px}
+#histo button:disabled{opacity:.4;cursor:default;background:#fff}
+.cg-aller{left:auto;right:58px;top:10px;border-radius:var(--rayon)!important;box-shadow:var(--ombre)!important}
+.cg-aller input{height:36px;box-sizing:border-box}
+
+/* légende sur la carte : compacte et repliable (.legc de theme.css) */
+#mapLeg{position:absolute;left:382px;bottom:30px;z-index:2;max-width:300px;pointer-events:none}   /* seul l'en-tête capte le clic : la carte reste utilisable dessous */
+#mapLeg>.legc-h{pointer-events:auto}
+.maplibregl-popup{z-index:4}   /* fiches au-dessus de la légende et des commandes */
+body.panelOff #mapLeg{left:10px}
+#mapLeg>.legc-h{gap:8px;padding:6px 10px;font-weight:600;white-space:nowrap}
+#mapLeg .lg-t{overflow:hidden;text-overflow:ellipsis}
+#mapLeg .lg-t b{color:var(--ardoise)}
+#mapLeg .lg-p{display:flex;gap:3px;flex:none}
+#mapLeg .lg-p i{display:inline-block;width:11px;height:11px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+#mapLeg .lg-p em{font-style:normal;font-weight:500;color:var(--gris);font-size:11px}
+#mapLeg>.legc-b{max-height:calc(100vh - 220px);overflow:auto;padding:0 10px 6px}
+#mapLeg .leg{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;padding:6px 0;font-size:11.5px;color:var(--ardoise-3)}
+#mapLeg .leg+.leg{border-top:1px solid var(--fond-2)}
+#mapLeg .leg>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mapLeg img.ic{width:15px;height:15px;vertical-align:-3px}
+
+#fiche{position:absolute;inset:0;background:rgba(16,24,40,.45);z-index:5;display:none;align-items:center;justify-content:center}
 #fiche.on{display:flex}
-#fiche .box{background:#fff;border-radius:10px;padding:12px;width:min(780px,94vw);max-height:90vh;display:flex;flex-direction:column;gap:8px;box-sizing:border-box}
+#fiche .box{background:#fff;border-radius:var(--rayon-g);box-shadow:var(--ombre);padding:14px;width:min(780px,94vw);max-height:90%;display:flex;flex-direction:column;gap:8px;box-sizing:border-box}
 #ficheTxt{flex:1;min-height:55vh;font:12px/1.45 ui-monospace,Consolas,monospace}
+
 /* ---------- téléphone (Android) : barre d'onglets en bas, feuille courte, pastilles sur la carte ---------- */
-:root{--bar:56px;--sh:0px;--accent:#2b5fd9}
+:root{--bar:56px;--sh:0px}
 body.sheet{--sh:40vh}
 @supports (height:1dvh){body.sheet{--sh:40dvh}}
 #navBar,#statusPill,#sheetBar,#chips{display:none}
 @media (max-width:760px){
  html,body{overscroll-behavior:none}
- #navBar{display:flex;position:fixed;left:0;right:0;bottom:0;height:calc(var(--bar) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box;background:#fff;border-top:1px solid #d5dbe3;z-index:7}
- #navBar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;font-weight:600;color:#5a6474;padding:4px 2px;min-height:0}
+ #navBar{display:flex;position:fixed;left:0;right:0;bottom:0;height:calc(var(--bar) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box;background:#fff;border-top:1px solid var(--bord);z-index:7}
+ #navBar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;font-weight:600;color:var(--gris);padding:4px 2px;min-height:0}
  #navBar button span{font-size:19px;line-height:1}
- #navBar button.on{color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
+ #navBar button.on{color:var(--rouge-f);box-shadow:inset 0 3px 0 var(--rouge)}
  #panel{display:none;left:0;right:0;top:auto;bottom:calc(var(--bar) + env(safe-area-inset-bottom));width:auto;height:var(--sh);max-height:none;border-radius:14px 14px 0 0;box-shadow:0 -2px 12px rgba(0,0,0,.3);padding:0 12px 10px}
  body.sheet #panel{display:block}
  #panel h1{display:none}
  #panel:not([data-pane="synth"])>[data-p="tete"],.ptabs,#armRow,#redoMap{display:none!important}
- .cg-aller{left:8px;top:56px}
- #sheetBar{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:6;height:48px;box-sizing:border-box;margin:0 -12px 4px;padding:6px 12px;background:#fff;border-bottom:1px solid #d5dbe3}
+ .cg-aller{left:8px;right:auto;top:56px}
+ #sheetBar{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:6;height:48px;box-sizing:border-box;margin:0 -12px 4px;padding:6px 12px;background:#fff;border-bottom:1px solid var(--bord)}
  #sheetBar b{font-size:15px}
- #sheetClose{width:44px;height:36px;border:1px solid #d5dbe3;border-radius:8px;background:#f5f7fa;font-size:18px;padding:0;min-height:0}
+ #sheetClose{width:44px;height:36px;border:1px solid var(--bord);border-radius:8px;background:var(--fond);font-size:18px;padding:0;min-height:0}
  #statusPill{position:fixed;left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 10px + env(safe-area-inset-bottom));z-index:6;background:rgba(29,36,48,.92);color:#fff;font-size:12.5px;padding:6px 10px;border-radius:8px}
  #statusPill.show{display:block}
- #statusPill.err{background:#b3261e}
+ #statusPill.err{background:var(--rouge)}
  #toggle{display:none}
- #mapLeg{display:none}
- #undoMap{left:8px;top:8px;min-height:0;border-radius:20px;padding:9px 13px}
+ #mapLeg{display:none!important}
+ #histo{left:8px;top:8px;box-shadow:none;border:0;background:none;overflow:visible}
+ #undoMap{min-height:0;border-radius:20px;padding:9px 13px;box-shadow:0 1px 6px rgba(0,0,0,.25);border:1px solid var(--bord)}
  #chips{display:flex;position:absolute;left:104px;right:62px;top:8px;gap:6px;overflow-x:auto;z-index:3;padding:2px 2px 6px}
- .chip{flex:none;padding:9px 13px;min-height:0;border-radius:20px;border:1px solid #d5dbe3;background:#fff;font-weight:600;color:#1d2430;box-shadow:0 1px 6px rgba(0,0,0,.25)}
- .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+ .chip{flex:none;padding:9px 13px;min-height:0;border-radius:20px;border:1px solid var(--bord);background:#fff;font-weight:600;color:var(--ardoise);box-shadow:0 1px 6px rgba(0,0,0,.25)}
+ .chip.on{background:var(--ardoise);color:#fff;border-color:var(--ardoise)}
  .maplibregl-ctrl-bottom-right{bottom:auto;top:8px}
  .maplibregl-popup-content{max-width:78vw}
  input,select,textarea{font-size:16px}
@@ -107,24 +184,22 @@ body.sheet{--sh:40vh}
 </head>
 <body>
 <div id="map"></div>
-<button id="toggle">☰</button>
-<button id="undoMap" disabled title="Annuler la dernière action (Ctrl+Z)">↶ Annuler</button>
-<button id="redoMap" disabled title="Rétablir l'action annulée (Ctrl+Y)">↷ Rétablir</button>
+<button id="toggle" title="Masquer / afficher le panneau" aria-label="Masquer ou afficher le panneau">☰</button>
+<div id="histo" class="seg"><button id="undoMap" disabled title="Annuler la dernière action (Ctrl+Z)">↶ Annuler</button><button id="redoMap" disabled title="Rétablir l'action annulée (Ctrl+Y)">↷ Rétablir</button></div>
 <div id="panel">
- <h1>Analyse terrain GTIA – outil terrain <small style="font-weight:400;font-size:11px;color:#5a6474">version 10/11 c</small></h1>
- <div class="small">Mobilité par arme, franchissements, goulets, couloirs et axes, couverts, intervisibilité. Données OpenStreetMap + relief mondial (~30 m). <b>Seuils fictifs ou de seconde main</b>, modifiables en bas.</div>
- <div class="small" style="margin-top:4px">Étape suivante : l'outil Ennemi, modes <a href="ennemi.html?mode=planification" target="_blank">planification</a> et <a href="ennemi.html?mode=conduite" target="_blank">conduite</a> (nouvel onglet), où les zones analysées ici apparaissent directement (boutons « Prépa → » et « Conduite → » dans la liste des zones).</div>
+ <h1>Analyse du terrain <small>version 10/11 c</small></h1>
+ <div class="intro"><p>Mobilité par arme, franchissements, goulets, couloirs et axes, couverts, intervisibilité. Données OpenStreetMap + relief mondial (~30 m). <b>Seuils fictifs ou de seconde main</b>, modifiables (onglet Synthèse, « Modèle et paramètres »).</p>
+ <p>Étape suivante : l'outil Ennemi, modes <a href="ennemi.html?mode=planification" target="_blank">planification</a> et <a href="ennemi.html?mode=conduite" target="_blank">conduite</a> (nouvel onglet), où les zones analysées ici apparaissent directement (boutons « Prépa → » et « Conduite → » dans la liste des zones).</p></div>
 
  <h2>Zone (centrée sur la carte)</h2>
- <div class="row">Nom <input type="text" id="nom" placeholder="automatique si vide"></div>
- <div class="row">Taille
+ <div class="champ"><label for="nom">Nom</label><input type="text" id="nom" placeholder="automatique si vide"></div>
+ <div class="champ"><label for="size">Taille, maille</label><div class="row" style="margin:0;flex-wrap:nowrap">
   <select id="size"><option value="10">10 km</option><option value="15">15 km</option><option value="20" selected>20 km</option><option value="30">30 km</option><option value="40">40 km</option><option value="50">50 km</option></select>
-  Maille
-  <select id="cell"><option value="100" selected>100 m</option><option value="200">200 m</option></select>
- </div>
+  <select id="cell" title="Maille"><option value="100" selected>maille 100 m</option><option value="200">maille 200 m</option></select>
+ </div></div>
  <div id="bigInfo" class="small" style="display:none">Grande zone : OpenStreetMap est téléchargé par tuiles de 10 km, l'une après l'autre, puis le calcul porte sur la zone entière. Compter de 5 à 20 min selon la densité et la charge des serveurs ; ordinateur conseillé. Une analyse interrompue reprend où elle s'était arrêtée.</div>
  <button class="main" id="go">Analyser la zone</button>
- <div id="progBox" style="display:none;margin-top:6px"><progress id="prog" max="1" value="0" style="width:100%"></progress>
+ <div id="progBox" style="display:none;margin-top:6px"><progress id="prog" max="1" value="0"></progress>
   <div class="row"><span id="progTxt" class="small" style="flex:1"></span><button class="sec" id="stopBtn">Arrêter</button></div></div>
  <div id="status"></div>
  <div id="resumeBox" class="small" style="display:none;margin-top:6px"></div>
@@ -136,13 +211,13 @@ body.sheet{--sh:40vh}
   <label><input type="radio" name="cls" value="logistique"> Logistique</label>
   <label><input type="radio" name="cls" value="fantassin"> Fantassin</label>
  </div>
- <div class="row">Vue
+ <div class="champ haut"><label for="mode">Vue</label>
   <select id="mode"><option value="arme">Arme affichée : GO / SLOW-GO / NO-GO</option><option value="qpo">Qui passe où (GO, par arme)</option><option value="score">Arme affichée : vitesse relative</option></select>
  </div>
- <div class="row">État du sol
+ <div class="champ"><label for="sol">État du sol</label>
   <select id="sol"><option value="sec">sec</option><option value="humide">humide</option></select>
  </div>
- <div class="row">Opacité <input type="range" id="op" min="0" max="1" step="0.05" value="0.35"></div>
+ <div class="champ"><label for="op">Opacité</label><input type="range" id="op" min="0" max="1" step="0.05" value="0.7"></div>
  <div class="leg" id="leg"></div>
 
  <h2>Couches</h2>
@@ -150,16 +225,16 @@ body.sheet{--sh:40vh}
   <label><input type="checkbox" id="lay-ov" checked> Fond de mobilité (vue ci-dessus)</label>
   <label><input type="checkbox" id="lay-liss" checked> Rendu lissé (décocher pour voir les mailles)</label>
   <label><input type="checkbox" id="lay-obs" checked> Obstacles linéaires</label>
-  <div class="leg" style="margin:0 0 4px 22px">
-   <span><span class="sw" style="background:#143ca0"></span>Eau</span>
-   <span><span class="sw" style="background:#3caae6"></span>Ruisseau</span>
+  <div class="leg">
+   <span><span class="sw" style="background:#0046b4"></span>Eau</span>
+   <span><span class="sw" style="background:#1e96e6"></span>Ruisseau</span>
    <span><span class="sw" style="background:#141414"></span>Autoroute</span>
    <span><span class="sw" style="background:#7a4f1e"></span>Voie ferrée</span>
-   <span><span class="sw" style="background:#2d8a2d"></span>Haie</span>
+   <span><span class="sw" style="background:#1e7d1e"></span>Haie</span>
   </div>
   <label><input type="checkbox" id="lay-roads" checked> Routes (surimpression)</label>
-  <label><input type="checkbox" id="lay-corr" checked> <span class="sw" style="border:2px solid #1e5adc;background:none"></span>Couloirs de mobilité (arme affichée)</label>
-  <label><input type="checkbox" id="lay-axe" checked> <span class="sw" style="border:2px dashed #e07800;background:none"></span>Axes d'approche (arme affichée)</label>
+  <label><input type="checkbox" id="lay-corr" checked> <span class="sw" style="border:2px solid #1446c8;background:none"></span>Couloirs de mobilité (arme affichée)</label>
+  <label><input type="checkbox" id="lay-axe" checked> <span class="sw" style="border:2px dashed #c45500;background:none"></span>Axes d'approche (arme affichée)</label>
   <label><input type="checkbox" id="lay-cov"> <span class="sw" style="background:repeating-linear-gradient(45deg,#005a46 0 2px,transparent 2px 4px)"></span>Couvert accessible (arme affichée)</label>
   <label><input type="checkbox" id="lay-iso" checked> <span class="sw" style="background:repeating-linear-gradient(-45deg,#d50000 0 2px,transparent 2px 4px);border:1px solid #d50000"></span>Zones coupées par les coupures d'ouvrages (arme affichée)</label>
   <label><input type="checkbox" id="lay-cl" checked> <span class="sw" style="background:rgba(106,27,154,.45);border:1px solid #6a1b9a"></span>Couloirs A→B</label>
@@ -167,10 +242,10 @@ body.sheet{--sh:40vh}
   <label><input type="checkbox" id="lay-vop" checked> <span class="sw" style="background:rgba(255,120,0,.6)"></span>Zones vues depuis mes points d'observation</label>
   <label><input type="checkbox" id="lay-vus" checked> <span class="sw" style="background:rgba(200,0,120,.55)"></span>Zones d'où l'on voit mes points <span class="dot" style="background:#c80078"></span></label>
  </div>
- <div class="row">Fond
+ <div class="champ"><label for="base">Fond</label><div class="row" style="margin:0;flex-wrap:nowrap">
   <select id="base"><option value="ignplan">IGN plan</option><option value="ignortho">IGN photo</option><option value="osm">OSM (en ligne seulement)</option><option value="esri">Photo monde (Esri)</option><option value="otm">Topo monde (OpenTopoMap)</option></select>
-  <label><input type="checkbox" id="hill" checked> Ombrage</label>
- </div>
+  <label style="white-space:nowrap"><input type="checkbox" id="hill" checked> Ombrage</label>
+ </div></div>
 
  <h2>Points de franchissement</h2>
  <div class="lay" id="ptTypes"></div>
@@ -364,7 +439,7 @@ map.addControl(new maplibregl.ScaleControl({unit:"metric"}), "bottom-left");
 /* ---------- géométrie ---------- */
 CG.quandPret(map, () => {   // et non map.on("load") : voir commun.js
  map.addSource("frame", {type:"geojson", data:lineFeat(ring(bboxFrom(map.getCenter(), 20000)))});
- map.addLayer({id:"frame", type:"line", source:"frame", paint:{"line-color":"#2b5fd9","line-width":2,"line-dasharray":[3,2]}});
+ map.addLayer({id:"frame", type:"line", source:"frame", paint:{"line-color":"#b3261e","line-width":2,"line-dasharray":[3,2]}});
  map.addSource("roads", {type:"geojson", data:FC([])});
  const W1 = ["match",["get","c"],0,2.6,1,2,2,1.3,0.8], CW1 = ["match",["get","c"],0,4.6,1,3.8,2,2.8,2];
  const zx = e => ["interpolate",["linear"],["zoom"],11,e,16,["*",2.2,e]];   // routes plus larges en zoomant (trait fin au zoom 15 auparavant)
@@ -374,19 +449,21 @@ CG.quandPret(map, () => {   // et non map.on("load") : voir commun.js
  map.addLayer({id:"roads", type:"line", source:"roads", filter:["!=",["get","tu"],1], paint:{"line-color":RC,"line-width":W0}});
  map.addLayer({id:"roads-tunnel", type:"line", source:"roads", filter:["==",["get","tu"],1], paint:{"line-color":RC,"line-width":W0,"line-dasharray":[1.5,1.5]}});
  map.addSource("eauv", {type:"geojson", data:FC([])});   // cours d'eau en vraies lignes (rendu lissé)
- map.addLayer({id:"rusv", type:"line", source:"eauv", filter:["==",["get","k"],"s"], layout:{"line-cap":"round","line-join":"round",visibility:"none"}, paint:{"line-color":"rgb(60,170,230)","line-width":["interpolate",["linear"],["zoom"],10,1.2,12,1.6,14,2.6,17,4]}}, "roads-casing");
- map.addLayer({id:"rivv", type:"line", source:"eauv", filter:["!=",["get","k"],"s"], layout:{"line-cap":"round","line-join":"round",visibility:"none"}, paint:{"line-color":"rgb(20,60,160)","line-opacity":0.9,"line-width":2}}, "roads-casing");   // même bleu que les nappes d'eau de la trame
+ map.addLayer({id:"rusv", type:"line", source:"eauv", filter:["==",["get","k"],"s"], layout:{"line-cap":"round","line-join":"round",visibility:"none"}, paint:{"line-color":"rgb(30,150,230)","line-width":["interpolate",["linear"],["zoom"],10,1.4,12,1.9,14,2.8,17,4.2]}}, "roads-casing");
+ map.addLayer({id:"rivv", type:"line", source:"eauv", filter:["!=",["get","k"],"s"], layout:{"line-cap":"round","line-join":"round",visibility:"none"}, paint:{"line-color":"rgb(0,70,180)","line-opacity":0.95,"line-width":2}}, "roads-casing");   // même bleu que les nappes d'eau de la trame
  // tronçons de cours d'eau : zone de toucher (fiche de saisie) et tronçons renseignés par une saisie (surlignés)
  map.addLayer({id:"rivsais", type:"line", source:"eauv", filter:["in", ["get","ri"], ["literal", []]], layout:{"line-cap":"round","line-join":"round"}, paint:{"line-color":"#ffb300","line-width":["interpolate",["linear"],["zoom"],10,4,15,8],"line-opacity":0.85}}, "roads-casing");
  map.addLayer({id:"rivhit", type:"line", source:"eauv", filter:["!=",["get","k"],"s"], paint:{"line-color":"#000","line-opacity":0,"line-width":16}});
  map.on("mouseenter", "rivhit", () => { if (tool === "info") map.getCanvas().style.cursor = "pointer"; }); map.on("mouseleave", "rivhit", () => map.getCanvas().style.cursor = "");
  map.addSource("ctrv", {type:"geojson", data:FC([])});   // contours des couloirs, axes, zones coupées et couloirs A→B (rendu lissé)
- const CTRC = ["match",["get","k"],"corr","#1e5adc","iso","#d50000","cl","#6a1b9a","#e07800"];
- map.addLayer({id:"ctrv", type:"line", source:"ctrv", filter:["!=",["get","k"],"axe"], layout:{"line-join":"round",visibility:"none"}, paint:{"line-color":CTRC,"line-width":["interpolate",["linear"],["zoom"],10,1.8,14,2.8]}}, "roads-casing");
- map.addLayer({id:"ctrv-axe", type:"line", source:"ctrv", filter:["==",["get","k"],"axe"], layout:{"line-join":"round",visibility:"none"}, paint:{"line-color":"#e07800","line-width":["interpolate",["linear"],["zoom"],10,2,14,3],"line-dasharray":[2.5,1.5]}}, "roads-casing");
+ const CTRC = ["match",["get","k"],"corr","#1446c8","iso","#c40000","cl","#6a1b9a","#c45500"];
+ // liseré blanc sous les contours : trait net sur tous les aplats (GO, SLOW-GO, NO-GO) et sur le fond de carte
+ map.addLayer({id:"ctrv-halo", type:"line", source:"ctrv", layout:{"line-join":"round","line-cap":"round",visibility:"none"}, paint:{"line-color":"#fff","line-opacity":0.85,"line-width":["interpolate",["linear"],["zoom"],10,4.6,14,6.4]}}, "roads-casing");
+ map.addLayer({id:"ctrv", type:"line", source:"ctrv", filter:["!=",["get","k"],"axe"], layout:{"line-join":"round",visibility:"none"}, paint:{"line-color":CTRC,"line-width":["interpolate",["linear"],["zoom"],10,2.2,14,3.4]}}, "roads-casing");
+ map.addLayer({id:"ctrv-axe", type:"line", source:"ctrv", filter:["==",["get","k"],"axe"], layout:{"line-join":"round",visibility:"none"}, paint:{"line-color":"#c45500","line-width":["interpolate",["linear"],["zoom"],10,2.6,14,3.6],"line-dasharray":[2.5,1.5]}}, "roads-casing");
  map.addSource("feats", {type:"geojson", data:FC([])});
  map.addLayer({id:"goulets", type:"circle", source:"feats", filter:["boolean", false],
-  paint:{"circle-radius":11,"circle-opacity":0,"circle-stroke-color":"#d50000","circle-stroke-width":3}});
+  paint:{"circle-radius":12,"circle-opacity":0,"circle-stroke-color":"#d50000","circle-stroke-width":3.5}});
  ajouterIcones();   // pictogrammes par type (rendu-terrain.js)
  map.addLayer({id:"feats", type:"symbol", source:"feats",
   layout:{"icon-image":["concat","pt-",["get","type"]], "icon-allow-overlap":true, "icon-ignore-placement":true,
@@ -895,8 +972,14 @@ function save(){
   catch(e) { console.error(e); status("Sauvegarde dans le navigateur impossible : " + e.message, true); }
  }, 300);
 }
+// zone courante : mémorisée pour les autres outils et affichée dans le bandeau de navigation (navigation.js)
+function majZoneCourante(){
+ if (!G) return;
+ if (window.NAV && NAV.zone) NAV.zone(G.nom, G.id);
+ else { try { localStorage.setItem("terrain-gtia-zone-courante", G.id); } catch(e) {} }
+}
 async function listZones(){
- if (G) { try { localStorage.setItem("terrain-gtia-zone-courante", G.id); } catch(e) {} }   // les outils ennemi ouvrent cette zone
+ if (G) majZoneCourante();   // les autres outils (Ennemi, Radars, Implantation) ouvrent cette zone
  let all; try { all = await idbDo("readonly", s => s.getAll()); } catch(e) { $("zlist").textContent = "Stockage du navigateur indisponible."; return; }
  all.sort((a, b) => (b.t || 0) - (a.t || 0) || String(b.id).localeCompare(String(a.id)));
  if (!all.length) { $("zlist").textContent = "Aucune zone enregistrée dans ce navigateur."; return; }
@@ -950,7 +1033,7 @@ async function importFile(file){
 $("exp").onclick = () => G ? exportFile() : status("Analysez ou chargez d'abord une zone.", true);
 $("impBtn").onclick = () => $("imp").click();
 $("imp").onchange = e => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ""; };
-$("nom").onchange = () => { if (G && $("nom").value.trim()) { G.nom = $("nom").value.trim(); clearTimeout(saveT);
+$("nom").onchange = () => { if (G && $("nom").value.trim()) { G.nom = $("nom").value.trim(); majZoneCourante(); clearTimeout(saveT);
  idbDo("readwrite", s => s.put(record())).then(listZones).catch(e => status("Sauvegarde dans le navigateur impossible : " + e.message, true)); } };
 
 /* ---------- lancement ---------- */
@@ -967,6 +1050,8 @@ async function calculer(gen, titre){
  finally { BUSY = false; if (!analyse) { $("progBox").style.display = "none"; $("stopBtn").style.display = ""; $("go").disabled = false; } }
 }
 const occupe = () => { if (BUSY) status("Calcul en cours, patientez…"); return BUSY; };
+// bandeau de navigation : confirmation avant de quitter l'outil pendant un téléchargement ou un calcul
+if (window.NAV) NAV.occupe = () => BUSY || !!ABORT;
 function majReprise(){
  const p = pendGet(), box = $("resumeBox");
  if (!p || ABORT) { box.style.display = "none"; return; }
@@ -1063,13 +1148,13 @@ function navInit(panes, start){
  if (matchMedia("(max-width:760px)").matches) return;
  const T = [["zone","Zone"],["carte","Carte"],["outil","Outils"],["synth","Synthèse"]], tabs = document.createElement("div"); tabs.className = "ptabs";
  tabs.innerHTML = T.map(([k, l]) => `<button data-k="${k}">${l}</button>`).join("");
- const first = panel.querySelector("h2"); panel.insertBefore(tabs, first); panel.insertBefore($("armRow"), first);   // l'arme reste visible dans tous les onglets
+ const h1 = panel.querySelector("h1"); h1.after(tabs); tabs.after($("armRow"));   // onglets sous le titre ; l'arme reste visible dans tous les onglets
  const ouvrir = k => { panel.dataset.pane = k; tabs.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === k)); try { localStorage.setItem("terrain-gtia-onglet", k); } catch(e) {} };
  tabs.querySelectorAll("button").forEach(b => b.onclick = () => ouvrir(b.dataset.k));
  let k0 = "zone"; try { k0 = localStorage.getItem("terrain-gtia-onglet") || "zone"; } catch(e) {}
  ouvrir(T.some(t => t[0] === k0) ? k0 : "zone");
  // les messages utiles d'un autre onglet restent visibles : le statut est déplacé sous les onglets
- panel.insertBefore($("status"), $("armRow")); $("status").dataset.p = "tete";
+ $("armRow").after($("status")); $("status").dataset.p = "tete";
  document.querySelectorAll(".tool").forEach(b => b.addEventListener("click", () => { if (panel.dataset.pane !== "outil") ouvrir("outil"); }));
 })();
 /* ---------- téléphone : onglets du bas, pastilles d'arme sur la carte ---------- */

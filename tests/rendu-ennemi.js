@@ -200,7 +200,7 @@ const DEC = /\d+[.,]\d{4,}/;   // coordonnée décimale (4 décimales ou plus)
  const q = await ctx.newPage(); const err2 = [], req2 = []; q.on("pageerror", e => err2.push(e.message)); q.on("request", r => req2.push(r.url()));
  await q.goto(base + "tests/banc-rendu-ennemi.html"); await ouvrirDemo(q);
  const iso = await q.evaluate(async () => { RE.terrain(map, G, "fantassin", {}); await RE.pret();
-  return {RT:typeof RT, plusFort:typeof plusFort, contours:typeof contours, renderOv:typeof renderOv, vis:map.getLayoutProperty("en-terrain", "visibility"), groupes:RE.couchesVisibles(map), memes:RT.COL.go.join() === "46,160,67"}; });
+  return {RT:typeof RT, plusFort:typeof plusFort, contours:typeof contours, renderOv:typeof renderOv, vis:map.getLayoutProperty("en-terrain", "visibility"), groupes:RE.couchesVisibles(map), memes:RT.COL.go.join() === "0,150,60"}; });
  ok(iso.RT === "object" && iso.plusFort === "undefined" && iso.contours === "undefined" && iso.renderOv === "undefined" && iso.vis === "visible" && iso.groupes.includes("en-terrain") && iso.memes, "rendu lissé par rendu-lisse.js : une seule globale (RT), aucune fonction de l'outil Terrain ajoutée (" + JSON.stringify(iso) + ")");
  ok(!req2.some(u => /rendu-terrain\.js/.test(u)), "rendu-terrain.js jamais demandé (ni script, ni fetch)");
  await cap(q, "9-rendu-lisse-fantassin");
@@ -212,7 +212,7 @@ const DEC = /\d+[.,]\d{4,}/;   // coordonnée décimale (4 décimales ou plus)
  // index.html (outil Terrain) : mêmes fonctions qu'avant, reprises de RT sous leurs noms habituels
  const t = await ctx.newPage(); const err5 = []; t.on("pageerror", e => err5.push(e.message));
  await t.goto(base + "index.html"); await t.waitForTimeout(1500);
- ok(await t.evaluate(() => plusFort === RT.plusFort && contours === RT.contours && COL === RT.COL && ALPHA_GO === 140 && typeof renderOv === "function" && typeof legend === "function"), "index.html : fonctions du rendu lissé = RT (mêmes noms globaux qu'avant)");
+ ok(await t.evaluate(() => plusFort === RT.plusFort && contours === RT.contours && COL === RT.COL && ALPHA_GO === 170 && typeof renderOv === "function" && typeof legend === "function"), "index.html : fonctions du rendu lissé = RT (mêmes noms globaux qu'avant)");
  ok(err5.length === 0, "index.html : aucune erreur de script " + err5.join(" | ")); await t.close();
 
  console.log("• légende repliable et placée sans cacher les objets ; étiquettes de jalon au-dessus de la colonne ; étiquettes d'isochrones sur leur ligne");

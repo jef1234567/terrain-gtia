@@ -22,7 +22,10 @@
 
  var NAV = window.NAV = { occupe: null, el: null };
 
+ var NOM_LOCAL = null;   // nom affiché seulement dans cette page (ex. « Grande zone » des radars), non partagé
  NAV.zone = function(nom, id){
+  if (id == null && nom != null) { NOM_LOCAL = nom; maj(); return; }   // pas d'identifiant : affichage local, la zone terrain partagée reste inchangée
+  NOM_LOCAL = null;
   if (id != null) ecrire(KZ, id);
   if (nom != null) ecrire(KN, nom);
   maj();
@@ -30,7 +33,7 @@
 
  function maj(){
   if (!NAV.el) return;
-  var nom = lire(KN), z = NAV.el.querySelector(".no-zone");
+  var nom = NOM_LOCAL || lire(KN), z = NAV.el.querySelector(".no-zone");
   z.innerHTML = nom ? '<span>Zone</span><b title="' + esc(nom) + '">' + esc(nom) + '</b>' : '<span>Aucune zone ouverte</span>';
  }
 

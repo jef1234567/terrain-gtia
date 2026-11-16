@@ -6,11 +6,12 @@
    RT.plusFort(champs, n, C, mini, debut), RT.champsDe(lab, n, K, doux), RT.contours(mask, n, b).
    rendu-terrain.js reprend ces fonctions sous leurs noms habituels (globales de index.html, inchangées). */
 const RT = (() => {
-// couleurs : NO-GO rouge, SLOW-GO orange, GO vert, eau bleue
-const COL = {eau:[30,90,200], no:[200,40,45], slow:[235,140,30], go:[46,160,67]};
+// couleurs : NO-GO rouge, SLOW-GO orange, GO vert, eau bleue — teintes franches, bien séparées entre elles et des fonds de carte
+// (vert plus profond que les bois du plan IGN, bleu plus soutenu que l'hydrographie du fond)
+const COL = {eau:[0,80,200], no:[214,24,32], slow:[255,140,0], go:[0,150,60]};
 /* Hiérarchie : le GO (souvent la plus grande part de la zone) est plus transparent, pour laisser lire le fond de carte ;
    SLOW-GO, NO-GO et eau gardent toute l'opacité réglée par le curseur. Valeurs = alpha de l'image (0-255). */
-const ALPHA_GO = 140, ALPHA_PLEIN = 255;
+const ALPHA_GO = 170, ALPHA_PLEIN = 255;
 /* Rendu lissé : chaque classe devient un champ 0/1, adouci (1-4-1), puis rééchantillonné en bilinéaire sur une image plus fine ;
    chaque pixel prend la classe la plus forte. Une ligne d'une seule maille de large reste continue. */
 const tailleLisse = n => n * Math.max(2, Math.min(8, Math.floor(2400 / n)));   // 10 km → 800 px, 50 km → 2000 px

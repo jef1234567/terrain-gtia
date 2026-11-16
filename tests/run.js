@@ -17,7 +17,7 @@ async function contexte(T, phone, opts){ const c = await T.b.newContext(Object.a
 function page(ctx, T){ return ctx.newPage().then(p => { p.erreurs = []; p.on("pageerror", e => p.erreurs.push(e.message)); T.pages.push(p); return p; }); }
 const prets = p => p.waitForFunction(() => typeof mapReady !== "undefined" && mapReady, null, T_MAP);
 const terrainOuvert = p => p.waitForFunction(() => /Terrain «|Zone «.*chargée|Échec/.test(document.getElementById("status").textContent) && typeof G !== "undefined" && G, null, T_MAP);
-const px = (p, u, v) => p.evaluate(([u, v]) => { const d = typeof RD !== "undefined" && typeof MODE !== "undefined" && MODE === "radar" ? RD : G, b = d.b, q = map.project([b.w + (b.e - b.w)*u, b.n - (b.n - b.s)*v]); return [q.x, q.y]; }, [u, v]);
+const px = (p, u, v) => p.evaluate(([u, v]) => { const d = typeof RD !== "undefined" && typeof MODE !== "undefined" && MODE === "radar" ? RD : G, b = d.b, q = map.project([b.w + (b.e - b.w)*u, b.n - (b.n - b.s)*v]), m = map.getContainer().getBoundingClientRect(); return [q.x + m.left, q.y + m.top]; }, [u, v]);
 const tap = (p, phone, sel) => phone ? p.tap(sel) : p.click(sel);
 // outil Ennemi (ennemi.html) : fin des calculs du moteur (calcul par étapes)
 const calme = async p => { await p.waitForTimeout(60); await p.waitForFunction(() => typeof calmeEnnemi === "function" && calmeEnnemi(), null, {timeout:120000}); await p.waitForTimeout(150); };
@@ -116,7 +116,7 @@ test("outil terrain : rendu lissé, légende sur la carte, cours d'eau (PC)", as
  T.ok(await p.isChecked("#lay-liss"), "rendu lissé coché par défaut");
  T.ok(await larg("ov") === await p.evaluate(() => tailleLisse(G.n)) && await larg("ov") > n, "fond de mobilité lissé : image plus fine que la grille");
  T.ok(await p.evaluate(() => map.getPaintProperty("ov", "raster-resampling")) === "linear", "rééchantillonnage linéaire");
- T.ok(Math.abs(await p.evaluate(() => map.getPaintProperty("ov", "raster-opacity")) - 0.35) < 0.01, "opacité par défaut 35 %");
+ T.ok(Math.abs(await p.evaluate(() => map.getPaintProperty("ov", "raster-opacity")) - 0.7) < 0.01, "opacité par défaut 70 %");
  T.ok(/Chenillé/.test(await p.textContent("#mapLeg")) && /SLOW-GO/.test(await p.textContent("#mapLeg")) && await p.isVisible("#mapLeg"), "légende visible sur la carte");
  await p.evaluate(() => document.querySelector('input[name=cls][value=fantassin]').click()); await regle("sol", "humide"); await p.waitForFunction(() => /Recalculé : sol humide/.test(document.getElementById("status").textContent), null, T_MAP); await p.waitForTimeout(300);
  { const lg = await p.textContent("#mapLeg"); T.ok(/Fantassin.* – sol humide/.test(lg), "la légende suit l'arme et l'état du sol (" + lg.slice(0, 40) + ")"); }
@@ -385,7 +385,7 @@ test("terrain visible et bascule IGN vers OSM", async T => {
  await ctx.close(); });
 
 /* ---------- 8. radars (radars.html) : grande zone, réseau mixte, recherche, plan, bibliothèque, reprise ---------- */
-const pxZ = (p, u, v) => p.evaluate(([u, v]) => { const b = Z.b, q = map.project([b.w + (b.e - b.w)*u, b.n - (b.n - b.s)*v]); return [q.x, q.y]; }, [u, v]);
+const pxZ = (p, u, v) => p.evaluate(([u, v]) => { const b = Z.b, q = map.project([b.w + (b.e - b.w)*u, b.n - (b.n - b.s)*v]), m = map.getContainer().getBoundingClientRect(); return [q.x + m.left, q.y + m.top]; }, [u, v]);
 const calmeR = async p => { await p.waitForTimeout(80); await p.waitForFunction(() => typeof calmeRadars === "function" && calmeRadars() && (!Z || !postes().length || RESEAU), null, {timeout:150000}); await p.waitForTimeout(150); };
 test("radars : grande zone, réseau mixte, recherche, plan à 2, bibliothèque, reprise (PC)", async T => {
  const ctx = await contexte(T, false); await H.brancherRelief(ctx, H.reliefSynthetique({lon0:0.0, lat0:47.26}));

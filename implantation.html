@@ -8,102 +8,118 @@
 <link rel="icon" href="icon-192.png">
 <title>Implantation</title>
 <link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="stylesheet" href="theme.css">
+<script src="navigation.js"></script>
 <script src="lib/maplibre-gl.js"></script>
 <script src="commun.js"></script>
 <script src="moteur-terrain.js"></script>
 <style>
-:root{--rouge:#b3261e;--rouge-f:#8a1c1c;--gris:#5a6474;--bord:#d5dbe3;--fond:#f5f7fa}
-html,body{margin:0;height:100%;font:14px/1.4 system-ui,Segoe UI,Roboto,sans-serif;color:#1d2430}
+/* Aspect commun (couleurs, boutons, onglets, cartes, légende .legc) : theme.css. Ici : géométrie et éléments propres à l'outil. */
+html,body{margin:0;height:100%;font-size:14px;line-height:1.4}
 #map{position:absolute;inset:0}
-select,button,input,textarea{font:inherit}
-button{cursor:pointer}
-.btn{padding:6px 10px;border:1px solid var(--bord);border-radius:6px;background:var(--fond)}
-.btn:hover{background:#e9edf2}
-.btn.main{background:var(--rouge);color:#fff;border-color:var(--rouge);font-weight:600}
-.btn:disabled{opacity:.5;cursor:default}
-.small{font-size:12px;color:var(--gris)}
-abbr{text-decoration:underline dotted;cursor:help}
-#panel{position:absolute;left:10px;top:10px;bottom:10px;width:380px;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.25);display:flex;flex-direction:column;z-index:3;overflow:hidden}
-#panel header{padding:10px 12px 6px}
-#panel h1{font-size:16px;margin:0}
-.tabs{display:flex;border-bottom:1px solid var(--bord);padding:0 8px}
-.tabs button{flex:1;border:0;background:none;padding:8px 4px;font-weight:600;color:var(--gris);border-bottom:3px solid transparent}
-.tabs button.on{color:var(--rouge-f);border-bottom-color:var(--rouge)}
-.tab{display:none;overflow:auto;padding:10px 12px;flex:1}
+/* ---------- panneau de commande (unique, à gauche, repliable) ---------- */
+#panel{position:absolute;left:10px;top:10px;bottom:10px;width:380px;background:#fff;border-radius:var(--rayon-g);box-shadow:var(--ombre);border:1px solid rgba(0,0,0,.06);display:flex;flex-direction:column;z-index:3;overflow:hidden}
+#panel header{padding:12px 14px 10px;border-bottom:1px solid var(--fond-2);max-height:48%;overflow:auto;flex:none}
+#panel .ph{display:flex;align-items:center;gap:8px}
+#panel h1{font-size:17px;margin:0;font-weight:700}
+#panel .ph .liens{margin-left:auto;font-size:12px;white-space:nowrap}
+#panel .ph .liens a{color:var(--gris);text-decoration:none;border-bottom:1px dotted var(--gris-c)}
+#panel .ph .liens a:hover{color:var(--ardoise)}
+#panHide{border:1px solid var(--bord);background:#fff;border-radius:6px;padding:2px 7px;color:var(--gris);font-size:12px;line-height:1.4}
+#panHide:hover{background:var(--fond);color:var(--ardoise)}
+.intro{font-size:12px;color:var(--gris);margin:4px 0 8px}
+.zbloc{background:var(--fond);border:1px solid var(--bord);border-radius:var(--rayon);padding:8px 10px;margin-top:6px}
+.zbloc .zt{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--rouge-f)}
+.zbloc .zt button{margin-left:auto;white-space:nowrap;text-transform:none;letter-spacing:0;font-weight:500;font-size:12px;padding:2px 8px}
+.zbloc.replie .zchoix{display:none}
+.tabs{flex:none}
+.tab{display:none;overflow:auto;padding:12px 14px 16px;flex:1}
 .tab.on{display:block}
-h2{font-size:12.5px;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em;color:var(--rouge-f)}
-h2:first-child{margin-top:2px}
-.row{display:flex;gap:8px;align-items:center;margin:5px 0;flex-wrap:wrap}
-.card{border:1px solid var(--bord);border-radius:8px;padding:7px 9px;margin:6px 0;cursor:pointer;background:#fff}
-.card:hover{border-color:var(--rouge);background:#fff8f7}
-.card.sel{border:2px solid var(--rouge);background:#fff3f1}
-.card .t{font-weight:600}
-.empty{font-size:12.5px;color:var(--gris);background:var(--fond);border-radius:8px;padding:8px 10px}
-.warn{font-size:12px;color:var(--rouge-f);background:#fdecea;border-radius:6px;padding:5px 8px;margin:6px 0}
-#status{font-size:12px;min-height:16px;margin-top:4px}
-#status.err{color:var(--rouge)}
-.lay label{display:block;margin:3px 0}
-.sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:5px}
-.steps{background:var(--fond);border-radius:8px;padding:6px 10px;margin-bottom:6px}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.card{cursor:pointer}
+#status{font-size:12px;min-height:0;margin-top:6px}
+#status:empty{display:none}
+.lay label{display:flex;align-items:center;gap:6px;margin:2px 0;padding:4px 6px;border-radius:6px;cursor:pointer}
+.lay label:hover{background:var(--fond)}
+.sw{display:inline-block;flex:none;width:14px;height:14px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.steps{background:var(--fond);border:1px solid var(--fond-2);border-radius:var(--rayon);padding:6px 10px;margin-bottom:8px}
 .steps div{font-size:12.5px;margin:3px 0;color:var(--gris)}
-.steps div.ok{color:#2e7d32}
-.steps div.cur{color:#1d2430;font-weight:600}
-.item{display:flex;gap:6px;align-items:center;border-top:1px solid #e8ecf0;padding:4px 0;font-size:12.5px}
+.steps div.ok{color:var(--ok)}
+.steps div.cur{color:var(--ardoise);font-weight:600}
+.item{display:flex;gap:6px;align-items:center;padding:5px 0;font-size:12.5px}
 .item div{flex:1;min-width:0;cursor:pointer}
 .item button{padding:1px 7px}
-.lvl{display:inline-block;font-size:11.5px;font-weight:700;padding:0 7px;border-radius:9px;color:#fff;margin-left:4px}
+.lvl{display:inline-block;font-size:11.5px;font-weight:700;padding:0 7px;color:#fff;margin-left:4px}
 .lvl-forte{background:#b71c1c}.lvl-moyenne{background:#e65100}.lvl-faible{background:#78909c}
 table.hor{border-collapse:collapse;width:100%;font-size:12px}
-table.hor td,table.hor th{border-bottom:1px solid #e3e7ec;padding:3px 4px;text-align:left;vertical-align:top}
+table.hor td,table.hor th{border-bottom:1px solid var(--fond-2);padding:4px 4px;text-align:left;vertical-align:top}
+table.hor th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--gris)}
 table.hor tr.lien{cursor:pointer}
-table.hor tr.lien:hover{background:#fff3f1}
+table.hor tr.lien:hover{background:var(--rouge-voile)}
 table.hor td.h{font-weight:700;white-space:nowrap}
-#bar{position:absolute;left:402px;top:10px;right:200px;display:flex;gap:8px;flex-wrap:wrap;z-index:2;pointer-events:none}
+/* ---------- barre d'outils sur la carte ---------- */
+#bar{position:absolute;left:402px;top:10px;right:210px;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;z-index:2;pointer-events:none}
 #bar>*{pointer-events:auto}
-.seg{display:flex;background:#fff;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);overflow:hidden}
-.seg button{border:0;background:#fff;padding:7px 11px;font-weight:600;color:#3a4352;border-right:1px solid #e3e7ec}
-.seg button:last-child{border-right:0}
-.seg button:disabled{opacity:.4;cursor:default}
-.seg.tools button.on{background:#ffd54f;color:#1d2430}
-#terBtn.on{background:#2e7d32;color:#fff}
-#gear{position:absolute;right:10px;top:10px;z-index:3;padding:8px 12px;border:0;border-radius:8px;background:#1d2430;color:#fff;font-weight:600;box-shadow:0 1px 6px rgba(0,0,0,.3)}
-#hint{flex-basis:100%;background:rgba(29,36,48,.88);color:#fff;font-size:12.5px;padding:5px 10px;border-radius:6px;max-width:560px;box-sizing:border-box}
-#drawer{position:absolute;right:10px;top:54px;bottom:10px;width:410px;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.3);z-index:4;display:none;flex-direction:column}
+#modeSeg button.on{background:var(--rouge);color:#fff}
+#couSeg button.on{background:var(--fond-2);color:var(--ardoise);box-shadow:inset 0 -3px 0 var(--rouge)}
+#panShow{display:none}
+#gear{position:absolute;right:10px;top:10px;z-index:3;padding:7px 12px;border:1px solid rgba(0,0,0,.06);border-radius:var(--rayon);background:#fff;color:var(--ardoise-3);font-weight:600;box-shadow:var(--ombre)}
+#gear:hover{background:var(--fond)}
+#hint{flex-basis:100%;background:rgba(29,36,48,.9);color:#fff;font-size:12.5px;padding:6px 11px;border-radius:var(--rayon);max-width:560px;box-sizing:border-box;box-shadow:var(--ombre-l)}
+#hint:empty{display:none}
+#bar .cg-aller{position:static;box-shadow:var(--ombre);border:1px solid rgba(0,0,0,.06)}
+#bar .cg-aller input{width:230px}
+/* ---------- tiroir « bibliothèque » ---------- */
+#drawer{position:absolute;right:10px;top:56px;bottom:10px;width:440px;background:#fff;border-radius:var(--rayon-g);box-shadow:var(--ombre);border:1px solid rgba(0,0,0,.06);z-index:4;display:none;flex-direction:column}
 #drawer.on{display:flex}
-#drawer header{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--bord)}
-#drawer .body{overflow:auto;padding:8px 12px;flex:1}
-.mod{border:1px solid var(--bord);border-radius:8px;padding:6px 8px;margin:6px 0}
+#drawer header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--bord)}
+#drawer header b{font-size:15px}
+#drawer .body{overflow:auto;padding:10px 14px 16px;flex:1}
+#bibAvert{background:var(--fond);border-radius:6px;padding:6px 9px}
+.mod{border:1px solid var(--bord);border-radius:var(--rayon);padding:6px 8px;margin:6px 0}
 .mod .row{margin:3px 0}
 .mod input[type=number]{width:62px}
 .mod input[type=text]{flex:1;min-width:120px;padding:2px 5px}
-.num{width:62px}
-#legend{position:absolute;left:402px;bottom:34px;z-index:2;background:rgba(255,255,255,.95);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);padding:6px 10px;font-size:12px;display:none;max-width:320px}
-#legend div{margin-top:3px}
-#clock{position:absolute;left:402px;bottom:110px;z-index:2;background:rgba(255,255,255,.95);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);padding:6px 12px;display:none;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap;max-width:520px}
-#clock input[type=range]{width:260px}
-.mk{font:700 11px system-ui;color:#fff;padding:2px 6px;border-radius:9px;box-shadow:0 0 3px #000;white-space:nowrap}
+.num{width:68px}
+/* ---------- légende (repliable, .legc de theme.css) ---------- */
+#legend{position:absolute;left:402px;bottom:34px;z-index:2;display:none;max-width:330px}
+#legend .legc-b>div{margin-top:4px}
+#legend .lgc{display:inline-flex;align-items:center;gap:3px;font-weight:500;color:var(--ardoise-3);white-space:nowrap}
+#legend .lgc i{display:inline-block;width:11px;height:11px;border-radius:2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}
+#legend .legc-h>span:first-child{white-space:nowrap}
+#legend .lgc-r{display:flex;gap:4px 8px;flex-wrap:wrap;font-weight:400}
+#legend .lg{display:flex;gap:2px;align-items:center;flex-wrap:wrap}
+#legend .lg i{display:inline-block;width:24px;height:10px}
+#legend .lg small{font-size:10.5px;color:var(--ardoise-3);margin-right:3px}
+#legend .q{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}
+#clock{display:none}
+/* ---------- marqueurs ---------- */
+.mk{font:700 11px var(--police);color:#fff;padding:2px 6px;border-radius:9px;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.45);white-space:nowrap}
 .mk-dep{background:#6d4c41;cursor:grab}
 .mk-obj{background:#2e7d32;cursor:grab}
-.mk-ami{background:#1e88e5;border:2px solid #fff;cursor:grab}
-.mk-jal{background:#37474f;cursor:pointer}
-.mk-ouv{background:#0d47a1;cursor:pointer}
-.mk-ouv.gou{background:#b71c1c}
-.mk-tete{background:#e53935;font-size:12px;border:2px solid #fff}
+.mk-top{background:#6a1b9a;border:2px solid #fff;cursor:pointer;font-size:12px;min-width:16px;text-align:center}
+.mk-plan{background:#2e7d32;border:2px solid #fff;font-size:12px;min-width:16px;text-align:center}
+.mk-test{background:#00897b;border:2px solid #fff;cursor:grab}
+.mk-rad{border:2px solid #fff;cursor:grab;font-size:12px}
+.mk-rad.sol{background:#6d4c41}.mk-rad.cb{background:#c62828}.mk-rad.air{background:#1e88e5}.mk-rad.dsa{background:#6a1b9a}
+.mk-rad.sel{outline:3px solid #ffd54f}
+.mk-rad.enn{box-shadow:0 0 0 2px #b71c1c,0 0 3px #000}
+.mk-rad.supp{opacity:.8;border-style:dashed}
+.mk-trou{background:#b71c1c;border:2px solid #fff;font-size:11px}
+.mk-cible{background:#2e7d32;border:2px solid #fff;cursor:grab;font-size:12px}
+.mk-tir{background:#ffd54f;color:#1d2430;border:2px solid #1d2430;font-size:12px}
 .maplibregl-popup-content{font-size:12.5px;max-width:330px}
 .pf .row{margin:4px 0}
-#modal{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:6;display:none;align-items:center;justify-content:center}
+/* ---------- glossaire ---------- */
+#modal{position:absolute;inset:0;background:rgba(16,24,40,.45);z-index:6;display:none;align-items:center;justify-content:center}
 #modal.on{display:flex}
-#modal .box{background:#fff;border-radius:10px;padding:14px 16px;width:min(680px,94vw);max-height:86vh;overflow:auto}
-#modal dt{font-weight:700;margin-top:8px}
-#modal dd{margin:2px 0 0 0}
-
-:root{--accent:#b3261e}
-#bar .cg-aller{position:static;box-shadow:0 1px 6px rgba(0,0,0,.25)}
-#bar .cg-aller input{width:230px}
-#panBtn{border-radius:8px}
+#modal .box{background:#fff;border-radius:var(--rayon-g);padding:14px 18px;width:min(680px,94vw);max-height:86vh;overflow:auto;box-shadow:var(--ombre)}
+#modal dt{font-weight:700;margin-top:10px}
+#modal dd{margin:2px 0 0 0;color:var(--ardoise-3)}
 @media (min-width:761px){
  body.panelOff #panel{display:none}
- body.panelOff #bar,body.panelOff #legend,body.panelOff #clock{left:10px}
+ body.panelOff #bar,body.panelOff #legend{left:10px}
+ body.panelOff #panShow{display:flex}
  .cg-coord{max-width:calc(100vw - 840px)}
 }
 .kbd{font-size:11.5px;color:var(--gris);margin-top:8px}
@@ -113,18 +129,20 @@ body.sheet{--sh:40vh}
 @supports (height:1dvh){body.sheet{--sh:40dvh}}
 #navBar,#statusPill,#sheetBar,.chips-m,.hm-only{display:none}
 @media (max-width:760px){.hm-desk{display:none!important}}
-#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;z-index:9;background:rgba(29,36,48,.94);color:#fff;font-size:13px;padding:8px 12px;border-radius:8px;max-width:min(420px,90vw);display:none}
+#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;z-index:9;background:rgba(29,36,48,.94);color:#fff;font-size:13px;padding:8px 12px;border-radius:var(--rayon);max-width:min(420px,90vw);display:none;box-shadow:var(--ombre)}
 @media (max-width:760px){
  html,body{overscroll-behavior:none}
- #navBar{display:flex;position:fixed;left:0;right:0;bottom:0;height:calc(var(--bar) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box;background:#fff;border-top:1px solid #d5dbe3;z-index:7}
- #navBar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;font-weight:600;color:#5a6474;padding:4px 2px;min-height:0}
+ #navBar{display:flex;position:fixed;left:0;right:0;bottom:0;height:calc(var(--bar) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box;background:#fff;border-top:1px solid var(--bord);z-index:7}
+ #navBar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;font-weight:600;color:var(--gris);padding:4px 2px;min-height:0}
  #navBar button span{font-size:19px;line-height:1}
  #navBar button.on{color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
- #panel{display:none;left:0;right:0;top:auto;bottom:calc(var(--bar) + env(safe-area-inset-bottom));width:auto;height:var(--sh);max-height:none;border-radius:14px 14px 0 0;box-shadow:0 -2px 12px rgba(0,0,0,.3);overflow-y:auto}
+ #panel{display:none;left:0;right:0;top:auto;bottom:calc(var(--bar) + env(safe-area-inset-bottom));width:auto;height:var(--sh);max-height:none;border-radius:14px 14px 0 0;box-shadow:0 -2px 12px rgba(0,0,0,.3);overflow-y:auto;border:0}
  body.sheet #panel{display:block}
- #sheetBar{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:6;height:48px;box-sizing:border-box;padding:6px 12px;background:#fff;border-bottom:1px solid #d5dbe3}
+ #panel header{max-height:none;overflow:visible}
+ #panHide{display:none}
+ #sheetBar{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:6;height:48px;box-sizing:border-box;padding:6px 12px;background:#fff;border-bottom:1px solid var(--bord)}
  #sheetBar b{font-size:15px}
- #sheetClose{width:44px;height:36px;border:1px solid #d5dbe3;border-radius:8px;background:#f5f7fa;font-size:18px;padding:0;min-height:0}
+ #sheetClose{width:44px;height:36px;border:1px solid var(--bord);border-radius:8px;background:var(--fond);font-size:18px;padding:0;min-height:0}
  #statusPill{position:fixed;left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 10px + env(safe-area-inset-bottom));z-index:6;background:rgba(29,36,48,.92);color:#fff;font-size:12.5px;padding:6px 10px;border-radius:8px}
  #statusPill.show{display:block}
  #statusPill.err{background:#b3261e}
@@ -135,7 +153,6 @@ body.sheet{--sh:40vh}
  .tab{overflow:visible}
  #bar{left:8px;right:62px;top:8px;gap:6px}
  .seg{flex-wrap:wrap}
- .seg button{padding:10px 12px}
  .chips-m{display:flex}
  .chips-m button.on{background:var(--accent);color:#fff}
  .seg button{padding:9px 10px;font-size:13px}
@@ -144,11 +161,9 @@ body.sheet{--sh:40vh}
  #hint{position:fixed;left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 112px + env(safe-area-inset-bottom));z-index:6;max-width:none;flex-basis:auto;font-size:12.5px;padding:6px 10px;cursor:pointer}
  #gear{top:8px;right:8px;padding:10px 14px}
  #gear .hm{display:none}
- #drawer{inset:0;width:auto;border-radius:0;z-index:8}
+ #drawer{inset:0;width:auto;border-radius:0;z-index:8;border:0}
  #drawer header,#drawer .body{padding-left:14px;padding-right:14px}
  #legend{display:none!important}
- #clock{left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 10px + env(safe-area-inset-bottom));max-width:none;gap:6px}
- #clock input[type=range]{flex:1 1 100%;width:100%}
  .maplibregl-ctrl-bottom-right{bottom:auto;top:112px}
  .maplibregl-ctrl-scale{display:none}
  .maplibregl-popup-content{max-width:78vw}
@@ -160,11 +175,11 @@ body.sheet{--sh:40vh}
  #toast{bottom:calc(var(--bar) + var(--sh) + 12px)}
  #modal .box{width:94vw}
 }
-.mk-top{background:#6a1b9a;border:2px solid #fff;cursor:pointer;font-size:12px;min-width:16px;text-align:center}
-.mk-plan{background:#2e7d32;border:2px solid #fff;font-size:12px;min-width:16px;text-align:center}
-.mk-test{background:#00897b;border:2px solid #fff;cursor:grab}
-#modeSeg button.on{background:var(--accent);color:#fff}
 progress{height:10px}
+#chProg{flex:1}
+#bar{right:10px}
+#zoneRes{margin-top:4px;color:var(--ardoise-3)}
+.zbloc:not(.replie) #zoneRes{display:none!important}
 </style>
 </head>
 <body>
@@ -172,18 +187,19 @@ progress{height:10px}
 
 <div id="panel">
  <header>
-  <h1>Implantation</h1>
-  <div class="small">Où placer un char pour voir le plus loin, d'après le relief, les forêts et le bâti. Valeurs fictives. <a href="#" id="glossBtn">Glossaire</a> · <a href="app.html">Accueil</a></div>
-  <div class="small" style="margin-top:4px">Les radars ont désormais leur outil : <a href="radars.html" id="radarsLien"><b>Radars</b></a> (réseau mixte, masques du terrain, plancher de détection).</div>
+  <div class="ph"><h1>Implantation</h1><span class="liens small"><a href="#" id="glossBtn">Glossaire</a></span><button id="panHide" class="hm-desk" title="Replier le panneau (la carte prend toute la largeur)">◀</button></div>
+  <div class="intro">Où placer un char pour voir le plus loin, d'après le relief, les forêts et le bâti. Valeurs fictives. Les radars ont leur outil : <a href="radars.html" id="radarsLien">Radars</a>.</div>
 
-  <div id="boxChar">
-   <h2>Terrain (zone de l'outil terrain)</h2>
-   <div class="row"><select id="zoneSel" style="flex:1;min-width:0"></select><button class="btn main" id="zoneOpen">Ouvrir</button></div>
-   <div class="small">Zones analysées dans l'outil <a href="index.html">terrain</a> sur ce navigateur. Ou : <a href="#" id="demoBtn">le terrain de démonstration</a>. Pour les chars, la maille est celle de la zone (100 m en général).</div>
+  <div class="zbloc" id="zbloc">
+   <div class="zt">Zone terrain <button class="btn" id="zoneChg" style="display:none">Changer de zone</button></div>
+   <div class="zchoix" id="boxChar">
+    <div class="row"><select id="zoneSel" style="flex:1;min-width:0"></select><button class="btn main" id="zoneOpen">Ouvrir</button></div>
+    <div class="small">Zones analysées dans l'outil <a href="index.html">terrain</a> sur ce navigateur. Ou : <a href="#" id="demoBtn">le terrain de démonstration</a>. Pour les chars, la maille est celle de la zone (100 m en général).</div>
+    <div class="row"><button class="btn" id="newWork" style="display:none">Nouveau travail (efface celui en cours)</button></div>
+   </div>
+   <div id="zoneRes" class="small" style="display:none"></div>
   </div>
-
   <div id="status"></div>
-  <div class="row"><button class="btn" id="newWork" style="display:none">Nouveau travail (efface celui en cours)</button></div>
  </header>
  <div class="tabs"><button data-tab="reg" class="on">1. Régler</button><button data-tab="res">2. Résultats</button><button data-tab="aff">Affichage</button></div>
 
@@ -198,7 +214,7 @@ progress{height:10px}
    <div class="row">Secteur utile minimal <input type="number" id="chSect" class="num" min="0" max="360" step="5"> °</div>
    <div class="small">Un bon emplacement voit au moins un point de terrain entre la distance utile minimale (2/3 de la portée par défaut) et la portée, dans le secteur le plus large possible. Les forêts et le bâti cachent la vue.</div>
    <div class="row"><button class="btn main" id="chCalc">Calculer les emplacements</button><button class="btn" id="chStop" style="display:none">Arrêter</button></div>
-   <div class="row"><progress id="chProg" value="0" max="1" style="width:100%;display:none"></progress></div>
+   <div class="row"><progress id="chProg" value="0" max="1" style="display:none"></progress></div>
   </div>
  </div>
 
@@ -210,23 +226,23 @@ progress{height:10px}
  <div class="tab" id="tab-aff">
   <h2>Couches</h2>
   <div class="lay">
-   <label><input type="checkbox" id="lay-heat" checked> <span class="sw" style="background:linear-gradient(90deg,#fff3b0,#f28c28,#9c1c1c)"></span>Qualité des emplacements (carte de chaleur)</label>
-   <label><input type="checkbox" id="lay-cov" checked> <span class="sw" style="background:rgba(220,40,40,.55)"></span>Champ de tir depuis l'emplacement choisi</label>
+   <label><input type="checkbox" id="lay-heat" checked> <span class="sw" style="background:linear-gradient(90deg,rgb(214,240,236),rgb(38,166,154),rgb(0,77,64))"></span>Qualité des emplacements (carte de chaleur)</label>
+   <label><input type="checkbox" id="lay-cov" checked> <span class="sw" style="background:linear-gradient(90deg,rgb(220,38,38) 50%,rgb(245,180,0) 50%)"></span>Champ de tir depuis l'emplacement choisi</label>
    <label><input type="checkbox" id="lay-sites" checked> Emplacements classés et point testé</label>
   </div>
-  <div class="row">Opacité <input type="range" id="op" min="0" max="1" step="0.05" value="0.65"></div>
+  <div class="row">Opacité <input type="range" id="op" min="0" max="1" step="0.05" value="0.75"></div>
   <div class="row">Fond <select id="base"><option value="ignplan">IGN plan</option><option value="ignortho">IGN photo</option><option value="osm">OSM</option><option value="esri">Photo monde (Esri)</option><option value="otm">Topo monde (OpenTopoMap)</option></select></div>
  </div>
 </div>
 
 <div id="bar">
- <div class="seg" id="modeSeg"><button data-m="char" class="on">Chars</button><a class="btn" href="radars.html" id="toRadars" style="border:0;border-radius:0;background:#fff;font-weight:600;color:#3a4352;text-decoration:none;padding:7px 11px">Radars → outil Radars</a></div>
+ <div class="seg hm-desk" id="panShow"><button id="panShowBtn" title="Afficher le panneau de commande">▶ Panneau</button></div>
  <div class="seg tools" id="tools"></div>
  <div id="hint"></div>
 </div>
 <button id="gear" style="display:none"></button>
 
-<div id="legend"></div>
+<div id="legend" class="legc"></div>
 <div id="navBar"></div>
 <div id="statusPill"></div>
 <div id="toast"></div>
@@ -309,7 +325,7 @@ function navInit(panes, start){
  const h = $("hint"); if (h) h.addEventListener("click", () => { h.style.display = "none"; });
  if (start) openPane(start);
 }
-const fitPad = () => PHONE() ? {left:10, right:10, top:150, bottom:sheetPx() + 10} : {left:410, right:20, top:60, bottom:20};
+const fitPad = () => PHONE() ? {left:10, right:10, top:150, bottom:sheetPx() + 10} : {left:document.body.classList.contains("panelOff") ? 20 : 410, right:20, top:60, bottom:20};
 const TERRT = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 const IGN = (layer, fmt) => "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=" + layer + "&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=" + fmt;
 const map = new maplibregl.Map({container:"map", center:[-0.077, 47.26], zoom:10.3, style:{version:8,
@@ -423,9 +439,23 @@ function sitesChar(){
 
 /* ---------- affichage ---------- */
 const lerp = (a, b, t) => a.map((x, i) => x + (b[i] - x)*t);
-const heat = t => { t = Math.max(0, Math.min(1, t)); return t < 0.5 ? lerp([255, 243, 176], [242, 140, 40], t*2) : lerp([242, 140, 40], [156, 28, 28], (t - 0.5)*2); };
+// qualité des emplacements : dégradé sarcelle (distinct du rouge et de l'ambre du champ de tir)
+const HEAT = [[214, 240, 236], [38, 166, 154], [0, 77, 64]], HEAT_CSS = "linear-gradient(90deg,rgb(214,240,236),rgb(38,166,154),rgb(0,77,64))";
+const heat = t => { t = Math.max(0, Math.min(1, t)); return t < 0.5 ? lerp(HEAT[0], HEAT[1], t*2) : lerp(HEAT[1], HEAT[2], (t - 0.5)*2); };
 const floorCol = t => { t = Math.max(0, Math.min(1, t)); return t < 0.5 ? lerp([11, 61, 145], [46, 160, 67], t*2) : lerp([46, 160, 67], [244, 194, 13], (t - 0.5)*2); };
-function peindre(id, n, fn){ const A = canvasImg(n); fn(A.im.data); A.g.putImageData(A.im, 0, 0); setImage(id, A.c, +$("op").value, "ring"); }
+const COV = {utile:[220, 38, 38], proche:[245, 180, 0]}, rgb = c => "rgb(" + c.join(",") + ")";
+// avec « contour », l'image est agrandie (2 à 4 pixels par maille) et chaque plage de couleur reçoit un liseré plus sombre (limites nettes)
+function peindre(id, n, fn, contour){ const A = canvasImg(n); fn(A.im.data);
+ const s = contour ? Math.min(4, Math.floor(1200/n)) : 1;
+ if (s < 2) { A.g.putImageData(A.im, 0, 0); return setImage(id, A.c, +$("op").value, "ring"); }
+ const W = n*s, B = canvasImg(W), d = A.im.data, o = B.im.data;
+ const same = (a, b) => d[a] === d[b] && d[a+1] === d[b+1] && d[a+2] === d[b+2] && d[a+3] === d[b+3];
+ for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = (j*n + i)*4; if (!d[k+3]) continue;
+  const bN = j === 0 || same(k, k - n*4), bS = j === n - 1 || same(k, k + n*4), bW = i === 0 || same(k, k - 4), bE = i === n - 1 || same(k, k + 4);
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const q = ((j*s + y)*W + i*s + x)*4;
+   if ((y === 0 && !bN) || (y === s - 1 && !bS) || (x === 0 && !bW) || (x === s - 1 && !bE)) { o[q] = d[k]*0.5; o[q+1] = d[k+1]*0.5; o[q+2] = d[k+2]*0.5; o[q+3] = 255; }
+   else { o[q] = d[k]; o[q+1] = d[k+1]; o[q+2] = d[k+2]; o[q+3] = d[k+3]; } } }
+ B.g.putImageData(B.im, 0, 0); setImage(id, B.c, +$("op").value, "ring"); }
 const setPx = (im, c, col, al) => { const k = c*4; im[k] = col[0]; im[k+1] = col[1]; im[k+2] = col[2]; im[k+3] = al; };
 let markers = [];
 const mk = (ll, cls, txt, title, onclick, drag) => { const el = document.createElement("div"); el.className = "mk " + cls; el.textContent = txt; if (title) el.title = title;
@@ -443,10 +473,10 @@ function renderChar(){
  const R = RES.char, st = ST.char, n = G.n, p = R ? R.p : charParams(), min = D.char.secteur_min_deg;
  peindre("heat", n, im => { if (!R) return; let mx = 0; for (let k = 0; k < R.cands.length; k++) if (R.sect[k] >= min) mx = Math.max(mx, R.surf[k]); if (!mx) return;
   R.cands.forEach((c, k) => { if (R.sect[k] < min || R.surf[k] <= 0) return; const col = heat(R.surf[k]/mx), ci = c % n, cj = (c/n) | 0;
-   for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const i = ci + dx, j = cj + dy; if (i < n && j < n) setPx(im, j*n + i, col, 190); } }); });
+   for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const i = ci + dx, j = cj + dy; if (i < n && j < n) setPx(im, j*n + i, col, 175); } }); });
  const sites = sitesChar(), mask = new Uint8Array(n*n), tmp = {};
  sites.forEach(s => scanChar(s.c, p, mask, tmp));
- peindre("cov", n, im => { for (let c = 0; c < n*n; c++) if (mask[c]) setPx(im, c, mask[c] === 2 ? [220, 40, 40] : [255, 200, 0], mask[c] === 2 ? 150 : 90); });
+ peindre("cov", n, im => { for (let c = 0; c < n*n; c++) if (mask[c]) setPx(im, c, mask[c] === 2 ? COV.utile : COV.proche, mask[c] === 2 ? 215 : 170); }, true);
  map.getSource("ring").setData(FC(sites.flatMap(s => { const ll = gLL(G, s.c); return [circlePoly(ll[0], ll[1], D.char.portee_m), circlePoly(ll[0], ll[1], D.char.portee_m*D.char.fraction_pct/100)]; })));
  if (R) topsChar().forEach((t, i) => mk(t.ll, "mk-top", String(i + 1), "Emplacement n° " + (i + 1), () => { st.vue = "top:" + i; renderAll(); results(); }));
  if (st.test) testerMarqueur(st.test);
@@ -458,11 +488,19 @@ function visibility(){
  ["heat","cov"].forEach(id => { if (map.getLayer(id)) map.setPaintProperty(id, "raster-opacity", +$("op").value); });
  legende();
 }
+/* légende compacte et repliable (.legc) : en-tête court toujours visible, corps avec toute l'information ; état mémorisé */
+const LEG_K = "implantation-legende-ferme", pastille = c => `<i class="q" style="background:${typeof c === "string" ? c : rgb(c)}"></i>`;
 function legende(){
- const L = [];
- if (MODE === "char" && G) { if ($("lay-heat").checked && RES.char) L.push(`Emplacements : <span style="color:#f28c28">■</span> peu de tir utile → <span style="color:#9c1c1c">■</span> beaucoup`); if ($("lay-cov").checked) L.push(`<span style="color:#dc2828">■</span> tir utile (au-delà de ${D.char.fraction_pct} % de la portée) · <span style="color:#ffc800">■</span> vue plus proche`); }
- $("legend").innerHTML = L.map(x => `<div>${x}</div>`).join(""); $("legend").style.display = L.length ? "block" : "none";
+ const L = [], C = [], el = $("legend");
+ if (MODE === "char" && G) { if ($("lay-heat").checked && RES.char) { L.push(`Emplacements : ${pastille(HEAT[0])} peu de tir utile → ${pastille(HEAT[2])} beaucoup`); C.push([HEAT_CSS, "emplacements"]); }
+  if ($("lay-cov").checked) { L.push(`${pastille(COV.utile)} tir utile (au-delà de ${D.char.fraction_pct} % de la portée) · ${pastille(COV.proche)} vue plus proche`); C.push([COV.utile, "tir utile"], [COV.proche, "vue proche"]); } }
+ if (!L.length) { el.style.display = "none"; return; }
+ let ferme = false; try { ferme = localStorage.getItem(LEG_K) === "1"; } catch(e) {}
+ el.classList.toggle("ferme", ferme);
+ el.innerHTML = `<div class="legc-h" title="Afficher ou masquer le détail de la légende"><span>Légende</span><span class="lgc-r">${C.map(([c, t]) => `<span class="lgc"><i style="background:${typeof c === "string" ? c : rgb(c)}"></i>${t}</span>`).join("")}</span></div><div class="legc-b">${L.map(x => `<div>${x}</div>`).join("")}</div>`;
+ el.style.display = "block";
 }
+$("legend").addEventListener("click", e => { if (!e.target.closest(".legc-h")) return; const f = $("legend").classList.toggle("ferme"); try { localStorage.setItem(LEG_K, f ? "1" : "0"); } catch(x) {} });
 ["lay-heat","lay-cov","lay-sites"].forEach(id => $(id).onchange = visibility);
 $("op").oninput = visibility;
 
@@ -527,7 +565,18 @@ function drawUI(){
  const first = ok.findIndex(x => !x[0]);
  $("etapes").innerHTML = ok.map(([v, t], i) => `<div class="${v ? "ok" : i === first ? "cur" : ""}">${v ? "✓" : i === first ? "→" : "·"} ${t}</div>`).join("");
  $("newWork").style.display = G ? "" : "none";
+ $("zbloc").classList.toggle("replie", !!G && !zoneChoix); $("zoneChg").style.display = G ? "" : "none"; $("zoneChg").textContent = zoneChoix ? "Replier" : "Changer de zone";
+ $("zoneRes").style.display = G ? "" : "none"; if (G) $("zoneRes").innerHTML = `<b>${esc(G.nom)}</b> · ${num(G.n*G.cell/1000)} km · maille ${num(G.cell, 0)} m · relief, forêts et bâti`;
 }
+let zoneChoix = false;
+$("zoneChg").onclick = () => { zoneChoix = !zoneChoix; drawUI(); };
+/* bandeau de navigation commun (navigation.js) : calcul en cours = confirmation avant de quitter */
+if (window.NAV) NAV.occupe = () => !!RUN && !RUN.stop && $("chStop").style.display !== "none";
+/* panneau de commande unique, repliable (PC) : état mémorisé */
+const PAN_K = "implantation-panneau-replie";
+function panneau(off){ document.body.classList.toggle("panelOff", off); try { localStorage.setItem(PAN_K, off ? "1" : "0"); } catch(e) {} }
+$("panHide").onclick = () => panneau(true); $("panShowBtn").onclick = () => panneau(false);
+try { if (localStorage.getItem(PAN_K) === "1" && !PHONE()) document.body.classList.add("panelOff"); } catch(e) {}
 function fitData(){ const d = ACT(); if (d && map.fitBounds) map.fitBounds([[d.b.w, d.b.s], [d.b.e, d.b.n]], {padding:fitPad(), duration:0}); }
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
@@ -576,6 +625,7 @@ function ouvrir(terr){
    else { G = chargerTerrain(terr); }   // fichier exporté (v2 ou v3) : même calcul ; P = paramètres du fichier complétés par défaut (moteur)
    G.H = surfaceHeights(); KEY = terrainKey(TERR); RES.char = null; ST.char.test = null; ST.char.vue = "top:0";
    if (KEY.startsWith("zone:")) { try { localStorage.setItem(ZC, KEY.slice(5)); } catch(e) {} if ($("zoneSel")) $("zoneSel").value = KEY.slice(5); }
+   zoneChoix = false; if (window.NAV) NAV.zone(G.nom, KEY.startsWith("zone:") ? KEY.slice(5) : null);
    status(`Terrain « ${G.nom} » : ${num(G.n*G.cell/1000)} km, maille ${G.cell} m.`);
    restaurerChars().then(() => { if (MODE === "char") { fitData(); renderAll(); } results(); drawUI(); });
    if (MODE === "char") { fitData(); renderAll(); } results(); drawUI();

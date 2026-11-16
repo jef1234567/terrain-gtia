@@ -30,9 +30,10 @@ async function contexte(T, phone, opts){
 function page(ctx, T){ return ctx.newPage().then(p => { p.erreurs = []; p.requetes = []; p.on("pageerror", e => p.erreurs.push(e.message)); p.on("request", r => p.requetes.push(r.url())); T.pages.push(p); return p; }); }
 const prets = p => p.waitForFunction(() => typeof mapReady !== "undefined" && mapReady, null, T_MAP);
 const terrainOuvert = p => p.waitForFunction(() => /Terrain «|Échec|Travail ouvert|AUTRE terrain|a changé/.test(document.getElementById("status").textContent) && typeof G !== "undefined" && G && !CHARGE, null, T_MAP);
-const px = (p, u, v) => p.evaluate(([u, v]) => { const b = G.b, q = map.project([b.w + (b.e - b.w)*u, b.n - (b.n - b.s)*v]); return [q.x, q.y]; }, [u, v]);
+// pixels de la PAGE (souris) : map.project donne des pixels de la carte, décalée sous le bandeau de navigation (navigation.js)
+const px = (p, u, v) => p.evaluate(([u, v]) => { const b = G.b, q = map.project([b.w + (b.e - b.w)*u, b.n - (b.n - b.s)*v]), m = map.getContainer().getBoundingClientRect(); return [q.x + m.left, q.y + m.top]; }, [u, v]);
 // pixel écran du centre de la maille (i, j)
-const pxM = (p, i, j) => p.evaluate(([i, j]) => { const q = map.project(cellLL(j*G.n + i)); return [q.x, q.y]; }, [i, j]);
+const pxM = (p, i, j) => p.evaluate(([i, j]) => { const q = map.project(cellLL(j*G.n + i)), m = map.getContainer().getBoundingClientRect(); return [q.x + m.left, q.y + m.top]; }, [i, j]);
 const touche = (p, phone, xy) => phone ? p.touchscreen.tap(...xy) : p.mouse.click(...xy);
 const capture = (p, nom) => p.screenshot({path:path.join(OUT, nom + ".png")});
 const outil = (p, phone, t) => phone ? p.tap(`#tools button[data-t=${t}]`) : p.click(`#tools button[data-t=${t}]`);
@@ -137,7 +138,7 @@ test("planification : unités, axes, horaires, annulation, export (PC)", async T
  T.ok(pos.ref > 0 && pos.txt.includes(pos.ref.toLocaleString("fr-FR", {maximumFractionDigits:1})) && pos.col > 0, "curseur d'heure à mi-parcours : tête à " + (pos.ref || 0).toFixed(1) + " km (ME.positionSurAxe), colonne dessinée");
  // glisser le départ de l'unité 2
  const avant = await p.evaluate(() => curSc().unites[1].depart.slice());
- const [x0, y0] = await p.evaluate(() => { const q = map.project(curSc().unites[1].depart); return [q.x, q.y]; });
+ const [x0, y0] = await p.evaluate(() => { const q = map.project(curSc().unites[1].depart), m = map.getContainer().getBoundingClientRect(); return [q.x + m.left, q.y + m.top]; });
  await p.mouse.move(x0, y0); await p.mouse.down(); await p.mouse.move(x0 + 30, y0 - 20, {steps:6}); await p.mouse.up(); await calcule(p);
  const apres = await p.evaluate(() => curSc().unites[1].depart.slice());
  T.ok(Math.abs(apres[0] - avant[0]) > 1e-4, "un départ se déplace en le faisant glisser");
@@ -154,7 +155,7 @@ test("planification : unités, axes, horaires, annulation, export (PC)", async T
  await p.evaluate(() => RE.replierLegende(map, null));
  // clic sur un symbole : fiche, pas de nouveau point
  await p.evaluate(() => map.fitBounds([[G.b.w, G.b.s], [G.b.e, G.b.n]], {padding:CE.fitPad(), duration:0})); await p.waitForTimeout(300);
- const [xo, yo] = await p.evaluate(() => { const q = map.project(curSc().unites[0].objectifs[0]); return [q.x, q.y]; });
+ const [xo, yo] = await p.evaluate(() => { const q = map.project(curSc().unites[0].objectifs[0]), m = map.getContainer().getBoundingClientRect(); return [q.x + m.left, q.y + m.top]; });
  await outil(p, false, "obj"); await p.mouse.click(xo, yo); await p.waitForTimeout(400);
  T.ok(await p.evaluate(() => curSc().unites[0].objectifs.length === 1 && /Objectif 1/.test((document.querySelector(".maplibregl-popup-content") || {}).textContent || "")), "toucher un symbole ouvre sa fiche (pas de nouvel objectif)");
  await p.keyboard.press("Escape");

@@ -15,6 +15,8 @@
      L'outil ne coupe ni ne rétablit aucun ouvrage (outil Terrain seulement) : il affiche les coupures du terrain ouvert.
      Coordonnées en MGRS seul, aucune coordonnée décimale affichée, pas de GPS. -->
 <link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="stylesheet" href="theme.css">
+<script src="navigation.js"></script>
 <script src="lib/maplibre-gl.js"></script>
 <script src="commun.js"></script>
 <script src="moteur-terrain.js"></script>
@@ -24,93 +26,89 @@
 <script src="rendu-ennemi.js"></script>
 <script src="commun-ennemi.js"></script>
 <style>
-:root{--rouge:#b3261e;--rouge-f:#8a1c1c;--gris:#5a6474;--bord:#d5dbe3;--fond:#f5f7fa;--accent:#b3261e}
-html,body{margin:0;height:100%;font:14px/1.4 system-ui,Segoe UI,Roboto,sans-serif;color:#1d2430}
+/* Charte commune : theme.css (couleurs, boutons, onglets, cartes, titres h2, champs, popups, légende .legc).
+   Ici : seulement la géométrie propre à l'outil Ennemi et ses compléments. */
+html,body{margin:0;height:100%;font-size:14px;line-height:1.4}
 #map{position:absolute;inset:0}
-select,button,input,textarea{font:inherit}
-button{cursor:pointer}
-:focus-visible{outline:3px solid #1e88e5;outline-offset:1px}
-.btn{padding:6px 10px;border:1px solid var(--bord);border-radius:6px;background:var(--fond)}
-.btn:hover{background:#e9edf2}
-.btn.main{background:var(--rouge);color:#fff;border-color:var(--rouge);font-weight:600}
-.btn:disabled{opacity:.5;cursor:default}
-.small{font-size:12px;color:var(--gris)}
-abbr{text-decoration:underline dotted;cursor:help}
-.fictif{display:inline-block;background:#fff3cd;color:#7a4a00;border:1px solid #e0b84d;border-radius:5px;font-size:11px;font-weight:700;padding:0 6px;letter-spacing:.03em;vertical-align:1px}
-#panel{position:absolute;left:10px;top:10px;bottom:10px;width:390px;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.25);display:flex;flex-direction:column;z-index:3;overflow:hidden}
-#panel header{padding:10px 12px 6px}
-#panel h1{font-size:16px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
-.seg{display:flex;background:#fff;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);overflow:hidden}
-.seg button{border:0;background:#fff;padding:7px 11px;font-weight:600;color:#3a4352;border-right:1px solid #e3e7ec}
-.seg button:last-child{border-right:0}
-.seg button:disabled{opacity:.4;cursor:default}
-.seg button.on{background:var(--rouge);color:#fff}
-.seg.tools button.on{background:#ffd54f;color:#1d2430}
-#modeSeg{margin:6px 0 2px;box-shadow:none;border:1px solid var(--bord)}
-#modeSeg button{flex:1}
-.tabs{display:flex;border-bottom:1px solid var(--bord);padding:0 8px}
-.tabs button{flex:1;border:0;background:none;padding:8px 4px;font-weight:600;color:var(--gris);border-bottom:3px solid transparent}
-.tabs button.on{color:var(--rouge-f);border-bottom-color:var(--rouge)}
-.tab{display:none;overflow:auto;padding:8px 12px 12px;flex:1}
-.tab.on{display:block}
-h2{font-size:12.5px;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em;color:var(--rouge-f)}
-h2:first-child{margin-top:2px}
-h3{font-size:13px;margin:10px 0 4px}
-.row{display:flex;gap:8px;align-items:center;margin:5px 0;flex-wrap:wrap}
-.row label{display:flex;gap:4px;align-items:center}
-.empty{font-size:12.5px;color:var(--gris);background:var(--fond);border-radius:8px;padding:8px 10px;margin:4px 0}
-.warn{font-size:12px;color:var(--rouge-f);background:#fdecea;border-radius:6px;padding:5px 8px;margin:6px 0}
-.ok{font-size:12px;color:#1b5e20;background:#e8f5e9;border-radius:6px;padding:5px 8px;margin:6px 0}
-#status{font-size:12px;min-height:16px;margin-top:4px}
-#status.err{color:var(--rouge)}
-#prog{width:100%;height:6px;display:none}
+.fictif{display:inline-block;background:#fff3cd;color:#7a4a00;border:1px solid #e0b84d;border-radius:5px;font-size:10.5px;font-weight:700;padding:0 6px;letter-spacing:.04em;vertical-align:1px;line-height:16px}
+/* ---------- panneau ---------- */
+#panel{position:absolute;left:10px;top:10px;bottom:10px;width:390px;background:#fff;border-radius:var(--rayon-g);box-shadow:var(--ombre);border:1px solid rgba(0,0,0,.06);box-sizing:border-box;display:flex;flex-direction:column;z-index:3;overflow:hidden}
+#panel header{padding:12px 14px 8px}
+#panel h1{font-size:17px;margin:0;display:flex;align-items:center;gap:8px}
+#panel .sous{font-size:12px;color:var(--gris);margin:2px 0 10px}
+/* sélecteur de mode : deux grands boutons dans un rail gris, le mode actif en relief */
+#modeSeg{display:flex;gap:3px;padding:3px;background:var(--fond-2);border-radius:var(--rayon)}
+#modeSeg button{flex:1;border:0;border-radius:6px;background:transparent;padding:6px 8px 5px;display:flex;flex-direction:column;align-items:center;gap:1px;font-weight:700;color:var(--gris);line-height:1.2;transition:background .12s,color .12s}
+#modeSeg button small{font-size:11px;font-weight:500;color:var(--gris-c)}
+#modeSeg button:hover{color:var(--ardoise);background:rgba(255,255,255,.55)}
+#modeSeg button.on{background:#fff;color:var(--rouge-f);box-shadow:var(--ombre-l),inset 0 -2px 0 var(--rouge)}
+#modeSeg button.on small{color:var(--gris)}
+#status{font-size:12px;color:var(--gris);min-height:16px;margin-top:8px;line-height:1.35}
+#prog{width:100%;height:6px;display:none;margin-top:4px}
 #prog.on{display:block}
+.tab{display:none;overflow:auto;padding:6px 14px 16px;flex:1}
+.tab.on{display:block}
 .mode{display:none}
 body[data-mode=planification] .mode.planification, body[data-mode=conduite] .mode.conduite{display:block}
-.card{border:1px solid var(--bord);border-radius:8px;padding:7px 9px;margin:6px 0;cursor:pointer;background:#fff}
-.card:hover{border-color:var(--rouge);background:#fff8f7}
-.card.sel{border:2px solid var(--rouge);background:#fff3f1}
-.card .t{font-weight:600}
-.franch{font-size:12px;color:#3a4352;margin-top:2px}
-.card .x{float:right;border:0;background:none;color:var(--gris);font-size:15px;padding:0 4px}
-.lvl{display:inline-block;font-size:11.5px;font-weight:700;padding:0 7px;border-radius:9px;color:#fff;margin-left:4px}
+h2 .small{font-weight:600;letter-spacing:0;color:var(--gris)}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.row label{display:flex;gap:4px;align-items:center}
+.empty{margin:4px 0}
+.ok{font-size:12px;color:var(--ok);background:var(--ok-pale);border-left:3px solid var(--ok);border-radius:6px;padding:6px 9px;margin:6px 0}
+/* cartes d'unités, d'axes, de contacts, de zones */
+.card{cursor:pointer;padding:9px 11px;margin:7px 0}
+.card .t{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px}
+.card .small{line-height:1.45}
+.card .x{float:right;border:0;background:none;color:var(--gris-c);font-size:15px;line-height:1;padding:3px 5px;border-radius:5px;margin:-3px -4px 0 2px}
+.card .x:hover{color:var(--rouge);background:var(--rouge-pale)}
+.card .item{margin-top:4px}
+.franch{font-size:12px;color:var(--ardoise-3);margin-top:3px}
+.lvl{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:9px;color:#fff;letter-spacing:.02em;line-height:15px}
 .lvl-forte{background:#b71c1c}.lvl-moyenne{background:#e65100}.lvl-faible{background:#78909c}
-.item{display:flex;gap:6px;align-items:center;border-top:1px solid #e8ecf0;padding:4px 0;font-size:12.5px}
+.item{display:flex;gap:6px;align-items:center;padding:5px 0;font-size:12.5px}
 .item div{flex:1;min-width:0;cursor:pointer}
 .item button{padding:1px 7px}
-.fld{display:grid;grid-template-columns:118px 1fr;gap:4px 8px;align-items:center;margin:4px 0}
+.fld{display:grid;grid-template-columns:118px 1fr;gap:6px 10px;align-items:center;margin:6px 0}
+.fld>span:nth-child(odd){font-size:12.5px;color:var(--gris)}
 .fld input[type=text],.fld select{min-width:0;width:100%;box-sizing:border-box}
 .num{width:64px}
+#uFiche,#cFiche{background:var(--fond);border:1px solid var(--bord);border-radius:var(--rayon);padding:2px 11px 8px;margin-top:10px}
+#uFiche:empty,#cFiche:empty{display:none}
+#uFiche h3,#cFiche h3{margin-top:8px}
 table.hor{border-collapse:collapse;width:100%;font-size:12px}
-table.hor td,table.hor th{border-bottom:1px solid #e3e7ec;padding:3px 4px;text-align:left;vertical-align:top}
+table.hor td,table.hor th{border-bottom:1px solid var(--fond-2);padding:4px 4px;text-align:left;vertical-align:top}
+table.hor th{font-size:11px;font-weight:700;color:var(--gris);text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid var(--bord)}
 table.hor tr.lien{cursor:pointer}
-table.hor tr.lien:hover{background:#fff3f1}
+table.hor tr.lien:hover{background:var(--rouge-voile)}
 table.hor td.h{font-weight:700;white-space:nowrap}
-.lay label{display:block;margin:3px 0}
-.kbd{font-size:11.5px;color:var(--gris);margin-top:8px}
+.lay label{display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer}
+.aide-clavier{font-size:11.5px;color:var(--gris);margin-top:10px;line-height:1.5}
+/* ---------- barre d'outils sur la carte : boutons segmentés de la charte, actif en ardoise ---------- */
 #bar{position:absolute;left:412px;top:10px;right:230px;display:flex;gap:8px;flex-wrap:wrap;z-index:2;pointer-events:none}
 #bar>*{pointer-events:auto}
-#bar .cg-aller{position:static;box-shadow:0 1px 6px rgba(0,0,0,.25)}
+#bar .cg-aller{position:static;box-shadow:var(--ombre);border-radius:var(--rayon);border:1px solid rgba(0,0,0,.06)}
 #bar .cg-aller input{width:220px}
-#terBtn.on{background:#2e7d32;color:#fff}
-#hint{flex-basis:100%;background:rgba(29,36,48,.88);color:#fff;font-size:12.5px;padding:5px 10px;border-radius:6px;max-width:560px;box-sizing:border-box}
+#hint{flex-basis:100%;background:rgba(29,36,48,.9);color:#fff;font-size:12.5px;padding:6px 11px;border-radius:var(--rayon);max-width:560px;box-sizing:border-box;box-shadow:var(--ombre-l)}
 #hint:empty{display:none}
-#gear{position:absolute;right:10px;top:10px;z-index:3;padding:8px 12px;border:0;border-radius:8px;background:#1d2430;color:#fff;font-weight:600;box-shadow:0 1px 6px rgba(0,0,0,.3)}
-#gear .fictif{margin-left:6px}
-#drawer{position:absolute;right:10px;top:54px;bottom:10px;width:430px;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.3);z-index:5;display:none;flex-direction:column}
+#panBtn{min-width:96px}
+#gear{position:absolute;right:10px;top:10px;z-index:3;padding:7px 12px;border:1px solid rgba(0,0,0,.06);border-radius:var(--rayon);background:#fff;color:var(--ardoise-3);font-weight:600;box-shadow:var(--ombre);display:flex;align-items:center;gap:6px}
+#gear:hover{background:var(--fond)}
+#drawer{position:absolute;right:10px;top:54px;bottom:10px;width:430px;background:#fff;border-radius:var(--rayon-g);box-shadow:var(--ombre);border:1px solid rgba(0,0,0,.06);z-index:5;display:none;flex-direction:column}
 #drawer.on{display:flex}
-#drawer header{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--bord)}
-#drawer .body{overflow:auto;padding:8px 12px;flex:1}
+#drawer header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--bord)}
+#drawer .body{overflow:auto;padding:8px 14px 14px;flex:1}
 table.dv{border-collapse:collapse;font-size:12px;width:100%}
 table.dv td,table.dv th{padding:2px 3px;text-align:left}
 table.dv input{width:52px}
-#calc{position:absolute;left:412px;top:104px;z-index:4;background:#1d2430;color:#fff;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.3);padding:6px 10px;display:none;align-items:center;gap:8px;font-size:12.5px;max-width:520px}
+#calc{position:absolute;left:412px;top:104px;z-index:4;background:var(--ardoise);color:#fff;border-radius:var(--rayon);box-shadow:var(--ombre);padding:6px 10px;display:none;align-items:center;gap:8px;font-size:12.5px;max-width:520px}
 #calc.on{display:flex}
 #calc progress{width:120px;height:8px}
-#calc button{padding:3px 10px;border:0;border-radius:6px;background:#fff;color:#1d2430;font-weight:700}
+#calc button{padding:3px 10px;border:0;border-radius:6px;background:#fff;color:var(--ardoise);font-weight:700}
 /* curseur d'heure : en bas de la carte, au-dessus de la barre des coordonnées ; la place est réservée au cadrage (padCarte) */
-#clock{position:absolute;left:412px;bottom:34px;z-index:2;background:rgba(255,255,255,.96);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);padding:4px 10px;display:none;align-items:center;gap:4px 8px;font-size:12.5px;flex-wrap:wrap;max-width:min(560px,calc(100vw - 760px))}
+#clock{position:absolute;left:412px;bottom:34px;z-index:2;background:rgba(255,255,255,.97);border:1px solid rgba(0,0,0,.06);border-radius:var(--rayon);box-shadow:var(--ombre);padding:5px 12px;display:none;align-items:center;gap:4px 10px;font-size:12.5px;flex-wrap:wrap;max-width:min(560px,calc(100vw - 760px))}
 #clock.on{display:flex}
+#clock #clockLbl{font-weight:600;color:var(--ardoise-3)}
+#clock #clockT{font-variant-numeric:tabular-nums}
 #clock input[type=range]{width:220px}
 #clock #clockInfo{flex-basis:100%;font-size:11.5px;line-height:1.25}
 .mk{font:700 11px system-ui;color:#fff;padding:2px 6px;border-radius:9px;box-shadow:0 0 3px #000;white-space:nowrap;pointer-events:none}
@@ -118,13 +116,12 @@ table.dv input{width:52px}
 .maplibregl-popup-content{font-size:12.5px;max-width:330px}
 .pf .row{margin:4px 0}
 .pf input[type=number]{width:64px}
-#modal{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:9;display:none;align-items:center;justify-content:center}
+#modal{position:absolute;inset:0;background:rgba(16,24,40,.45);z-index:9;display:none;align-items:center;justify-content:center}
 #modal.on{display:flex}
-#modal .box{background:#fff;border-radius:10px;padding:14px 16px;width:min(680px,94vw);max-height:86vh;overflow:auto}
-#modal dt{font-weight:700;margin-top:8px}
-#modal dd{margin:2px 0 0 0}
-#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;z-index:9;background:rgba(29,36,48,.94);color:#fff;font-size:13px;padding:8px 12px;border-radius:8px;max-width:min(420px,90vw);display:none}
-#panBtn{border-radius:8px}
+#modal .box{background:#fff;border-radius:var(--rayon-g);box-shadow:var(--ombre);padding:14px 18px;width:min(680px,94vw);max-height:86vh;overflow:auto}
+#modal dt{font-weight:700;margin-top:10px}
+#modal dd{margin:2px 0 0 0;color:var(--ardoise-3)}
+#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;z-index:9;background:rgba(29,36,48,.94);color:#fff;font-size:13px;padding:8px 12px;border-radius:var(--rayon);max-width:min(420px,90vw);display:none}
 @media (min-width:761px){
  body.panelOff #panel{display:none}
  body.panelOff #bar,body.panelOff #calc,body.panelOff #clock{left:10px}
@@ -139,14 +136,14 @@ body.sheet{--sh:40vh}
 @media (max-width:760px){
  html,body{overscroll-behavior:none}
  .hm-desk{display:none!important}
- #navBar{display:flex;position:fixed;left:0;right:0;bottom:0;height:var(--bar);background:#fff;border-top:1px solid #d5dbe3;z-index:7}
- #navBar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;color:#5a6474;padding:4px 1px;min-width:0}
+ #navBar{display:flex;position:fixed;left:0;right:0;bottom:0;height:var(--bar);background:#fff;border-top:1px solid var(--bord);z-index:7}
+ #navBar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;color:var(--gris);padding:4px 1px;min-width:0}
  #navBar button span{font-size:18px;line-height:1}
  #navBar button.on{color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
- #panel{display:none;left:0;right:0;top:auto;bottom:var(--bar);width:auto;height:var(--sh);border-radius:14px 14px 0 0;overflow-y:auto}
+ #panel{display:none;left:0;right:0;top:auto;bottom:var(--bar);width:auto;height:var(--sh);border-radius:14px 14px 0 0;overflow-y:auto;border:0}
  body.sheet #panel{display:block}
- #sheetBar{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:6;height:48px;box-sizing:border-box;padding:6px 12px;background:#fff;border-bottom:1px solid #d5dbe3}
- #sheetClose{width:44px;height:36px;border:1px solid #d5dbe3;border-radius:8px;background:#f5f7fa;font-size:18px;padding:0}
+ #sheetBar{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:6;height:48px;box-sizing:border-box;padding:6px 12px;background:#fff;border-bottom:1px solid var(--bord)}
+ #sheetClose{width:44px;height:36px;border:1px solid var(--bord);border-radius:8px;background:var(--fond);font-size:18px;padding:0}
  #statusPill{position:fixed;left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 10px);z-index:6;background:rgba(29,36,48,.92);color:#fff;font-size:12.5px;padding:6px 10px;border-radius:8px}
  #statusPill.show{display:block}
  body.horloge #statusPill{bottom:calc(var(--bar) + var(--sh) + 96px)}
@@ -184,10 +181,10 @@ body.sheet{--sh:40vh}
 <div id="panel">
  <header>
   <h1>Ennemi <span class="fictif" title="Doctrine ennemie inventée pour le démonstrateur, à remplacer">DOCTRINE FICTIVE</span></h1>
-  <div class="small">Planification à froid ou conduite à chaud, sur le terrain de l'<a href="index.html" target="_blank">outil Terrain</a>. <a href="#" id="glossBtn">Glossaire</a> · <a href="app.html" target="_blank">Accueil</a></div>
-  <div class="seg" id="modeSeg" role="tablist" aria-label="Mode de l'outil">
-   <button data-m="planification" role="tab" title="À froid : l'ennemi attendu, ses axes, ses horaires">Planification</button>
-   <button data-m="conduite" role="tab" title="À chaud : un contact, où est le reste, où chercher">Conduite</button>
+  <div class="sous">Sur le terrain de l'outil Terrain (zone courante) · <a href="#" id="glossBtn">Glossaire</a></div>
+  <div id="modeSeg" role="tablist" aria-label="Mode de l'outil">
+   <button data-m="planification" role="tab" title="À froid : l'ennemi attendu, ses axes, ses horaires">Planification<small>à froid · axes, horaires</small></button>
+   <button data-m="conduite" role="tab" title="À chaud : un contact, où est le reste, où chercher">Conduite<small>à chaud · depuis les contacts</small></button>
   </div>
   <div id="status" role="status" aria-live="polite"></div>
   <progress id="prog" max="100" value="0"></progress>
@@ -219,7 +216,7 @@ body.sheet{--sh:40vh}
   <div id="saiCorps" style="display:none">
   <div class="mode planification">
    <h2>Scénario</h2>
-   <div class="row"><select id="scSel" style="flex:1;min-width:0" aria-label="Scénario"></select><button class="btn" id="scNew" title="Nouveau scénario vide">+ Nouveau</button><button class="btn" id="scDup" title="Copier ce scénario">Copier</button><button class="btn" id="scDel" title="Supprimer ce scénario">Supprimer</button></div>
+   <div class="row"><select id="scSel" style="flex:1 1 100%;min-width:0;font-weight:600" aria-label="Scénario"></select><button class="btn" id="scNew" title="Nouveau scénario vide">+ Nouveau</button><button class="btn" id="scDup" title="Copier ce scénario">Copier</button><button class="btn" id="scDel" title="Supprimer ce scénario">Supprimer</button></div>
    <div class="fld"><span>Nom</span><input type="text" id="scNom">
     <span>Mode d'action</span><select id="scMode"></select>
     <span>Heure de départ</span><input type="time" id="scH0"></div>
@@ -259,8 +256,8 @@ body.sheet{--sh:40vh}
   <h2>Couches</h2>
   <div class="lay" id="lstCouches"></div>
   <div class="row">Fond <select id="base"><option value="ignplan">IGN plan</option><option value="ignortho">IGN photo</option><option value="osm">OSM</option><option value="esri">Photo monde (Esri)</option><option value="otm">Topo monde (OpenTopoMap)</option></select></div>
-  <div class="kbd"><b>Clavier</b> : 1 à 4 outils de la barre · Ctrl+Z annuler · Ctrl+Y rétablir · Suppr effacer le symbole ouvert · Échap fermer · Ctrl+F « Aller à »</div>
-  <div class="kbd">Symboles posés : cliquez pour les modifier, faites-les glisser pour les déplacer.</div>
+  <div class="aide-clavier"><b>Clavier</b> : 1 à 4 outils de la barre · Ctrl+Z annuler · Ctrl+Y rétablir · Suppr effacer le symbole ouvert · Échap fermer · Ctrl+F « Aller à »</div>
+  <div class="aide-clavier">Symboles posés : cliquez pour les modifier, faites-les glisser pour les déplacer.</div>
  </div>
 </div>
 
@@ -271,7 +268,7 @@ body.sheet{--sh:40vh}
  <div class="seg"><button id="terBtn" title="Afficher ou masquer les couleurs de mobilité du terrain pour la classe de l'unité choisie (vert praticable, orange ralenti, rouge impraticable)">Terrain</button></div>
  <div id="hint"></div>
 </div>
-<button id="gear" title="Réglage de la doctrine ennemie">⚙<span class="hm"> Doctrine</span><span class="fictif">FICTIF</span></button>
+<button id="gear" title="Réglage de la doctrine ennemie">⚙<span class="hm">Doctrine</span><span class="fictif">FICTIF</span></button>
 
 <div id="drawer" role="dialog" aria-label="Doctrine ennemie">
  <header><b>Doctrine ennemie <span class="fictif">FICTIF</span></b><button class="btn" id="drawerClose">Fermer</button></header>
@@ -452,8 +449,9 @@ CG.barreCoord(map, ll => { if (!G || CHARGE) return ""; const c = cellAt(ll); if
 // (place réservée même avant le premier calcul : pas de saut quand il apparaît) ; téléphone : CE.fitPad (feuille courte)
 function padCarte(){
  if (CE.PHONE()) return CE.fitPad();
- const bar = $("bar").getBoundingClientRect(), ck = $("clock"), hc = ck.classList.contains("on") ? ck.offsetHeight : 58;
- return {left:document.body.classList.contains("panelOff") ? 20 : 412, right:56, top:Math.max(60, Math.round(bar.bottom) + 10), bottom:34 + hc + 12};
+ // bas de la barre d'outils mesuré dans le repère de la carte (la page est décalée sous le bandeau de navigation)
+ const bar = $("bar").getBoundingClientRect(), m0 = map.getContainer().getBoundingClientRect().top, ck = $("clock"), hc = ck.classList.contains("on") ? ck.offsetHeight : 58;
+ return {left:document.body.classList.contains("panelOff") ? 20 : 412, right:56, top:Math.max(60, Math.round(bar.bottom - m0) + 10), bottom:34 + hc + 12};
 }
 const flyTo = (ll, z = 13) => { if (map.flyTo && ll) map.flyTo({center:ll, zoom:Math.max(z, map.getZoom()), padding:padCarte()}); };
 const cadrer = pts => { const e = CE.emprise(pts); if (e && map.fitBounds) map.fitBounds(e, {padding:padCarte(), maxZoom:14, duration:300}); };
@@ -774,6 +772,8 @@ function executer(gen, j, texte){
  });
 }
 let progT = null;
+// bandeau de navigation : quitter l'outil pendant un calcul ou une ouverture de terrain demande confirmation
+if (window.NAV) NAV.occupe = () => CHARGE || $("calc").classList.contains("on") || $("prog").classList.contains("on");
 function progression(t, f){ $("calcT").textContent = t; $("calcP").value = Math.round((f || 0)*100); clearTimeout(progT); $("calc").classList.add("on"); }
 function finProgression(){ clearTimeout(progT); progT = setTimeout(() => $("calc").classList.remove("on"), 150); }
 // arrêt de tout calcul en cours (bouton, ouverture d'un terrain) ; résolue quand le moteur a rendu la main
@@ -1057,8 +1057,9 @@ async function ouvrir(o, opts){
   await CE.ouvrirTerrain(o, (t, f) => { pr.value = Math.round(f*100); status("Calcul du terrain : " + String(t).toLowerCase() + " (" + Math.round(f*100) + " %)…"); });
   TERR = o; CACHE.clear(); UNDO.length = 0; REDO.length = 0; majUndo(); RP = RC = null;
   const enZone = o.id && ZONES.some(z => z.id === o.id); KEY = (enZone ? "zone:" : "fichier:") + (o.id || CG.nomFichier(o.nom));
-  if (enZone) { CE.memoriserZoneCourante(o.id); $("zoneSel").value = o.id; }
-  else CE.travPut({id:"terrain:" + KEY, terrain:o}).catch(e => console.error(e));   // terrain venu d'un fichier : gardé pour la reprise
+  if (enZone) { CE.memoriserZoneCourante(o.id, o.nom || G.nom); $("zoneSel").value = o.id; }
+  else { CE.travPut({id:"terrain:" + KEY, terrain:o}).catch(e => console.error(e));   // terrain venu d'un fichier : gardé pour la reprise
+   if (window.NAV) NAV.zone(G.nom || o.nom || "terrain sans nom"); }   // et son nom affiché dans le bandeau (pas de zone partagée)
   let rec = opts.etat ? null : await CE.travGet("ennemi:" + KEY).catch(() => null);
   ET = normaliser(opts.etat || (rec && rec.etat) || etatVide()); if (!ET.planification.scenarios.length) ET.planification.scenarios.push(scenarioVide("Scénario 1"));
   UI = Object.assign({sc:null, u:null, cu:null, repere:"", tool:"info", tPlan:null, tx:0, couches:{}}, opts.ui || (rec && rec.ui) || {});
