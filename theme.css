@@ -1,0 +1,125 @@
+/* Charte commune des quatre outils (Terrain, Ennemi, Radars, Implantation) et de l'accueil.
+   Sobre et claire, ardoise + rouge. Ce fichier ne fixe que l'ASPECT (couleurs, typo, composants) et le bandeau
+   de navigation : la géométrie propre à chaque outil (position des panneaux, barres) reste dans chaque page.
+   Chargé APRÈS lib/maplibre-gl.css et AVANT le <style> de la page : une page peut encore préciser une règle. */
+
+:root{
+ --ardoise:#1d2430; --ardoise-2:#2a3342; --ardoise-3:#3a4352;
+ --rouge:#b3261e; --rouge-f:#8a1c1c; --rouge-pale:#fdecea; --rouge-voile:#fff5f3;
+ --accent:#b3261e;
+ --gris:#5a6474; --gris-c:#8a93a1; --bord:#d5dbe3; --bord-f:#c2cad5; --fond:#f5f7fa; --fond-2:#eef1f5;
+ --ok:#2e7d32; --ok-pale:#e8f5e9; --alerte:#e65100; --info:#2b5fd9;
+ --rayon:8px; --rayon-g:12px;
+ --ombre:0 1px 3px rgba(16,24,40,.12),0 4px 14px rgba(16,24,40,.14);
+ --ombre-l:0 1px 2px rgba(16,24,40,.10);
+ --police:system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+ --nav-h:0px;
+}
+
+html,body{font-family:var(--police);color:var(--ardoise);-webkit-font-smoothing:antialiased}
+select,button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+::selection{background:#f6d4d0}
+:focus-visible{outline:2px solid var(--info);outline-offset:1px}
+* {scrollbar-width:thin;scrollbar-color:#c2cad5 transparent}
+
+/* ---------- titres et textes ---------- */
+h1{letter-spacing:-.01em}
+h2{font-size:12px;font-weight:700;margin:16px 0 6px;text-transform:uppercase;letter-spacing:.06em;color:var(--rouge-f);
+ display:flex;align-items:center;gap:8px}
+h2::after{content:"";flex:1;height:1px;background:var(--fond-2)}
+h2:first-child{margin-top:2px}
+h3{font-size:13px;margin:10px 0 4px;color:var(--ardoise)}
+.small{font-size:12px;color:var(--gris)}
+abbr{text-decoration:underline dotted;cursor:help}
+a{color:var(--info)}
+.kbd,kbd{display:inline-block;font:600 11px/1 var(--police);padding:2px 5px;border:1px solid var(--bord-f);border-bottom-width:2px;border-radius:4px;background:#fff;color:var(--ardoise-3)}
+
+/* ---------- champs ---------- */
+input[type=text],input[type=number],input[type=search],select,textarea{
+ border:1px solid var(--bord-f);border-radius:6px;background:#fff;padding:5px 7px;box-sizing:border-box}
+input[type=text]:focus,input[type=number]:focus,select:focus,textarea:focus{border-color:var(--info);outline:none;box-shadow:0 0 0 3px rgba(43,95,217,.15)}
+input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--rouge)}
+
+/* ---------- boutons ---------- */
+.btn{padding:6px 11px;border:1px solid var(--bord-f);border-radius:6px;background:#fff;font-weight:500;
+ transition:background .12s,border-color .12s,box-shadow .12s;box-shadow:var(--ombre-l)}
+.btn:hover{background:var(--fond);border-color:var(--gris-c)}
+.btn:active{background:var(--fond-2)}
+.btn.main{background:var(--rouge);color:#fff;border-color:var(--rouge);font-weight:600}
+.btn.main:hover{background:var(--rouge-f);border-color:var(--rouge-f)}
+.btn:disabled,.btn:disabled:hover{opacity:.45;cursor:default;background:#fff;border-color:var(--bord-f)}
+.btn.main:disabled,.btn.main:disabled:hover{background:var(--rouge);border-color:var(--rouge)}
+
+/* ---------- boutons segmentés (barres d'outils sur la carte) ---------- */
+.seg{display:flex;background:#fff;border-radius:var(--rayon);box-shadow:var(--ombre);overflow:hidden;border:1px solid rgba(0,0,0,.06)}
+.seg button{border:0;background:#fff;padding:7px 12px;font-weight:600;color:var(--ardoise-3);border-right:1px solid var(--fond-2);transition:background .12s}
+.seg button:hover{background:var(--fond)}
+.seg button.on{background:var(--ardoise);color:#fff}
+.seg button:last-child{border-right:0}
+.seg button:disabled{opacity:.4;cursor:default;background:#fff}
+
+/* ---------- onglets internes des panneaux ---------- */
+.tabs{display:flex;border-bottom:1px solid var(--bord);padding:0 8px;gap:2px}
+.tabs button{flex:1;border:0;background:none;padding:9px 4px 7px;font-weight:600;color:var(--gris);border-bottom:3px solid transparent;transition:color .12s}
+.tabs button:hover{color:var(--ardoise)}
+.tabs button.on{color:var(--rouge-f);border-bottom-color:var(--rouge)}
+
+/* ---------- cartes, listes, messages ---------- */
+.card{border:1px solid var(--bord);border-radius:var(--rayon);padding:8px 10px;margin:6px 0;background:#fff;transition:border-color .12s,background .12s}
+.card:hover{border-color:var(--gris-c);background:var(--fond)}
+.card.sel{border:1px solid var(--rouge);background:var(--rouge-voile);box-shadow:inset 3px 0 0 var(--rouge)}
+.card .t{font-weight:600}
+.empty{font-size:12.5px;color:var(--gris);background:var(--fond);border:1px dashed var(--bord-f);border-radius:var(--rayon);padding:8px 10px}
+.warn{font-size:12px;color:var(--rouge-f);background:var(--rouge-pale);border-left:3px solid var(--rouge);border-radius:6px;padding:6px 9px;margin:6px 0}
+.item{border-top:1px solid var(--fond-2)}
+.lvl{border-radius:10px}
+#status.err,#statusPill.err{color:var(--rouge)}
+progress{accent-color:var(--rouge)}
+
+/* ---------- carte MapLibre ---------- */
+.maplibregl-popup-content{border-radius:var(--rayon);box-shadow:var(--ombre);padding:9px 11px;font-family:var(--police)}
+.maplibregl-ctrl-group{border-radius:var(--rayon)!important;box-shadow:var(--ombre)!important}
+.maplibregl-ctrl-scale{border-color:var(--ardoise-3);color:var(--ardoise-3);background:rgba(255,255,255,.85)}
+
+/* ---------- légende compacte sur la carte (classe commune : .legc) ----------
+   En-tête toujours visible + corps repliable ; l'état replié est mémorisé par la page. Le contenu complet reste accessible. */
+.legc{background:rgba(255,255,255,.96);border:1px solid rgba(0,0,0,.08);border-radius:var(--rayon);box-shadow:var(--ombre);font-size:11.5px;line-height:1.3;max-width:280px}
+.legc>.legc-h{display:flex;align-items:center;gap:6px;padding:5px 9px;cursor:pointer;font-weight:700;color:var(--ardoise-3);user-select:none}
+.legc>.legc-h::after{content:"▾";margin-left:auto;color:var(--gris-c);transition:transform .15s}
+.legc.ferme>.legc-h::after{transform:rotate(-90deg)}
+.legc>.legc-b{padding:2px 9px 7px;border-top:1px solid var(--fond-2)}
+.legc.ferme>.legc-b{display:none}
+
+/* ======================================================================
+   BANDEAU DE NAVIGATION ENTRE OUTILS (injecté par navigation.js)
+   body.avec-nav : le corps de page est décalé sous le bandeau ; tous les éléments en position:absolute
+   de la page se placent donc automatiquement sous lui (la carte garde inset:0).
+   ====================================================================== */
+body.avec-nav{--nav-h:44px;position:fixed;top:var(--nav-h);left:0;right:0;bottom:0;height:auto!important;margin:0;overflow:hidden}
+#navOutils{position:fixed;top:0;left:0;right:0;height:44px;z-index:50;display:flex;align-items:stretch;gap:0;
+ background:var(--ardoise);color:#fff;box-shadow:0 1px 0 rgba(0,0,0,.25),0 2px 8px rgba(0,0,0,.18);font:14px/1 var(--police);padding:0 10px 0 6px;box-sizing:border-box}
+#navOutils a{color:inherit;text-decoration:none}
+#navOutils .no-marque{display:flex;align-items:center;gap:8px;padding:0 12px 0 6px;font-weight:700;letter-spacing:.02em;white-space:nowrap;border-right:1px solid rgba(255,255,255,.12);margin-right:6px}
+#navOutils .no-marque i{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--rouge);box-shadow:0 0 0 2px rgba(179,38,30,.35)}
+#navOutils .no-marque small{font-weight:500;color:#9aa5b6;font-size:11.5px;letter-spacing:0}
+#navOutils .no-onglets{display:flex;align-items:stretch;gap:2px}
+#navOutils .no-onglets a{display:flex;align-items:center;gap:7px;padding:0 14px;color:#c4ccd8;font-weight:600;border-bottom:3px solid transparent;border-top:3px solid transparent;transition:color .12s,background .12s;white-space:nowrap}
+#navOutils .no-onglets a:hover{color:#fff;background:rgba(255,255,255,.06)}
+#navOutils .no-onglets a.on{color:#fff;border-bottom-color:var(--rouge);background:rgba(255,255,255,.08)}
+#navOutils .no-onglets a .n{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;background:rgba(255,255,255,.12);font-size:11px}
+#navOutils .no-onglets a.on .n{background:var(--rouge)}
+#navOutils .no-zone{margin-left:auto;display:flex;align-items:center;gap:6px;color:#9aa5b6;font-size:12.5px;white-space:nowrap;overflow:hidden;max-width:38%}
+#navOutils .no-zone b{color:#fff;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+#navOutils .no-menu{display:none;border:0;background:none;color:#fff;font-size:20px;padding:0 10px}
+@media (max-width:760px){
+ #navOutils .no-marque small,#navOutils .no-zone span{display:none}
+ #navOutils .no-menu{display:block;order:-1}
+ #navOutils .no-marque{border-right:0}
+ #navOutils .no-onglets{display:none;position:fixed;top:44px;left:0;right:0;flex-direction:column;background:var(--ardoise);box-shadow:0 8px 16px rgba(0,0,0,.3);padding:4px 0}
+ #navOutils.ouvert .no-onglets{display:flex}
+ #navOutils .no-onglets a{padding:13px 18px;border:0;border-left:3px solid transparent}
+ #navOutils .no-onglets a.on{border-left-color:var(--rouge)}
+ #navOutils .no-zone{max-width:45%}
+}
+@media print{#navOutils{display:none}body.avec-nav{position:static;top:0}}
