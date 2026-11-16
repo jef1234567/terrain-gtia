@@ -728,6 +728,74 @@ test("aide au démarrage, « Maintenant », copie des horaires", async T => {
  const q = await page(c, T); await q.goto(T.base + "ennemi.html?mode=conduite"); await prets(q); T.ok(await q.locator("#clockNow").count() === 1 && !(await q.isVisible("#cgTuto")), "bouton « Maintenant » présent (aide déjà vue)");
  T.ok(p.erreurs.length === 0 && q.erreurs.length === 0, "aucune erreur de script"); await c.close(); });
 
+/* ---------- 9c. panneau repliable (PC) et aides en infobulle (PC et téléphone), sur les quatre outils ---------- */
+const PAGES_PANNEAU = [["index", "terrain"], ["ennemi", "ennemi"], ["implantation", "implantation"], ["radars", "radars"]];
+// infobulle affichée : texte = data-aide de l'élément, dans l'écran, posée dans <body> (hors du panneau), reliée par aria-describedby
+const bulleOk = (p, T, quoi) => p.evaluate(() => { const b = document.getElementById("cgBulle"), ic = CG.aides.ouverte(), r = b.getBoundingClientRect(), d = ic && document.getElementById(ic.getAttribute("aria-describedby"));
+ return {vis:!b.hidden && r.width > 0, txt:b.textContent, attendu:ic && ic.parentElement.dataset.aide, dedans:r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, corps:b.parentElement === document.body,
+  role:d && d.getAttribute("role") === "tooltip" && d.textContent === b.textContent}; })
+ .then(x => { T.ok(x.vis && x.txt && x.txt === x.attendu, quoi + " : infobulle visible, texte de data-aide (« " + (x.txt || "").slice(0, 40) + "… »)");
+  T.ok(x.dedans && x.corps, quoi + " : infobulle entière dans l'écran, posée hors du panneau"); T.ok(x.role, quoi + " : aria-describedby → role=tooltip, même texte"); });
+for (const [f, cle] of PAGES_PANNEAU) test("panneau repliable et aides en infobulle : " + f + " (PC)", async T => {
+ const ctx = await contexte(T, false), p = await page(ctx, T);
+ await p.goto(T.base + f + ".html"); await p.waitForSelector("#cgPanBtn"); await p.waitForFunction(() => typeof map !== "undefined" && map.isStyleLoaded && map.isStyleLoaded(), null, T_MAP); await p.waitForTimeout(500);
+ const etat = () => p.evaluate(() => { const pr = document.getElementById("panel").getBoundingClientRect(), b = document.getElementById("cgPanBtn").getBoundingClientRect(), bar = document.getElementById("bar") || document.getElementById("undoMap");
+  return {off:document.body.classList.contains("panelOff"), vis:getComputedStyle(document.getElementById("panel")).visibility, droite:Math.round(pr.right), btnG:Math.round(b.left), btnTxt:document.getElementById("cgPanBtn").textContent,
+   exp:document.getElementById("cgPanBtn").getAttribute("aria-expanded"), barG:bar ? Math.round(bar.getBoundingClientRect().left) : null, carte:map.getCanvas().clientWidth, larg:innerWidth,
+   pad:typeof fitPad === "function" ? fitPad().left : typeof padCarte === "function" ? padCarte().left : null}; });
+ const e0 = await etat();
+ T.ok(!e0.off && e0.vis === "visible" && e0.btnTxt === "◀" && e0.exp === "true" && Math.abs(e0.btnG - e0.droite) <= 2, "panneau ouvert, chevron « ◀ » sur son bord droit (" + e0.btnG + " / " + e0.droite + ")");
+ T.ok(e0.barG > e0.droite, "barre de la carte à droite du panneau ouvert (" + e0.barG + ")");
+ await p.screenshot({path:path.join(OUT, "panneau-" + f + "-ouvert.png")});
+ await p.click("#cgPanBtn"); await p.waitForTimeout(450); const e1 = await etat();
+ T.ok(e1.off && e1.vis === "hidden" && e1.droite <= 0 && e1.btnTxt === "▶" && e1.exp === "false" && e1.btnG === 0, "chevron : panneau replié (hors de l'écran), chevron « ▶ » au bord gauche");
+ T.ok(e1.carte === e1.larg && e1.barG <= 12, "carte en pleine largeur, barre recalée à gauche (" + e1.barG + " px)");
+ if (e1.pad != null) T.ok(e1.pad <= 20 && e0.pad >= 400, "cadrage de la carte sans la marge du panneau (" + e0.pad + " → " + e1.pad + ")");
+ if (f === "index") T.ok(await p.evaluate(() => { let l = document.getElementById("mapLeg"); if (!l) { l = document.createElement("div"); l.id = "mapLeg"; l.textContent = "légende"; document.body.appendChild(l); }   // créée au premier rendu d'une zone
+  const g = Math.round(l.getBoundingClientRect().left); document.body.classList.remove("panelOff"); l.style.transition = "none"; const g0 = Math.round(l.getBoundingClientRect().left); document.body.classList.add("panelOff"); l.style.transition = ""; return g <= 12 && g0 >= 360; }), "légende de la carte recalée à gauche (et à droite du panneau ouvert)");
+ await p.screenshot({path:path.join(OUT, "panneau-" + f + "-replie.png")});
+ await p.reload(); await p.waitForSelector("#cgPanBtn"); await p.waitForTimeout(400); const e2 = await etat();
+ T.ok(e2.off && e2.vis === "hidden" && e2.btnTxt === "▶", "état replié conservé au rechargement");
+ await p.mouse.click(e2.larg/2, 300); await p.keyboard.press("p"); await p.waitForTimeout(450); const e3 = await etat();
+ T.ok(!e3.off && e3.vis === "visible" && Math.abs(e3.btnG - e3.droite) <= 2, "touche P : panneau rouvert " + JSON.stringify(e3) + await p.evaluate(() => document.activeElement.tagName));
+ await p.reload(); await p.waitForSelector("#cgPanBtn"); await p.waitForTimeout(300); T.ok(!(await etat()).off, "état ouvert conservé au rechargement");
+ await p.focus("#cgPanBtn"); await p.keyboard.press("Enter"); await p.waitForTimeout(450); T.ok((await etat()).off, "chevron utilisable au clavier (Entrée)");
+ await p.click("#cgPanBtn"); await p.waitForTimeout(450); T.ok(!(await etat()).off, "chevron : panneau rouvert");
+ const champ = p.locator("#panel input[type=text]:visible, #panel input[type=number]:visible").first();
+ if (await champ.count()) { const v0 = await champ.inputValue(); await champ.focus(); await p.keyboard.press("p"); await p.waitForTimeout(300);
+  T.ok(!(await etat()).off, "la touche P dans un champ de saisie ne replie pas le panneau"); await champ.fill(v0); await p.evaluate(() => document.activeElement.blur()); }
+ // aides en infobulle : survol, sortie, focus clavier, clic épinglé, Échap
+ const n = await p.evaluate(() => document.querySelectorAll("[data-aide] > .cg-aide").length); T.ok(n >= 4, n + " icônes d'aide");
+ const ic = p.locator("#panel .cg-aide:visible").first(); await ic.hover(); await p.waitForTimeout(150); await bulleOk(p, T, "survol");
+ await p.screenshot({path:path.join(OUT, "panneau-" + f + "-bulle.png")});
+ await p.mouse.move(e2.larg/2, 400); await p.waitForTimeout(150); T.ok(await p.evaluate(() => document.getElementById("cgBulle").hidden), "infobulle fermée en quittant l'icône");
+ await ic.focus(); await p.waitForTimeout(100); await bulleOk(p, T, "focus clavier"); await p.keyboard.press("Escape"); T.ok(await p.evaluate(() => document.getElementById("cgBulle").hidden), "Échap ferme l'infobulle");
+ await ic.click(); await p.mouse.move(e2.larg/2, 400); await p.waitForTimeout(150); T.ok(await p.evaluate(() => !document.getElementById("cgBulle").hidden), "clic : infobulle épinglée (reste ouverte)");
+ await p.mouse.click(e2.larg/2, 400); await p.waitForTimeout(100); T.ok(await p.evaluate(() => document.getElementById("cgBulle").hidden), "clic ailleurs : infobulle fermée");
+ // la dernière icône visible du panneau (plus bas, plus à droite) : infobulle toujours dans l'écran
+ for (const t of await p.$$eval(".tabs button, .ptabs button", bs => bs.map(b => b.dataset.tab || b.dataset.k))) {
+  await p.click(`.tabs button[data-tab="${t}"], .ptabs button[data-k="${t}"]`); await p.waitForTimeout(100);
+  const l = p.locator("#panel .cg-aide:visible"); const k = await l.count(); if (!k) continue; await l.nth(k - 1).hover(); await p.waitForTimeout(120); await bulleOk(p, T, "onglet « " + t + " »"); }
+ T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
+test("aides en infobulle au toucher, feuille du bas intacte (téléphone)", async T => {
+ const ctx = await contexte(T, true);
+ for (const [f] of PAGES_PANNEAU) {
+  const p = await page(ctx, T); await p.goto(T.base + f + ".html"); await p.waitForSelector("#navBar button"); await p.waitForTimeout(1200);
+  T.ok(!(await p.isVisible("#cgPanBtn")), f + " : pas de chevron de repli sur téléphone");
+  if (!(await p.evaluate(() => document.body.classList.contains("sheet")))) await p.tap("#navBar button");
+  await p.waitForTimeout(250);
+  const ic = p.locator("#panel .cg-aide:visible").first(); T.ok(await ic.count() === 1, f + " : icône d'aide visible dans la feuille");
+  const box = await ic.boundingBox(); T.ok(box && box.width >= 22, f + " : icône assez grande pour le doigt (" + (box && box.width) + " px)");
+  await ic.tap(); await p.waitForTimeout(200); await bulleOk(p, T, f + " (toucher)");
+  T.ok(await p.evaluate(() => document.body.classList.contains("sheet") && getComputedStyle(document.getElementById("panel")).display !== "none" && !document.body.classList.contains("panelOff")), f + " : feuille du bas toujours ouverte");
+  await p.screenshot({path:path.join(OUT, "panneau-telephone-" + f + ".png")});
+  await ic.tap(); await p.waitForTimeout(150); T.ok(await p.evaluate(() => document.getElementById("cgBulle").hidden), f + " : second toucher, infobulle fermée");
+  await p.keyboard.press("p"); await p.waitForTimeout(250); T.ok(await p.evaluate(() => !document.body.classList.contains("panelOff") && document.body.classList.contains("sheet")), f + " : touche P sans effet sur téléphone");
+  await p.tap("#sheetClose"); await p.waitForTimeout(200); T.ok(await p.evaluate(() => !document.body.classList.contains("sheet")), f + " : la feuille se ferme toujours par ▾");
+  T.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), f + " : pas de défilement horizontal");
+  T.ok(p.erreurs.length === 0, f + " : aucune erreur de script " + p.erreurs.join(" | ")); }
+ await ctx.close(); });
+
 /* ---------- 10. application installable et hors ligne ---------- */
 test("application : manifeste, icônes et hors ligne", async T => {
  // sw.js : tous les fichiers du site (pages, scripts, données, icônes) sont dans la liste mise en cache

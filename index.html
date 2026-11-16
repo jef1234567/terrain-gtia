@@ -18,7 +18,6 @@
 html,body{margin:0;height:100%;font:14px/1.35 system-ui,Segoe UI,Roboto,sans-serif;color:#1d2430}
 #map{position:absolute;inset:0}
 #panel{position:absolute;left:8px;top:8px;width:350px;max-height:calc(100% - 16px);overflow:auto;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.25);padding:10px 12px;box-sizing:border-box;z-index:2}
-#panel.hidden{display:none}
 #mapLeg{position:absolute;left:10px;bottom:34px;z-index:2;background:rgba(255,255,255,.94);border:1px solid #c5ccd6;border-radius:8px;padding:6px 10px;font-size:11.5px;line-height:1.25;box-shadow:0 1px 6px rgba(0,0,0,.25);max-width:340px;max-height:calc(100% - 120px);overflow:hidden;pointer-events:none}
 #mapLeg:empty{display:none}
 #mapLeg .leg{display:grid;grid-template-columns:auto auto;gap:2px 12px;margin-top:4px;font-size:11.5px}
@@ -27,8 +26,7 @@ img.ic{width:18px;height:18px;vertical-align:-4px;margin-right:4px}
 #mapLeg img.ic{width:15px;height:15px;vertical-align:-3px}
 @media (min-width:761px){#leg{display:none}}   /* ordinateur : la légende est sur la carte */
 #armRow{flex-wrap:nowrap;gap:2px 6px;justify-content:space-between}#armRow label{white-space:nowrap}#armRow input{margin:0 3px 0 0}
-#panel:not(.hidden)~#mapLeg{left:370px}
-#toggle{position:absolute;right:8px;top:8px;z-index:3;padding:8px 12px;border:0;border-radius:8px;background:#1d2430;color:#fff;font-weight:600}
+@media (min-width:761px){#mapLeg{left:370px}body.panelOff #mapLeg{left:10px}}
 h1{font-size:16px;margin:0 0 4px}
 h2{font-size:13px;margin:12px 0 6px;text-transform:uppercase;letter-spacing:.04em;color:#4a5568}
 .small{font-size:12px;color:#5a6474}
@@ -92,7 +90,6 @@ body.sheet{--sh:40vh}
  #statusPill{position:fixed;left:8px;right:8px;bottom:calc(var(--bar) + var(--sh) + 10px + env(safe-area-inset-bottom));z-index:6;background:rgba(29,36,48,.92);color:#fff;font-size:12.5px;padding:6px 10px;border-radius:8px}
  #statusPill.show{display:block}
  #statusPill.err{background:#b3261e}
- #toggle{display:none}
  #mapLeg{display:none}
  #undoMap{left:8px;top:8px;min-height:0;border-radius:20px;padding:9px 13px}
  #chips{display:flex;position:absolute;left:104px;right:62px;top:8px;gap:6px;overflow-x:auto;z-index:3;padding:2px 2px 6px}
@@ -107,13 +104,12 @@ body.sheet{--sh:40vh}
 </head>
 <body>
 <div id="map"></div>
-<button id="toggle">☰</button>
 <button id="undoMap" disabled title="Annuler la dernière action (Ctrl+Z)">↶ Annuler</button>
 <button id="redoMap" disabled title="Rétablir l'action annulée (Ctrl+Y)">↷ Rétablir</button>
 <div id="panel">
  <h1>Analyse terrain GTIA – outil terrain <small style="font-weight:400;font-size:11px;color:#5a6474">version 10/11 c</small></h1>
- <div class="small">Mobilité par arme, franchissements, goulets, couloirs et axes, couverts, intervisibilité. Données OpenStreetMap + relief mondial (~30 m). <b>Seuils fictifs ou de seconde main</b>, modifiables en bas.</div>
- <div class="small" style="margin-top:4px">Étape suivante : l'outil Ennemi, modes <a href="ennemi.html?mode=planification" target="_blank">planification</a> et <a href="ennemi.html?mode=conduite" target="_blank">conduite</a> (nouvel onglet), où les zones analysées ici apparaissent directement (boutons « Prépa → » et « Conduite → » dans la liste des zones).</div>
+ <div class="small" data-aide="Mobilité par arme, franchissements, goulets, couloirs et axes, couverts, intervisibilité. Données OpenStreetMap + relief mondial (~30 m)." data-aide-nom="outil terrain"><b>Seuils fictifs ou de seconde main</b>, modifiables en bas.</div>
+ <div class="small" style="margin-top:4px">Étape suivante : l'outil Ennemi, modes <a href="ennemi.html?mode=planification" target="_blank">planification</a> et <a href="ennemi.html?mode=conduite" target="_blank">conduite</a><span data-aide="S'ouvre dans un nouvel onglet ; les zones analysées ici y apparaissent directement (boutons « Prépa → » et « Conduite → » dans la liste des zones)." data-aide-nom="outil Ennemi"></span></div>
 
  <h2>Zone (centrée sur la carte)</h2>
  <div class="row">Nom <input type="text" id="nom" placeholder="automatique si vide"></div>
@@ -177,30 +173,28 @@ body.sheet{--sh:40vh}
  <div class="lay"><label><input type="checkbox" id="lay-gou" checked> <span class="dot" style="background:none;box-shadow:0 0 0 2px #d50000;border-color:transparent"></span>Goulets uniques (arme affichée)</label></div>
  <div id="ptInfo" class="small"></div>
 
- <h2>Coupures d'ouvrages</h2>
- <div class="small">Outil « Infos » : touchez un point de franchissement, puis <b>Détruit</b>, <b>Bloqué</b> ou <b>Dégradé</b>. Recalcul immédiat des goulets, couloirs A→B et zones coupées, sans réseau. Enregistré avec la zone et dans l'export .json.</div>
+ <h2 data-aide="Outil « Infos » : touchez un point de franchissement, puis Détruit, Bloqué ou Dégradé. Recalcul immédiat des goulets, couloirs A→B et zones coupées, sans réseau. Enregistré avec la zone et dans l'export .json.">Coupures d'ouvrages</h2>
  <div id="cutList" class="small" style="max-height:320px;overflow:auto"></div>
 
- <h2>Franchissement des cours d'eau sans pont</h2>
- <div class="small">Une classe passe à gué si largeur ≤ largeur max ET profondeur ≤ profondeur max. <b style="color:#c00">Valeurs fictives, à valider.</b> Valeur absente : valeur supposée ci-dessous (prudente). Outil « Infos » : touchez un cours d'eau pour saisir sa largeur ou sa profondeur (renseignement, reconnaissance génie).</div>
+ <h2 data-aide="Une classe passe à gué si largeur ≤ largeur max ET profondeur ≤ profondeur max. Valeur absente : valeur supposée ci-dessous (prudente). Outil « Infos » : touchez un cours d'eau pour saisir sa largeur ou sa profondeur (renseignement, reconnaissance génie).">Franchissement des cours d'eau sans pont</h2>
+ <div class="small"><b style="color:#c00">Valeurs fictives, à valider.</b></div>
  <div id="seuilsEau"></div>
  <div id="saisieEauList" class="small" style="max-height:220px;overflow:auto"></div>
 
- <h2>Outil (toucher la carte)</h2>
+ <h2 data-aide="« ✕ Effacer » vide l'outil de sa ligne. Pour revenir sur la dernière action seulement : bouton « ↶ Annuler » sur la carte (ou Ctrl+Z).">Outil (toucher la carte)</h2>
  <div class="toolgrid">
   <button class="sec tool on" data-tool="info">Infos maille / point</button><span></span>
   <button class="sec tool" data-tool="couloir">Couloir A→B</button><button class="sec" id="clearCl" title="Effacer tous les couloirs">✕ Effacer</button>
   <button class="sec tool" data-tool="obs">Point d'observation</button><button class="sec" id="clearObs" title="Effacer tous les points d'observation">✕ Effacer</button>
   <button class="sec tool" data-tool="vus">Qui voit ce point ?</button><button class="sec" id="clearVus" title="Effacer tous les points « qui voit »">✕ Effacer</button>
  </div>
- <div class="small">« ✕ Effacer » vide l'outil de sa ligne. Pour revenir sur la dernière action seulement : bouton « ↶ Annuler » sur la carte (ou Ctrl+Z).</div>
  <div id="toolInfo" class="small">Touchez une maille (explication par arme) ou un point (franchissement, point haut).</div>
 
  <h2>Synthèse</h2>
  <button class="sec" id="ficheBtn" style="width:100%">Fiche de synthèse (OAKOC)</button>
  <div class="row"><button class="sec" id="imgBtn" title="Carte affichée, symboles, légende, échelle et cartouche">Carte en image (.png)</button><button class="sec" id="prnBtn" title="Ouvre la carte prête à imprimer ; choisir « Enregistrer au format PDF »">Imprimer / PDF</button></div>
  <div class="row"><button class="sec" id="kmlBtn" style="width:100%" title="Google Earth, Géoportail, QGIS">Export KML (ouvrages, points hauts, couloirs, NO-GO de l'arme affichée)</button></div>
- <div class="kbd"><b>Clavier</b> : 1 à 4 arme · Ctrl+Z annuler · Ctrl+Y rétablir · Échap fermer / annuler le point A · Ctrl+F « Aller à »</div>
+ <div class="kbd"><b>Clavier</b> : 1 à 4 arme · Ctrl+Z annuler · Ctrl+Y rétablir · Échap fermer / annuler le point A · P replier / afficher le panneau · Ctrl+F « Aller à »</div>
 
  <h2>Zones enregistrées</h2>
  <div class="row">
@@ -431,7 +425,7 @@ document.querySelectorAll(".tool").forEach(b => b.onclick = () => {
  document.querySelectorAll(".tool").forEach(x => x.classList.toggle("on", x === b));
  $("toolInfo").textContent = TOOLTXT[tool];
 });
-$("toggle").onclick = () => document.body.classList.toggle("panelOff", $("panel").classList.toggle("hidden"));
+CG.panneau({cle:"terrain", map});   // panneau repliable sur ordinateur (chevron, touche P)
 $("base").onchange = e => ["osm","ignplan","ignortho","esri","otm"].forEach(l => map.setLayoutProperty(l, "visibility", l === e.target.value ? "visible" : "none"));
 $("hill").onchange = e => map.setLayoutProperty("hill", "visibility", e.target.checked ? "visible" : "none");
 document.querySelectorAll("input[name=cls]").forEach(r => r.onchange = () => { cls = r.value; renderOv(); renderCtr(); updateFeats(); majCoupures(); });

@@ -101,9 +101,7 @@ table.hor td.h{font-weight:700;white-space:nowrap}
 :root{--accent:#b3261e}
 #bar .cg-aller{position:static;box-shadow:0 1px 6px rgba(0,0,0,.25)}
 #bar .cg-aller input{width:230px}
-#panBtn{border-radius:8px}
 @media (min-width:761px){
- body.panelOff #panel{display:none}
  body.panelOff #bar,body.panelOff #legend,body.panelOff #clock{left:10px}
  .cg-coord{max-width:calc(100vw - 840px)}
 }
@@ -216,15 +214,15 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
 
 <div id="panel">
  <header>
-  <h1>Radars</h1>
-  <div class="small">Où placer nos radars, ce qu'ils voient, comment échapper aux radars ennemis et d'où nos tirs sont repérés, d'après le relief, les forêts et le bâti. Valeurs de sources ouvertes ou estimées. <a href="#" id="glossBtn">Glossaire</a> · <a href="#" id="bibBtn">Bibliothèque de radars</a> · <a href="app.html">Accueil</a></div>
+  <h1 data-aide="Où placer nos radars, ce qu'ils voient, comment échapper aux radars ennemis et d'où nos tirs sont repérés, d'après le relief, les forêts et le bâti." data-aide-nom="outil Radars">Radars</h1>
+  <div class="small">Valeurs de sources ouvertes ou estimées. <a href="#" id="glossBtn">Glossaire</a> · <a href="#" id="bibBtn">Bibliothèque de radars</a> · <a href="app.html">Accueil</a></div>
 
   <h2>Zone et masques</h2>
   <div class="zmode">
-   <label><input type="radio" name="zm" value="terrain"> Zone terrain <span class="small">(zone de l'outil terrain : relief, forêts et bâti, maille fine ; radars du GTIA)</span></label>
+   <label data-aide="Zone de l'outil terrain : relief, forêts et bâti, maille fine ; radars du GTIA."><input type="radio" name="zm" value="terrain"> Zone terrain</label>
    <div id="boxTerrain" class="row"><select id="zoneSel" style="flex:1;min-width:0"></select><button class="btn main" id="zoneOpen">Ouvrir</button>
     <div class="small" style="flex-basis:100%">Zones analysées dans l'outil <a href="index.html">terrain</a> sur ce navigateur. Ou : <a href="#" id="demoBtn">le terrain de démonstration</a>.</div></div>
-   <label><input type="radio" name="zm" value="grande"> Grande zone <span class="small">(relief seul, 100 à 250 km ; radars longue portée)</span></label>
+   <label data-aide="Relief seul, 100 à 250 km ; pour les radars longue portée."><input type="radio" name="zm" value="grande"> Grande zone</label>
    <div id="boxGrande"><div class="row">Taille <select id="rdTaille"><option value="100">100 km</option><option value="150">150 km</option><option value="200" selected>200 km</option><option value="250">250 km</option></select> <span class="small" id="rdMaille"></span> <button class="btn main" id="rdLoad">Charger le relief ici</button></div>
     <div class="small">Placez le centre de la carte sur la région voulue, puis chargez le relief autour de ce centre.</div></div>
   </div>
@@ -265,21 +263,19 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
 
  <div class="tab" id="tab-cherch">
   <div id="chAmi">
-  <h2>Chercher les meilleurs emplacements</h2>
-  <div class="small">Reprend l'outil Implantation : environ 800 emplacements essayés (le point le plus haut de chaque carré de la grille), classés par surface nouvellement vue, affinage autour des 5 meilleurs, puis plan à N radars (chacun là où il ajoute le plus).</div>
+  <h2 data-aide="Reprend l'outil Implantation : environ 800 emplacements essayés (le point le plus haut de chaque carré de la grille), classés par surface nouvellement vue, affinage autour des 5 meilleurs, puis plan à N radars (chacun là où il ajoute le plus). Les radars ennemis se posent dans le mode Ennemi (zones et itinéraires défilés) ; les radars de contre-batterie dans le mode Contre-batterie.">Chercher les meilleurs emplacements</h2>
   <div class="row">Type de radar <select id="rchType" style="flex:1;min-width:0"></select></div>
   <div class="row" id="rchOrRow">Orientation du secteur <input type="number" id="rchOrient" class="num" min="0" max="359" step="5"> ° <span class="small">(depuis le nord, vers l'ennemi)</span></div>
   <div class="row">Nombre de radars à placer <select id="rchNb"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
   <label class="small"><input type="checkbox" id="rchCompl" checked> En complément des radars déjà posés (seule la surface nouvelle compte)</label>
   <div class="row"><button class="btn main" id="rchBtn">Chercher les meilleurs emplacements</button></div>
   <div class="small" id="rchInfo"></div>
-  <div class="small" style="margin-top:10px">Les radars ennemis se posent dans le mode <b>Ennemi</b> (zones et itinéraires défilés) ; les radars de contre-batterie dans le mode <b>Contre-batterie</b>.</div>
   </div>
   <div id="chCB" style="display:none">
    <h2>Point de vue</h2>
    <div class="zmode">
-    <label><input type="radio" name="cbv" value="ennemi"> Radars ennemis → nos tirs <span class="small">(d'où nos pièces sont repérées par la contre-batterie ennemie)</span></label>
-    <label><input type="radio" name="cbv" value="ami"> Notre radar → tirs ennemis <span class="small">(d'où un tir ennemi est localisé par notre COBRA)</span></label>
+    <label data-aide="D'où nos pièces sont repérées par la contre-batterie ennemie."><input type="radio" name="cbv" value="ennemi"> Radars ennemis → nos tirs</label>
+    <label data-aide="D'où un tir ennemi est localisé par notre COBRA."><input type="radio" name="cbv" value="ami"> Notre radar → tirs ennemis</label>
    </div>
    <h2>Système de tir <abbr id="cbSysAbbr" title="">?</abbr></h2>
    <div class="row"><select id="cbSys" style="flex:1;min-width:0"></select></div>
@@ -289,14 +285,12 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
    <div class="row"><select id="cbVisee" style="flex:1;min-width:0"></select></div>
    <div class="row" id="cbObjRow"><button class="btn" id="cbObjBtn">Poser l'objectif</button><span class="small" id="cbObjInfo"></span></div>
    <div class="row" id="cbAzRow">Azimut <input type="number" id="cbAz" class="num" min="0" max="359" step="5"> ° · portée <input type="number" id="cbPortee" class="num" min="0.5" step="0.5"> km</div>
-   <h2>Repérage</h2>
+   <h2 id="hRep" data-aide="Le radar ne voit pas la pièce : il voit le projectile en vol au-dessus de son horizon et remonte la trajectoire. Pour chaque position de tir (chaque maille), la branche montante (du départ au sommet) est vue là où sa hauteur au-dessus du sol dépasse le plancher de détection du radar, dans sa portée pour ce projectile et dans son secteur.">Repérage</h2>
    <div class="row">Temps vu minimal <input type="number" id="cbDuree" class="num" min="0.5" step="0.5"> s <abbr title="Une position de tir est « repérable » si le radar voit la branche montante de la trajectoire pendant au moins ce temps (valeur ESTIMÉE, modifiable) ; « peu repérable » s'il la voit moins longtemps ; « non repérable » s'il ne la voit jamais.">?</abbr></div>
-   <div class="small" id="cbPrincipe">Le radar ne voit pas la pièce : il voit le projectile en vol au-dessus de son horizon et remonte la trajectoire. Pour chaque position de tir (chaque maille), la branche montante (du départ au sommet) est vue là où sa hauteur au-dessus du sol dépasse le plancher de détection du radar, dans sa portée pour ce projectile et dans son secteur.</div>
    <div class="row"><button class="btn main" id="cbBtn">Calculer</button></div>
   </div>
   <div id="chEnn" style="display:none">
-   <h2>Itinéraire défilé</h2>
-   <div class="small">Entre un départ A et une arrivée B posés à la main : le chemin le plus rapide et le plus défilé (hors de la vue des radars ennemis posés, pour la cible choisie).</div>
+   <h2 data-aide="Entre un départ A et une arrivée B posés à la main : le chemin le plus rapide et le plus défilé (hors de la vue des radars ennemis posés, pour la cible choisie).">Itinéraire défilé</h2>
    <div class="row"><button class="btn" id="posA">Poser le départ A</button><button class="btn" id="posB">Poser l'arrivée B</button></div>
    <div class="small" id="abInfo"></div>
    <div class="row">Arme <select id="itArme" style="flex:1;min-width:0"></select></div>
@@ -309,8 +303,7 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
 
  <div class="tab" id="tab-res">
   <div id="resBody"><div class="empty">Ouvrez une zone, posez des radars ou lancez une recherche.</div></div>
-  <div class="row" style="margin-top:10px"><button class="btn" id="copy">Copier la liste</button><button class="btn" id="exp">Enregistrer (.json)…</button><button class="btn" id="impBtn">Ouvrir (.json)…</button><input type="file" id="imp" accept=".json,application/json" style="display:none"></div>
-  <div class="small">Fichier « radars-gtia » : bibliothèque, réglages, radars des trois modes, zone (référence à la zone terrain, ou relief de la grande zone) et résultats.</div>
+  <div class="row" style="margin-top:10px"><button class="btn" id="copy">Copier la liste</button><button class="btn" id="exp">Enregistrer (.json)…</button><button class="btn" id="impBtn">Ouvrir (.json)…</button><input type="file" id="imp" accept=".json,application/json" style="display:none"><span data-aide="Fichier « radars-gtia » : bibliothèque, réglages, radars des trois modes, zone (référence à la zone terrain, ou relief de la grande zone) et résultats." data-aide-nom="fichier"></span></div>
  </div>
 
  <div class="tab" id="tab-aff">
@@ -327,6 +320,7 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
   </div>
   <div class="row">Opacité <input type="range" id="op" min="0" max="1" step="0.05" value="0.65"></div>
   <div class="row">Fond <select id="base"><option value="ignplan">IGN plan</option><option value="ignortho">IGN photo</option><option value="osm">OSM</option><option value="esri">Photo monde (Esri)</option><option value="otm">Topo monde (OpenTopoMap)</option></select></div>
+  <div class="kbd hm-desk"><b>Clavier</b> : 1 à 4 outils de la barre · Ctrl+Z annuler · Échap fermer · P replier / afficher le panneau · Ctrl+F « Aller à »</div>
  </div>
 </div>
 
@@ -348,8 +342,7 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
   <h2>Fiches</h2>
   <div id="bibFiches"></div>
   <div class="row"><button class="btn" id="bibNouv">Nouvelle fiche (copie du générique)</button><button class="btn" id="bibReset">Rétablir la bibliothèque d'origine</button></div>
-  <h2>Mode avancé (JSON)</h2>
-  <div class="small">Toute la bibliothèque, modifiable. « v » = valeur (null = inconnue), « fiab » = fiabilité, « src » = source.</div>
+  <h2 data-aide="Toute la bibliothèque, modifiable. « v » = valeur (null = inconnue), « fiab » = fiabilité, « src » = source.">Mode avancé (JSON)</h2>
   <textarea id="bibJson" spellcheck="false"></textarea>
   <div class="row"><button class="btn main" id="bibApply">Appliquer le JSON</button></div>
   <div id="bibErr"></div>
@@ -481,7 +474,7 @@ function navInit(panes, start){
  const h = $("hint"); if (h) h.addEventListener("click", () => { h.style.display = "none"; });
  if (start) openPane(start);
 }
-const fitPad = () => PHONE() ? {left:10, right:10, top:150, bottom:sheetPx() + 10} : {left:410, right:20, top:60, bottom:20};
+const fitPad = () => PHONE() ? {left:10, right:10, top:150, bottom:sheetPx() + 10} : {left:CG.panneauReplie() ? 20 : 410, right:20, top:60, bottom:20};
 
 /* ---------- carte ---------- */
 const TERRT = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
@@ -537,7 +530,7 @@ function openPopup(ll, content){ if (popup) popup.remove();
  if (typeof content === "string") popup.setHTML(content); else popup.setDOMContent(content);
  popup.on("close", () => { popup = null; }); popup.addTo(map); return popup; }
 const closePopup = () => { if (popup) { popup.remove(); popup = null; } };
-function flyTo(ll, z = 12){ if (map.flyTo) map.flyTo({center:ll, zoom:Math.max(z, map.getZoom()), padding:PHONE() ? {top:120, bottom:sheetPx()} : {top:0, bottom:0, left:400, right:0}}); }
+function flyTo(ll, z = 12){ if (map.flyTo) map.flyTo({center:ll, zoom:Math.max(z, map.getZoom()), padding:PHONE() ? {top:120, bottom:sheetPx()} : {top:0, bottom:0, left:CG.panneauReplie() ? 0 : 400, right:0}}); }
 
 /* ---------- relief de la grande zone (tuiles Terrarium) ---------- */
 function gpx(lon, lat, z){ const n = 256*2**z, r = lat*Math.PI/180; return [(lon + 180)/360*n, (1 - Math.log(Math.tan(r) + 1/Math.cos(r))/Math.PI)/2*n]; }
@@ -1246,6 +1239,7 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id === "tab-" + b.dataset.tab)); });
 $("glossBtn").onclick = e => { e.preventDefault(); $("modal").classList.add("on"); };
 $("modalClose").onclick = () => $("modal").classList.remove("on");
+CG.panneau({cle:"radars", map});   // panneau repliable sur ordinateur (chevron, touche P)
 CG.barreCoord(map, ll => { if (!Z) return ""; const c = gCell(Z, ll.lng, ll.lat); if (c < 0) return "hors zone";
  const pl = RESEAU && RESEAU.plancher[c]; return "sol " + num(Z.el[c], 0) + " m" + (Z.couv && Z.couv[c] ? " (couvert " + num(Z.couv[c], 0) + " m)" : "") + (pl != null ? " · plancher " + (pl === Infinity ? "hors portée" : num(pl, 0) + " m") : ""); });
 /* raccourcis clavier (hors champs de saisie) : Échap, 1 à 3 (4 en mode Ennemi) = outils de la barre, Ctrl+Z = annuler */

@@ -286,3 +286,118 @@ CG.tuto = (cle, titre, etapes) => {
  document.addEventListener("keydown", e => { if (e.key === "Escape" && document.getElementById("cgTuto")) document.querySelector("#cgTutoOk").click(); });
  if (!deja()) setTimeout(ouvrir, 700);
 };
+
+/* ---------- panneau latéral repliable (ordinateur) ----------
+   Chevron sur le bord droit du panneau + touche P (hors champs de saisie). Replié : classe body.panelOff (les pages recalent
+   leur barre, légende, curseur d'heure et marges de cadrage sur cette classe), carte en pleine largeur, état mémorisé par page.
+   Sur téléphone (≤ 760 px) rien ne change : la feuille du bas garde son fonctionnement (le chevron est masqué). */
+CG.PHONE = () => matchMedia("(max-width:760px)").matches;
+CG.panneauReplie = () => document.body.classList.contains("panelOff") && !CG.PHONE();
+CG.panneau = (o = {}) => {
+ const panel = document.getElementById(o.panneau || "panel"); if (!panel || document.getElementById("cgPanBtn")) return;
+ const cle = "panneau-replie-" + (o.cle || location.pathname.split("/").pop().replace(/\.html$/, "") || "index");
+ const b = document.createElement("button"); b.id = "cgPanBtn"; b.type = "button"; b.setAttribute("aria-controls", panel.id);
+ document.body.appendChild(b);
+ const placer = () => { if (CG.PHONE()) return; const off = document.body.classList.contains("panelOff");
+  // position sans la translation de l'animation (offsetLeft / offsetWidth ignorent les transformations)
+  const g = panel.offsetLeft, w = panel.offsetWidth, t = panel.offsetTop, h = panel.offsetHeight, haut = h > 0 ? t + Math.min(h, innerHeight - t)/2 : innerHeight/2;
+  if (!off && w > 0) b.style.left = Math.round(g + w) + "px"; else if (off) b.style.left = "0px";
+  b.style.top = Math.round(Math.max(60, Math.min(innerHeight - 60, haut)) - 24) + "px";
+  b.textContent = off ? "▶" : "◀"; b.title = (off ? "Afficher le panneau" : "Replier le panneau (carte en pleine largeur)") + " – touche P";
+  b.setAttribute("aria-expanded", off ? "false" : "true"); b.setAttribute("aria-label", off ? "Afficher le panneau" : "Replier le panneau"); };
+ let tAnim = null;
+ const regler = (off, anim = true) => {
+  if (!anim) document.body.classList.add("cg-sans-anim");
+  document.body.classList.toggle("panelOff", off);
+  if (anim) try { if (off) localStorage.setItem(cle, "1"); else localStorage.removeItem(cle); } catch(e) {}   // mémorisé à chaque bascule par l'utilisateur
+  if (!off) panel.removeAttribute("inert"); placer();
+  clearTimeout(tAnim); tAnim = setTimeout(() => {                                     // après l'animation (0,2 s)
+   if (off && !CG.PHONE()) panel.setAttribute("inert", ""); else panel.removeAttribute("inert");
+   document.body.classList.remove("cg-sans-anim"); placer();
+   try { if (o.map) o.map.resize(); } catch(e) {}
+   if (o.apres) try { o.apres(off); } catch(e) {}
+  }, anim ? 230 : 0);
+ };
+ CG.basculerPanneau = (off) => { if (CG.PHONE()) return; regler(off == null ? !document.body.classList.contains("panelOff") : !!off); };
+ b.onclick = () => CG.basculerPanneau();
+ document.addEventListener("keydown", e => { if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || CG.PHONE() || !CG.horsSaisie(e)) return;
+  if (e.key === "p" || e.key === "P") { e.preventDefault(); CG.basculerPanneau(); } });
+ let replie = false; try { replie = localStorage.getItem(cle) === "1"; } catch(e) {}
+ regler(replie && !CG.PHONE(), false);
+ addEventListener("resize", () => { if (CG.PHONE()) panel.removeAttribute("inert"); else if (document.body.classList.contains("panelOff")) panel.setAttribute("inert", ""); placer(); });
+ if (window.ResizeObserver) new ResizeObserver(placer).observe(panel);
+};
+
+/* ---------- aides en infobulle ----------
+   Tout élément portant data-aide="texte" reçoit une petite icône « ? » (à la fin de son contenu, sans changer son texte) :
+   survol à la souris ou focus clavier = infobulle ; clic ou toucher = infobulle épinglée (second toucher, Échap ou toucher ailleurs = fermée).
+   L'infobulle est posée dans <body> (jamais coupée par le panneau) et recalée dans l'écran. Les éléments ajoutés plus tard
+   (résultats, fiches) sont traités automatiquement. Texte relu à chaque affichage : data-aide peut changer. */
+CG.aides = (() => {
+ let n = 0, cur = null, epingle = false, bulle = null, depot = null, prevu = false; const icones = new Set();
+ const texte = ic => (ic.parentElement && ic.parentElement.dataset.aide) || "";
+ const placer = () => { if (!cur) return; const r = cur.getBoundingClientRect();
+  if (!cur.isConnected || (!r.width && !r.height)) return cacher();
+  const w = bulle.offsetWidth, h = bulle.offsetHeight, m = 8;
+  let x = Math.min(Math.max(m, r.left - 10), innerWidth - w - m), y = r.bottom + 6;
+  if (y + h > innerHeight - m) y = r.top - h - 6;
+  y = Math.max(m, Math.min(y, innerHeight - h - m)); x = Math.max(m, x);
+  bulle.style.left = Math.round(x) + "px"; bulle.style.top = Math.round(y) + "px"; };
+ const montrer = (ic, pin) => { if (cur && cur !== ic) cur.setAttribute("aria-expanded", "false");
+  cur = ic; epingle = !!pin; bulle.textContent = texte(ic); bulle.hidden = false; bulle.classList.toggle("pin", epingle); ic.setAttribute("aria-expanded", "true"); placer(); };
+ function cacher(){ if (cur) cur.setAttribute("aria-expanded", "false"); cur = null; epingle = false; if (bulle) bulle.hidden = true; }
+ const traiter = () => { prevu = false;
+  for (const ic of icones) if (!ic.isConnected) { if (ic._sp) ic._sp.remove(); icones.delete(ic); if (ic === cur) cacher(); }
+  document.querySelectorAll("[data-aide]").forEach(el => {
+   let ic = [...el.children].find(c => c.classList.contains("cg-aide"));
+   if (!ic) { ic = document.createElement("button"); ic.type = "button"; ic.className = "cg-aide"; ic.setAttribute("aria-expanded", "false");
+    const sp = document.createElement("span"); sp.id = "cgAide" + (++n); sp.setAttribute("role", "tooltip"); depot.appendChild(sp);
+    ic._sp = sp; ic.setAttribute("aria-describedby", sp.id); el.appendChild(ic); icones.add(ic); }
+   const t = el.dataset.aide; if (ic._sp.textContent !== t) ic._sp.textContent = t;
+   const nom = "Aide" + (el.dataset.aideNom ? " : " + el.dataset.aideNom : ""); if (ic.getAttribute("aria-label") !== nom) ic.setAttribute("aria-label", nom);
+   if (ic === cur && bulle.textContent !== t) { bulle.textContent = t; placer(); } }); };
+ const prevoir = () => { if (!prevu) { prevu = true; requestAnimationFrame(traiter); } };
+ const init = () => {
+  bulle = document.createElement("div"); bulle.id = "cgBulle"; bulle.setAttribute("aria-hidden", "true"); bulle.hidden = true; document.body.appendChild(bulle);
+  depot = document.createElement("div"); depot.id = "cgAidesTxt"; depot.hidden = true; document.body.appendChild(depot);
+  traiter();
+  new MutationObserver(ms => { if (ms.some(m => m.target !== bulle && m.target !== depot && !(m.target.parentNode === depot))) prevoir(); })
+   .observe(document.body, {childList:true, subtree:true, attributes:true, attributeFilter:["data-aide"]});
+  const ici = e => e.target.closest && e.target.closest(".cg-aide");
+  document.addEventListener("pointerover", e => { const ic = ici(e); if (ic && e.pointerType === "mouse" && !epingle) montrer(ic, false); });
+  document.addEventListener("pointerout", e => { const ic = ici(e); if (ic && e.pointerType === "mouse" && ic === cur && !epingle && !ic.contains(e.relatedTarget) && document.activeElement !== ic) cacher(); });
+  document.addEventListener("focusin", e => { const ic = ici(e); if (ic && !epingle) montrer(ic, false); });
+  document.addEventListener("focusout", e => { const ic = ici(e); if (ic && ic === cur && !epingle && !ic.matches(":hover")) cacher(); });
+  document.addEventListener("click", e => { const ic = ici(e); if (!ic) return; e.preventDefault(); e.stopPropagation();
+   if (ic === cur && epingle) cacher(); else montrer(ic, true); }, true);
+  document.addEventListener("pointerdown", e => { if (cur && !ici(e)) cacher(); }, true);
+  addEventListener("keydown", e => { if (e.key === "Escape" && cur) { cacher(); e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  addEventListener("scroll", () => { if (cur) placer(); }, true); addEventListener("resize", () => { if (cur) placer(); });
+ };
+ if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+ return {traiter, cacher, ouverte:() => cur};
+})();
+
+(function(){ const s = document.createElement("style"); s.textContent = `
+#cgPanBtn{display:none}
+@media (min-width:761px){
+ #cgPanBtn{display:flex;align-items:center;justify-content:center;position:fixed;z-index:4;width:20px;height:48px;padding:0;border:1px solid #c5ccd6;border-left:0;border-radius:0 8px 8px 0;background:#fff;color:#3a4352;font-size:12px;line-height:1;box-shadow:2px 1px 6px rgba(0,0,0,.25);cursor:pointer;transition:left .2s ease}
+ #cgPanBtn:hover{background:#eef1f5;color:#1d2430}
+ #panel{transition:transform .2s ease,opacity .2s ease,visibility 0s linear 0s}
+ body.panelOff #panel{transform:translateX(calc(-100% - 24px));opacity:0;visibility:hidden;transition:transform .2s ease,opacity .2s ease,visibility 0s linear .2s}
+ #bar,#legend,#clock,#calc,#mapLeg,#undoMap,#redoMap,body>.cg-aller{transition:left .2s ease}
+ body.cg-sans-anim #panel,body.cg-sans-anim #cgPanBtn,body.cg-sans-anim #bar,body.cg-sans-anim #legend,body.cg-sans-anim #clock,body.cg-sans-anim #calc,body.cg-sans-anim #mapLeg,body.cg-sans-anim #undoMap,body.cg-sans-anim #redoMap,body.cg-sans-anim>.cg-aller{transition:none!important}
+}
+@media (prefers-reduced-motion:reduce){#cgPanBtn,#panel,#bar,#legend,#clock,#calc,#mapLeg,#undoMap,#redoMap{transition:none!important}}
+.cg-aide{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;min-height:0!important;margin:0 0 0 5px;padding:0;border:1px solid #9aa5b4;border-radius:50%;background:#fff;color:#5a6474;font:700 10.5px/1 system-ui,sans-serif;text-transform:none;letter-spacing:0;vertical-align:1px;cursor:help;flex:none;box-shadow:none}
+.cg-aide::before{content:"?"}
+.cg-aide:hover,.cg-aide[aria-expanded="true"]{background:#1d2430;border-color:#1d2430;color:#fff}
+#cgBulle{position:fixed;z-index:60;max-width:min(320px,calc(100vw - 16px));box-sizing:border-box;background:#1d2430;color:#fff;font:12.5px/1.4 system-ui,Segoe UI,Roboto,sans-serif;font-weight:400;text-transform:none;letter-spacing:0;padding:7px 10px;border-radius:7px;box-shadow:0 3px 14px rgba(0,0,0,.35);pointer-events:none;white-space:normal}
+#cgBulle[hidden]{display:none}
+@media (max-width:760px){
+ .cg-aide{width:22px;height:22px;font-size:13px;margin-left:6px}
+ .cg-aide::after{content:"";position:absolute;inset:-10px}
+ .cg-aide{position:relative}
+ #cgBulle{font-size:13.5px}
+}
+`; document.head.appendChild(s); })();

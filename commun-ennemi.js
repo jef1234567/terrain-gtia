@@ -21,7 +21,7 @@ CE.dateCourte = () => new Date().toLocaleString("fr-FR", {dateStyle:"short", tim
 /* ---------- téléphone : barre d'onglets en bas, feuille courte ---------- */
 CE.PHONE = () => matchMedia("(max-width:760px)").matches;
 CE.sheetPx = () => 56 + (document.body.classList.contains("sheet") ? Math.round(innerHeight*0.4) : 0);
-CE.fitPad = () => CE.PHONE() ? {left:10, right:10, top:150, bottom:CE.sheetPx() + 10} : {left:410, right:20, top:60, bottom:20};
+CE.fitPad = () => CE.PHONE() ? {left:10, right:10, top:150, bottom:CE.sheetPx() + 10} : {left:CG.panneauReplie() ? 20 : 410, right:20, top:60, bottom:20};
 // panes : [{key, label, icon, title?, activate?}] ; start : clé ouverte au départ. Sur PC : ne fait rien.
 // Définit window.openPane(k) et window.closeSheet() (mêmes noms que les anciennes pages).
 CE.navInit = (panes, start) => {

@@ -124,9 +124,7 @@ table.dv input{width:52px}
 #modal dt{font-weight:700;margin-top:8px}
 #modal dd{margin:2px 0 0 0}
 #toast{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;z-index:9;background:rgba(29,36,48,.94);color:#fff;font-size:13px;padding:8px 12px;border-radius:8px;max-width:min(420px,90vw);display:none}
-#panBtn{border-radius:8px}
 @media (min-width:761px){
- body.panelOff #panel{display:none}
  body.panelOff #bar,body.panelOff #calc,body.panelOff #clock{left:10px}
  .cg-coord{max-width:calc(100vw - 860px)}
 }
@@ -183,8 +181,8 @@ body.sheet{--sh:40vh}
 <div id="map"></div>
 <div id="panel">
  <header>
-  <h1>Ennemi <span class="fictif" title="Doctrine ennemie inventée pour le démonstrateur, à remplacer">DOCTRINE FICTIVE</span></h1>
-  <div class="small">Planification à froid ou conduite à chaud, sur le terrain de l'<a href="index.html" target="_blank">outil Terrain</a>. <a href="#" id="glossBtn">Glossaire</a> · <a href="app.html" target="_blank">Accueil</a></div>
+  <h1 data-aide="Planification à froid (l'ennemi attendu, ses axes, ses horaires) ou conduite à chaud (un contact : où est le reste, où chercher), sur le terrain de l'outil Terrain." data-aide-nom="outil Ennemi">Ennemi <span class="fictif" title="Doctrine ennemie inventée pour le démonstrateur, à remplacer">DOCTRINE FICTIVE</span></h1>
+  <div class="small"><a href="index.html" target="_blank">Outil Terrain</a> · <a href="#" id="glossBtn">Glossaire</a> · <a href="app.html" target="_blank">Accueil</a></div>
   <div class="seg" id="modeSeg" role="tablist" aria-label="Mode de l'outil">
    <button data-m="planification" role="tab" title="À froid : l'ennemi attendu, ses axes, ses horaires">Planification</button>
    <button data-m="conduite" role="tab" title="À chaud : un contact, où est le reste, où chercher">Conduite</button>
@@ -198,18 +196,15 @@ body.sheet{--sh:40vh}
 
  <!-- Terrain : ouverture, fichiers, coupures -->
  <div class="tab on" id="tab-terr">
-  <h2>Terrain</h2>
+  <h2 data-aide="La liste donne les zones analysées dans l'outil Terrain sur ce navigateur. Un fichier .json : terrain exporté par l'outil Terrain, ou travail ennemi enregistré (y compris les anciens fichiers prépa mission et conduite).">Terrain</h2>
   <div class="row"><select id="zoneSel" style="flex:1;min-width:0" aria-label="Zones de l'outil Terrain"></select><button class="btn main" id="zoneOpen">Ouvrir</button></div>
-  <div class="small">Zones analysées dans l'outil Terrain sur ce navigateur.</div>
   <div class="row"><button class="btn" id="impBtn" title="Fichier exporté par l'outil Terrain, ou travail ennemi (.json, y compris les anciens fichiers prépa mission et conduite)">Un fichier .json…</button><input type="file" id="imp" accept=".json,application/json" hidden>
    <button class="btn" id="demoBtn">Terrain de démonstration</button></div>
   <div id="refWarn"></div>
   <div id="terrInfo" class="small"></div>
-  <h2>Coupures du terrain</h2>
-  <div class="small">L'outil Ennemi ne coupe ni ne rétablit aucun ouvrage : cela se fait dans l'outil Terrain. Il subit les coupures du terrain ouvert.</div>
+  <h2 data-aide="L'outil Ennemi ne coupe ni ne rétablit aucun ouvrage : cela se fait dans l'outil Terrain. Il subit les coupures du terrain ouvert.">Coupures du terrain</h2>
   <div id="lstCoupures"></div>
-  <h2>Travail</h2>
-  <div class="small">Le travail (scénarios, unités, contacts, nos positions) est enregistré tout seul sur cet appareil, terrain par terrain.</div>
+  <h2 data-aide="Le travail (scénarios, unités, contacts, nos positions) est enregistré tout seul sur cet appareil, terrain par terrain.">Travail</h2>
   <div class="row"><button class="btn" id="exp2" title="Fichier ennemi-gtia version 3 (référence au terrain, sans le terrain)">Enregistrer (.json)</button><button class="btn" id="kml2">Export KML</button><button class="btn" id="newWork">Nouveau travail…</button></div>
  </div>
 
@@ -218,12 +213,11 @@ body.sheet{--sh:40vh}
   <div class="empty" id="saiVide">Ouvrez d'abord un terrain (onglet « Terrain »).</div>
   <div id="saiCorps" style="display:none">
   <div class="mode planification">
-   <h2>Scénario</h2>
+   <h2 data-aide="Un scénario = une hypothèse ; il peut compter plusieurs unités (par exemple trois compagnies). Chaque unité reprend l'heure et le mode d'action du scénario, sauf réglage propre.">Scénario</h2>
    <div class="row"><select id="scSel" style="flex:1;min-width:0" aria-label="Scénario"></select><button class="btn" id="scNew" title="Nouveau scénario vide">+ Nouveau</button><button class="btn" id="scDup" title="Copier ce scénario">Copier</button><button class="btn" id="scDel" title="Supprimer ce scénario">Supprimer</button></div>
    <div class="fld"><span>Nom</span><input type="text" id="scNom">
     <span>Mode d'action</span><select id="scMode"></select>
     <span>Heure de départ</span><input type="time" id="scH0"></div>
-   <div class="small">Un scénario = une hypothèse ; il peut compter plusieurs unités (par exemple trois compagnies). Chaque unité reprend l'heure et le mode d'action du scénario, sauf réglage propre.</div>
    <h2>Unités du scénario</h2>
    <div id="lstUnites"></div>
    <div class="row"><select id="uAddType" style="flex:1;min-width:0" aria-label="Unité type à ajouter"></select><button class="btn" id="uAdd">+ Unité</button></div>
@@ -239,9 +233,8 @@ body.sheet{--sh:40vh}
    <div class="row"><select id="cRef" style="flex:1;min-width:0" aria-label="Unité d'un scénario de planification"></select><button class="btn" id="cAddCon" title="Unité décrite dans un scénario de planification">+ Ennemi connu</button></div>
    <div id="cFiche"></div>
   </div>
-  <h2>Nos positions</h2>
+  <h2 data-aide="Se posent avec l'outil « Nos positions » au-dessus de la carte. Communes aux deux modes : l'ennemi évite ce qu'elles voient.">Nos positions</h2>
   <div id="lstAmis"></div>
-  <div class="small">Outil « Nos positions » au-dessus de la carte. Communes aux deux modes : l'ennemi évite ce qu'elles voient.</div>
   </div>
  </div>
 
@@ -259,14 +252,13 @@ body.sheet{--sh:40vh}
   <h2>Couches</h2>
   <div class="lay" id="lstCouches"></div>
   <div class="row">Fond <select id="base"><option value="ignplan">IGN plan</option><option value="ignortho">IGN photo</option><option value="osm">OSM</option><option value="esri">Photo monde (Esri)</option><option value="otm">Topo monde (OpenTopoMap)</option></select></div>
-  <div class="kbd"><b>Clavier</b> : 1 à 4 outils de la barre · Ctrl+Z annuler · Ctrl+Y rétablir · Suppr effacer le symbole ouvert · Échap fermer · Ctrl+F « Aller à »</div>
+  <div class="kbd"><b>Clavier</b> : 1 à 4 outils de la barre · Ctrl+Z annuler · Ctrl+Y rétablir · Suppr effacer le symbole ouvert · Échap fermer · P replier / afficher le panneau · Ctrl+F « Aller à »</div>
   <div class="kbd">Symboles posés : cliquez pour les modifier, faites-les glisser pour les déplacer.</div>
  </div>
 </div>
 
 <div id="bar">
  <div class="seg tools" id="tools"></div>
- <div class="seg hm-desk"><button id="panBtn" title="Masquer ou afficher le panneau">◀ Panneau</button></div>
  <div class="seg"><button id="undoBtn" title="Annuler la dernière action (Ctrl+Z)" disabled>↶<span class="undo-t"> Annuler</span></button><button id="redoBtn" title="Rétablir l'action annulée (Ctrl+Y)" disabled>↷</button></div>
  <div class="seg"><button id="terBtn" title="Afficher ou masquer les couleurs de mobilité du terrain pour la classe de l'unité choisie (vert praticable, orange ralenti, rouge impraticable)">Terrain</button></div>
  <div id="hint"></div>
@@ -286,15 +278,13 @@ body.sheet{--sh:40vh}
   <div id="dSeuils"></div>
   <h2>Délais et zones</h2>
   <div id="dDelais"></div>
-  <h2>Unités types</h2>
-  <div class="small">Modifiables dans le JSON avancé ci-dessous.</div>
+  <h2 data-aide="Modifiables dans le JSON avancé ci-dessous.">Unités types</h2>
   <div id="dTypes"></div>
   <details style="margin-top:10px" id="dAvance"><summary><b>Toute la doctrine (JSON, avancé)</b></summary>
    <textarea id="dJson" style="width:100%;height:260px;font:11px ui-monospace,Consolas,monospace" spellcheck="false"></textarea>
    <div class="row"><button class="btn" id="dApply">Appliquer le JSON</button></div>
   </details>
-  <div class="row"><button class="btn main" id="dReset">Revenir à la doctrine de référence</button></div>
-  <div class="small">Vos réglages sont une surcharge de la doctrine de référence (doctrine.js), enregistrée dans ce navigateur et jointe aux fichiers enregistrés.</div>
+  <div class="row"><button class="btn main" id="dReset">Revenir à la doctrine de référence</button><span data-aide="Vos réglages sont une surcharge de la doctrine de référence (doctrine.js), enregistrée dans ce navigateur et jointe aux fichiers enregistrés." data-aide-nom="réglages de doctrine"></span></div>
  </div>
 </div>
 
@@ -484,7 +474,7 @@ function dessinerCouches(){
  $("terBtn").classList.toggle("on", vis("ter"));
 }
 $("terBtn").onclick = () => { UI.couches.ter = !vis("ter"); dessinerCouches(); if (G) dessinerTerrain(); };
-$("panBtn").onclick = () => { const off = document.body.classList.toggle("panelOff"); $("panBtn").textContent = off ? "▶ Panneau" : "◀ Panneau"; legende(); };
+CG.panneau({cle:"ennemi", map, apres:() => legende()});   // panneau repliable sur ordinateur (chevron, touche P) ; la légende se recale
 
 /* ---------- terrain : cadre, routes, ouvrages et coupures, mobilité ---------- */
 const etatOuvrage = i => G.coupeIdx && G.coupeIdx[i] >= 0 ? (G.coupures[G.coupeIdx[i]].etat === "degrade" ? "degrade" : "coupe") : "intact";
