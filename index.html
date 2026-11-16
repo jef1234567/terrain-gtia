@@ -108,7 +108,7 @@ body.sheet{--sh:40vh}
 <button id="redoMap" disabled title="Rétablir l'action annulée (Ctrl+Y)">↷ Rétablir</button>
 <div id="panel">
  <h1>Analyse terrain GTIA – outil terrain <small style="font-weight:400;font-size:11px;color:#5a6474">version 10/11 c</small></h1>
- <div class="small" data-aide="Mobilité par arme, franchissements, goulets, couloirs et axes, couverts, intervisibilité. Données OpenStreetMap + relief mondial (~30 m)." data-aide-nom="outil terrain"><b>Seuils fictifs ou de seconde main</b>, modifiables en bas.</div>
+ <div class="small" data-aide="Mobilité par arme, franchissements, goulets, couloirs et axes, couverts, intervisibilité." data-aide-nom="outil terrain">Données OpenStreetMap + relief mondial (~30 m). <b>Seuils fictifs ou de seconde main</b>, modifiables en bas.</div>
  <div class="small" style="margin-top:4px">Étape suivante : l'outil Ennemi, modes <a href="ennemi.html?mode=planification" target="_blank">planification</a> et <a href="ennemi.html?mode=conduite" target="_blank">conduite</a><span data-aide="S'ouvre dans un nouvel onglet ; les zones analysées ici y apparaissent directement (boutons « Prépa → » et « Conduite → » dans la liste des zones)." data-aide-nom="outil Ennemi"></span></div>
 
  <h2>Zone (centrée sur la carte)</h2>
@@ -176,8 +176,8 @@ body.sheet{--sh:40vh}
  <h2 data-aide="Outil « Infos » : touchez un point de franchissement, puis Détruit, Bloqué ou Dégradé. Recalcul immédiat des goulets, couloirs A→B et zones coupées, sans réseau. Enregistré avec la zone et dans l'export .json.">Coupures d'ouvrages</h2>
  <div id="cutList" class="small" style="max-height:320px;overflow:auto"></div>
 
- <h2 data-aide="Une classe passe à gué si largeur ≤ largeur max ET profondeur ≤ profondeur max. Valeur absente : valeur supposée ci-dessous (prudente). Outil « Infos » : touchez un cours d'eau pour saisir sa largeur ou sa profondeur (renseignement, reconnaissance génie).">Franchissement des cours d'eau sans pont</h2>
- <div class="small"><b style="color:#c00">Valeurs fictives, à valider.</b></div>
+ <h2 data-aide="Une classe passe à gué si largeur ≤ largeur max ET profondeur ≤ profondeur max. Outil « Infos » : touchez un cours d'eau pour saisir sa largeur ou sa profondeur (renseignement, reconnaissance génie).">Franchissement des cours d'eau sans pont</h2>
+ <div class="small"><b style="color:#c00">Valeurs fictives, à valider.</b> Valeur absente : valeur supposée ci-dessous (prudente).</div>
  <div id="seuilsEau"></div>
  <div id="saisieEauList" class="small" style="max-height:220px;overflow:auto"></div>
 
