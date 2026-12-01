@@ -81,6 +81,7 @@ button.tool{text-align:left}
 button.tool.on,button.tool.on:hover{background:var(--ardoise);color:#fff;border-color:var(--ardoise)}
 .toolgrid{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:stretch;margin:6px 0}
 .toolgrid button:not(.tool){color:var(--gris)}
+.szgrid{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:stretch;margin:0 0 6px}   /* zone Division : outil sous-zone GTIA, hors de la grille outil + « Effacer » */
 #toolInfo{margin-top:6px;padding:6px 9px;background:var(--fond);border-radius:6px}
 .kbd{font-size:11.5px;color:var(--gris);margin-top:8px;line-height:1.6}
 
@@ -301,8 +302,8 @@ body.sheet{--sh:40vh}
   <button class="sec tool" data-tool="couloir">Couloir A→B</button><button class="sec" id="clearCl" title="Effacer tous les couloirs">✕ Effacer</button>
   <button class="sec tool" data-tool="obs">Point d'observation</button><button class="sec" id="clearObs" title="Effacer tous les points d'observation">✕ Effacer</button>
   <button class="sec tool" data-tool="vus">Qui voit ce point ?</button><button class="sec" id="clearVus" title="Effacer tous les points « qui voit »">✕ Effacer</button>
-  <button class="sec tool" data-tool="szone" id="szBtn" style="display:none" title="Zone Division : choisir une sous-zone et l'analyser à l'échelon GTIA">Sous-zone GTIA (zoom)</button><select id="szCote" style="display:none" title="Côté de la sous-zone"><option value="10">10 km</option><option value="15" selected>15 km</option><option value="20">20 km</option></select>
  </div>
+ <div class="szgrid" id="szLigne" style="display:none"><button class="sec tool" data-tool="szone" id="szBtn" title="Zone Division : choisir une sous-zone et l'analyser à l'échelon GTIA">Sous-zone GTIA (zoom)</button><select id="szCote" title="Côté de la sous-zone"><option value="10">10 km</option><option value="15" selected>15 km</option><option value="20">20 km</option></select></div>
  <div class="row" id="szRow" style="display:none"><button class="sec" id="szGo" disabled style="width:100%">Analyser la sous-zone à l'échelon GTIA (maille 100 m)</button></div>
  <div class="small">« ✕ Effacer » vide l'outil de sa ligne. Pour revenir sur la dernière action seulement : bouton « ↶ Annuler » sur la carte (ou Ctrl+Z).</div>
  <div id="toolInfo" class="small">Touchez une maille (explication par arme) ou un point (franchissement, point haut).</div>
@@ -1030,7 +1031,7 @@ function majClasses(){
 let DIV_OP = null;   // zone Division pour laquelle l'opacité du fond a déjà été réglée
 function majPanneauDiv(){
  const div = estDiv();
- for (const id of ["divH", "divBox", "szBtn", "szCote"]) $(id).style.display = div ? "" : "none";
+ for (const id of ["divH", "divBox", "szLigne"]) $(id).style.display = div ? "" : "none";
  for (const id of ["lay-corr", "lay-axe"]) $(id).closest("label").style.display = div ? "none" : "";   // remplacés par les couloirs et axes divisionnaires
  if (!div) { if (tool === "szone") document.querySelector('.tool[data-tool="info"]').click(); return; }
  // fond de mobilité plus transparent sur une zone de 120 km (une fois par zone ; le curseur reste libre)
@@ -1093,8 +1094,9 @@ $("szGo").onclick = () => {
  if (!SZ || !estDiv() || occupe() || ABORT) return;
  const c = SZ.c, cote = SZ.cote, nom = `${G.nom} – sous-zone ${CG.mgrs(c.lng, c.lat, 2)} (${cote} km)`, parent = {id:G.id, nom:G.nom, bbox:G.b};
  document.querySelector('.tool[data-tool="info"]').click();
- map.jumpTo({center:c}); $("echelon").value = "GTIA"; majEchelon();
- analyser({c:[c.lng, c.lat], size:cote, cell:100, nom, b:bboxFrom(c, cote*1000), t:Date.now(), parent});
+ const b = bboxFrom(c, cote*1000), pad = innerWidth > 760 && !$("panel").classList.contains("hidden") ? {top:60, bottom:60, left:Math.min(400, innerWidth/3), right:Math.min(400, innerWidth/3)} : 20;   // symétrique : le centre reste celui de la sous-zone
+ map.fitBounds([[b.w, b.s], [b.e, b.n]], {padding:pad, duration:0}); $("echelon").value = "GTIA"; majEchelon();   // vue cadrée sur la sous-zone
+ analyser({c:[c.lng, c.lat], size:cote, cell:100, nom, b, t:Date.now(), parent});
 };
 // sous-zone ouverte depuis une zone Division : rappel et retour à la zone parente
 function majParent(){
