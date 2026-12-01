@@ -1125,5 +1125,8 @@ function withDefaultsTerrain(p, echelon){
   else if (typeof p[k] === typeof r[k]) r[k] = p[k];
  } };
  fusion(r, p);
+ // réglages des produits de l'échelon Division (analyse-division.js, lot Terrain) : gardés tels quels sur une zone Division ;
+ // ils sont complétés et contrôlés par AD.parametres. Absents des défauts : une zone GTIA et la démonstration Division restent inchangées.
+ if (echelon === "DIV" && p && p.division && typeof p.division === "object" && !Array.isArray(p.division)) r.division = JSON.parse(JSON.stringify(p.division));
  return r;
 }
