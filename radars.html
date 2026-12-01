@@ -224,9 +224,9 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
   <div class="zt">Zone et masques <button class="btn" id="zoneChg" style="display:none">Changer de zone</button></div>
   <div class="zchoix">
   <div class="zmode">
-   <label><input type="radio" name="zm" value="terrain"> Zone terrain <span class="small">(zone de l'outil terrain : relief, forêts et bâti, maille fine ; radars du GTIA)</span></label>
+   <label><input type="radio" name="zm" value="terrain"> Zone terrain <span class="small">(zone de l'outil terrain : relief, forêts et bâti ; GTIA, maille fine, ou Division, 120 × 40 km à 500 m)</span></label>
    <div id="boxTerrain" class="row"><select id="zoneSel" style="flex:1;min-width:0"></select><button class="btn main" id="zoneOpen">Ouvrir</button>
-    <div class="small" style="flex-basis:100%">Zones analysées dans l'outil <a href="index.html">terrain</a> sur ce navigateur. Ou : <a href="#" id="demoBtn">le terrain de démonstration</a>.</div></div>
+    <div class="small" style="flex-basis:100%">Zones analysées dans l'outil <a href="index.html">terrain</a> sur ce navigateur. Ou : <a href="#" id="demoBtn">le terrain de démonstration</a> · <a href="#" id="demoDivBtn">la démonstration Division (120 × 40 km)</a>.</div></div>
    <label><input type="radio" name="zm" value="grande"> Grande zone <span class="small">(relief seul, 100 à 250 km ; radars longue portée)</span></label>
    <div id="boxGrande"><div class="row">Taille <select id="rdTaille"><option value="100">100 km</option><option value="150">150 km</option><option value="200" selected>200 km</option><option value="250">250 km</option></select> <span class="small" id="rdMaille"></span> <button class="btn main" id="rdLoad">Charger le relief ici</button></div>
     <div class="small">Placez le centre de la carte sur la région voulue, puis chargez le relief autour de ce centre.</div></div>
@@ -375,7 +375,7 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
 const $ = id => document.getElementById(id);
 /* ---------- vocabulaire ---------- */
 const GLOSS = {
- "Masques": "Ce qui cache la cible au radar. En « zone terrain » : le relief, les forêts et le bâti, comptés à une hauteur forfaitaire par type (comme l'intervisibilité de l'outil terrain), sur la maille fine de la zone. En « grande zone » : le relief seul, maille de 0,5 à 1,25 km, pour les radars longue portée.",
+ "Masques": "Ce qui cache la cible au radar. En « zone terrain » : le relief, les forêts et le bâti, comptés à une hauteur forfaitaire par type (comme l'intervisibilité de l'outil terrain), sur la maille de la zone (maille fine en GTIA ; 500 m en Division, où une forêt ou un bâti compte s'il couvre au moins la moitié de la maille). En « grande zone » : le relief seul, maille de 0,5 à 1,25 km, pour les radars longue portée.",
  "Horizon radar": "Distance maximale à laquelle un radar voit une cible, limitée par la courbure de la terre. Elle dépend de la hauteur de l'antenne et de celle de la cible. Calcul avec une terre « à 4/3 de son rayon » (réglable), usage courant pour tenir compte de la courbure des ondes.",
  "Cible": "Ce que l'on cherche à voir, à une hauteur au-dessus du sol : piéton, véhicule, drone, aéronef, obus. La cible suit le relief. Chaque radar a sa portée de détection par cible ; une cible absente de sa fiche n'est pas vue par ce radar.",
  "Vu / non vu": "Mailles où la cible choisie est vue par au moins un radar du réseau (bleu ; violet si plusieurs radars la voient).",
@@ -452,8 +452,12 @@ const num = (x, d = 1) => Number(x).toLocaleString("fr-FR", {maximumFractionDigi
 const status = (t, err) => { $("status").textContent = t; $("status").className = err ? "err" : ""; };
 const pos = ll => CG.position(ll);   // MGRS seul
 const dateCourte = () => new Date().toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"});
-const gCell = (d, lng, lat) => { const i = Math.floor((lng - d.b.w)/(d.b.e - d.b.w)*d.n), j = Math.floor((d.b.n - lat)/(d.b.n - d.b.s)*d.n); return (i < 0 || j < 0 || i >= d.n || j >= d.n) ? -1 : j*d.n + i; };
-const gLL = (d, c) => { const i = c % d.n, j = (c/d.n) | 0; return [d.b.w + (i + 0.5)/d.n*(d.b.e - d.b.w), d.b.n - (j + 0.5)/d.n*(d.b.n - d.b.s)]; };
+// grille de n colonnes sur ny lignes (ny = n hors Division) : maille c = j*n + i
+const nyDe = d => d.ny || d.n, NZ = () => Z ? Z.n*nyDe(Z) : 0, DIV = () => !!(Z && Z.echelon === "DIV");
+const gCell = (d, lng, lat) => { const ny = nyDe(d), i = Math.floor((lng - d.b.w)/(d.b.e - d.b.w)*d.n), j = Math.floor((d.b.n - lat)/(d.b.n - d.b.s)*ny); return (i < 0 || j < 0 || i >= d.n || j >= ny) ? -1 : j*d.n + i; };
+const gLL = (d, c) => { const i = c % d.n, j = (c/d.n) | 0; return [d.b.w + (i + 0.5)/d.n*(d.b.e - d.b.w), d.b.n - (j + 0.5)/nyDe(d)*(d.b.n - d.b.s)]; };
+// zoom de détail : plus large en Division (zone de 120 km)
+const zoomDetail = z => DIV() ? z - 2 : z;
 const fb = f => `<span class="fb fb-${esc(f || "inconnu")}" title="${esc(MR.FIAB[f] || "")}">${esc(f || "inconnu")}</span>`;
 const srcLien = v => v && v.src ? ` <a href="${esc(v.src)}" target="_blank" rel="noopener">source</a>` : "";
 const valTxt = (v, u) => v == null || v.v == null ? "inconnue" : num(v.v, 2) + (u ? " " + u : "");
@@ -536,7 +540,7 @@ function setImage(id, canvas, opacity, before){
  else { map.addSource(id, {type:"image", url, coordinates:coords});
   map.addLayer({id, type:"raster", source:id, paint:{"raster-opacity":opacity, "raster-resampling":"nearest", "raster-fade-duration":0}}, before); }
 }
-function canvasImg(w){ const c = document.createElement("canvas"); c.width = c.height = w; const g = c.getContext("2d"); return {c, g, im:g.createImageData(w, w)}; }
+function canvasImg(w, h){ h = h || w; const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); return {c, g, im:g.createImageData(w, h)}; }
 let popup = null;
 function openPopup(ll, content){ if (popup) popup.remove();
  popup = new maplibregl.Popup({closeOnClick:true, maxWidth:"340px"}).setLngLat(ll);
@@ -588,15 +592,15 @@ $("rdLoad").onclick = async () => {
 /* ---------- grille de calcul : zone terrain (relief, forêts, bâti) ou grande zone (relief seul) ---------- */
 function construireZ(){
  if (ZM === "terrain") { if (!G) return Z = null;
-  const n = G.n, N = n*n, H = new Float32Array(N), couv = new Float32Array(N), L = G.L;
-  for (let c = 0; c < N; c++) { const f = L.foret[c] >= 0.5 ? D.hauteur_foret_m : L.bati[c] >= 0.5 ? D.hauteur_bati_m : 0; couv[c] = f; H[c] = G.el[c] + f; }
-  return Z = {kind:"terrain", key:KEY, nom:G.nom, b:G.b, n, cell:G.cell, el:G.el, H, couv, ok:c => L.eau[c] < 0.5 && L.foret[c] < 0.5 && L.bati[c] < 0.5, tir:c => L.eau[c] < 0.5}; }
+  // zone GTIA ou Division (grille rectangulaire n × ny) : moteur-radar.js
+  return Z = Object.assign(MR.grilleTerrain(G, D), {key:KEY}); }
  if (!RD) return Z = null;
  const el = Float32Array.from(RD.el, v => Math.max(0, v));
  return Z = {kind:"grande", key:"grande", nom:RD.taille_km + " km autour de " + pos(RD.centre), b:RD.b, n:RD.n, cell:RD.cell, el, H:el, couv:null, ok:c => RD.el[c] > 1, tir:c => RD.el[c] > 1};
 }
 function masqueTexte(){
  if (!Z) return ZM === "terrain" ? "Masques : ouvrez une zone de l'outil terrain (relief, forêts et bâti)." : "Masques : chargez le relief de la grande zone (relief seul).";
+ if (DIV()) { const t = MR.tailleKm(Z); return `<b>Masques : relief + forêts (${num(D.hauteur_foret_m, 0)} m) + bâti (${num(D.hauteur_bati_m, 0)} m)</b>, hauteurs forfaitaires · maille ${num(Z.cell, 0)} m (forêt ou bâti compté sur au moins la moitié de la maille) · <b>zone Division</b> « ${esc(Z.nom)} » (${num(t.x)} × ${num(t.y)} km) · radars longue portée conseillés (Giraffe 1X, COBRA, GM400α ; Kredo-M1, Zoopark en mode Ennemi)`; }
  if (Z.kind === "terrain") return `<b>Masques : relief + forêts (${num(D.hauteur_foret_m, 0)} m) + bâti (${num(D.hauteur_bati_m, 0)} m)</b>, hauteurs forfaitaires · maille ${num(Z.cell, 0)} m · zone terrain « ${esc(Z.nom)} » (${num(Z.n*Z.cell/1000)} km)`;
  return `<b>Masques : relief seul</b> (forêts et bâti ignorés) · maille ${num(Z.cell/1000, 2)} km · grande zone ${esc(Z.nom)}`;
 }
@@ -632,11 +636,11 @@ const ignoreSuppose = r => r.camp === "ennemi" && r.statut === "suppose" && !D.e
 function* plancherEtapes(r, cibleId, i, tot){ const o = planchers(r, cibleId);
  if (o.s && !o.pl) { if (o.inc > 0) { const g = MR.enveloppeEtapes(Z, o.s, o.inc, optsCalc()); let x;
    while (!(x = g.next()).done) yield ["radar " + i + " / " + tot + ", " + x.value[0], (i - 1 + x.value[1])/(tot + 1)]; o.pl = x.value.pl; }
-  else o.pl = MR.boucher(MR.balayage(Z, o.s, optsCalc()), Z.n);
+  else o.pl = MR.boucher(MR.balayage(Z, o.s, optsCalc()), Z.n, nyDe(Z));
   CACHE.set(o.k, o.pl); if (CACHE.size > 80) CACHE.delete(CACHE.keys().next().value); }
  yield ["radar " + i + " / " + tot, i/(tot + 1)]; return o; }
 function* couvertureEtapes(m = MODE){
- const cib = cibleCour(), list = postes(m), info = [], pls = [], N = Z.n*Z.n, a = Z.cell*Z.cell/1e6;
+ const cib = cibleCour(), list = postes(m), info = [], pls = [], N = NZ(), a = Z.cell*Z.cell/1e6;
  const apercu = m === MODE ? sitesApercu() : [], tot = list.length + apercu.length; let i = 0;
  const un = function* (r){ return yield* plancherEtapes(r, cib.id, ++i, tot); };
  for (const r of list) { if (ignoreSuppose(r)) { info.push({r, f:fiche(r.type), s:null, ignore:true, vuKm2:0, porteeKm2:0, pct:0}); continue; }
@@ -649,10 +653,10 @@ function* couvertureEtapes(m = MODE){
 }
 /* ---------- mode Contre-batterie (lot 3) : planchers des radars pour le projectile du système, puis trajectoires (moteur-radar.js) ---------- */
 // coordonnées de maille (décimales) d'un point, hors de la grille possible
-const fij = ll => ({fi:(ll[0] - Z.b.w)/(Z.b.e - Z.b.w)*Z.n, fj:(Z.b.n - ll[1])/(Z.b.n - Z.b.s)*Z.n});
-const llIJ = (fi, fj) => [Z.b.w + fi/Z.n*(Z.b.e - Z.b.w), Z.b.n - fj/Z.n*(Z.b.n - Z.b.s)];
+const fij = ll => ({fi:(ll[0] - Z.b.w)/(Z.b.e - Z.b.w)*Z.n, fj:(Z.b.n - ll[1])/(Z.b.n - Z.b.s)*nyDe(Z)});
+const llIJ = (fi, fj) => [Z.b.w + fi/Z.n*(Z.b.e - Z.b.w), Z.b.n - fj/nyDe(Z)*(Z.b.n - Z.b.s)];
 function* cbEtapes(){
- const sys = sysCour(), proj = sys.projectile, list = postes("cb"), info = [], pls = [], idx = [], N = Z.n*Z.n, a = Z.cell*Z.cell/1e6; let i = 0;
+ const sys = sysCour(), proj = sys.projectile, list = postes("cb"), info = [], pls = [], idx = [], N = NZ(), a = Z.cell*Z.cell/1e6; let i = 0;
  for (const r of list) { const f = fiche(r.type), cp = MR.cibleProjectile(f, proj);
   if (ignoreSuppose(r)) { info.push({r, f, s:null, ignore:true, inc:incertDe(r)}); continue; }
   if (!cp) { info.push({r, f, s:null, sansProj:true, inc:incertDe(r)}); continue; }
@@ -703,12 +707,15 @@ function recalculer(){ clearTimeout(reseauT); reseauT = setTimeout(async () => {
 
 /* ---------- mode Ennemi : itinéraires défilés (moteur-radar.js ; mobilité du moteur terrain en zone terrain) ---------- */
 const itinAB = () => ET.ennemi.itin || (ET.ennemi.itin = {A:null, B:null});
-const sigItin = () => JSON.stringify([sigMasques(), D.cible, D.ennemi.arme, D.ennemi.penalite, Z && Z.kind === "grande" ? D.mobilite_simple[D.ennemi.arme] : null, itinAB(), RESEAU && RESEAU.vuKm2, G && Z && Z.kind === "terrain" ? (G.coupures || []).length : 0]);
-function grapheItin(){ const k = D.ennemi.arme; return Z.kind === "terrain" ? MR.grapheTerrain(k) : MR.grapheGrille(Z, D.mobilite_simple[k] || MR.MOBILITE_SIMPLE[k]); }
+// armes de l'itinéraire : celles de la zone terrain (3 en Division : pas de fantassin), toutes en grande zone ; arme réglée absente → roue
+const armesItin = () => Z && Z.kind === "terrain" && G ? armes() : ARMS;
+const armeItin = () => armesItin().includes(D.ennemi.arme) ? D.ennemi.arme : "roue";
+const sigItin = () => JSON.stringify([sigMasques(), D.cible, armeItin(), D.ennemi.penalite, Z && Z.kind === "grande" ? D.mobilite_simple[D.ennemi.arme] : null, itinAB(), RESEAU && RESEAU.vuKm2, G && Z && Z.kind === "terrain" ? (G.coupures || []).length : 0]);
+function grapheItin(){ const k = armeItin(); return Z.kind === "terrain" ? MR.grapheTerrain(k) : MR.grapheGrille(Z, D.mobilite_simple[k] || MR.MOBILITE_SIMPLE[k]); }
 function* itinEtapes(R = RESEAU){
  const it = itinAB(), a = gCell(Z, it.A[0], it.A[1]), b = gCell(Z, it.B[0], it.B[1]);
- const r = yield* MR.itinerairesEtapes(grapheItin(), a, b, R.cnt, {penalite:D.ennemi.penalite, n:Z.n, rmax:Math.max(3, Math.round(500/Z.cell))});
- return Object.assign(r, {arme:D.ennemi.arme, cible:R.cible, sig:sigItin(), kind:Z.kind, date:dateCourte()});
+ const r = yield* MR.itinerairesEtapes(grapheItin(), a, b, R.cnt, {penalite:D.ennemi.penalite, n:Z.n, ny:nyDe(Z), rmax:Math.max(3, Math.round(500/Z.cell))});
+ return Object.assign(r, {arme:armeItin(), cible:R.cible, sig:sigItin(), kind:Z.kind, date:dateCourte()});
 }
 function itinRecalc(){ clearTimeout(itinT); itinT = setTimeout(async () => { itinT = null; const it = itinAB();
  if (!ENN() || !Z || !it.A || !it.B || !RESEAU || RESEAU.mode !== "ennemi") { ITIN = null; renderAll(); results(); drawUI(); return; }
@@ -788,8 +795,8 @@ async function chercher(){
  if (!gab) return status(`${f.nom} ne voit pas la cible « ${cib.nom} » : choisissez un autre type ou une autre cible.`, true);
  delete gab.c;
  let deja = null;
- if (D.recherche.complement && postes().length) { for (let t = 0; t < 600 && (reseauT || EN_COURS.has("reseau")); t++) await new Promise(r => setTimeout(r, 50)); const W = (Z.n*Z.n + 31) >> 5; deja = new Uint32Array(W);
-  if (RESEAU) for (let c = 0; c < Z.n*Z.n; c++) if (RESEAU.cnt[c]) deja[c >> 5] |= 1 << (c & 31); }
+ if (D.recherche.complement && postes().length) { for (let t = 0; t < 600 && (reseauT || EN_COURS.has("reseau")); t++) await new Promise(r => setTimeout(r, 50)); const W = (NZ() + 31) >> 5; deja = new Uint32Array(W);
+  if (RESEAU) for (let c = 0; c < NZ(); c++) if (RESEAU.cnt[c]) deja[c >> 5] |= 1 << (c & 31); }
  status("Recherche des meilleurs emplacements…"); $("rchBtn").disabled = true;
  try { const t0 = performance.now();
   const r = await executer("recherche", MR.rechercheEtapes(Z, gab, cib.h_m, {k:D.refraction_k, couvert:optsCalc().couvert, nb:D.recherche.nb, deja}), "Recherche");
@@ -815,13 +822,13 @@ const COL = {vu:[37, 99, 235], vu2:[109, 40, 217], neuf:[22, 163, 74], trou:[220
 const rgb = c => "rgb(" + c.join(",") + ")";
 // peint une couche maille par maille ; avec « contour », l'image est agrandie (2 à 4 pixels par maille) et chaque plage de couleur
 // reçoit un liseré plus sombre : limites nettes entre vu, trou, défilé… même à travers l'opacité
-function peindre(id, fn, contour){ const n = Z.n, A = canvasImg(n); fn(A.im.data);
- const s = contour ? Math.min(4, Math.floor(1200/n)) : 1;
+function peindre(id, fn, contour){ const n = Z.n, ny = nyDe(Z), A = canvasImg(n, ny); fn(A.im.data);
+ const s = contour ? Math.min(4, Math.floor(1200/Math.max(n, ny))) : 1;
  if (s < 2) { A.g.putImageData(A.im, 0, 0); return setImage(id, A.c, +$("op").value, "ring"); }
- const W = n*s, B = canvasImg(W), d = A.im.data, o = B.im.data;
+ const W = n*s, B = canvasImg(W, ny*s), d = A.im.data, o = B.im.data;
  const same = (a, b) => d[a] === d[b] && d[a+1] === d[b+1] && d[a+2] === d[b+2] && d[a+3] === d[b+3];
- for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = (j*n + i)*4; if (!d[k+3]) continue;
-  const bN = j === 0 || same(k, k - n*4), bS = j === n - 1 || same(k, k + n*4), bW = i === 0 || same(k, k - 4), bE = i === n - 1 || same(k, k + 4);
+ for (let j = 0; j < ny; j++) for (let i = 0; i < n; i++) { const k = (j*n + i)*4; if (!d[k+3]) continue;
+  const bN = j === 0 || same(k, k - n*4), bS = j === ny - 1 || same(k, k + n*4), bW = i === 0 || same(k, k - 4), bE = i === n - 1 || same(k, k + 4);
   for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const q = ((j*s + y)*W + i*s + x)*4;
    if ((y === 0 && !bN) || (y === s - 1 && !bS) || (x === 0 && !bW) || (x === s - 1 && !bE)) { o[q] = d[k]*0.5; o[q+1] = d[k+1]*0.5; o[q+2] = d[k+2]*0.5; o[q+3] = 255; }
    else { o[q] = d[k]; o[q+1] = d[k+1]; o[q+2] = d[k+2]; o[q+3] = d[k+3]; } } }
@@ -835,11 +842,11 @@ function renderAll(){
  if (!mapReady) return; markers.forEach(m => m.remove()); markers = [];
  if (!Z) { ["frame", "ring", "ringP", "itin", "itinVu", "traj"].forEach(s => map.getSource(s).setData(FC([]))); visibility(); return; }
  map.getSource("frame").setData(lineFeat(ring(Z.b)));
- const R = RESEAU, n = Z.n, N = n*n;
+ const R = RESEAU, n = Z.n, ny = nyDe(Z), N = n*ny;
  const vueRch = ST.vue.startsWith("top:") || ST.vue === "plan";
  peindre("heat", im => { if (!vueRch || !RCH || RCH.key !== Z.key || !RCH.gainKm2) return; let mx = 0; for (const v of RCH.gainKm2) if (v > mx) mx = v; if (!mx) return; const h = RCH.sp;
   RCH.cands.forEach((c, k) => { const v = RCH.gainKm2[k]; if (v <= 0) return; const col = heat(v/mx), i0 = (c % n) - (c % n) % h, j0 = ((c/n) | 0) - ((c/n) | 0) % h;
-   for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < h; dx++) { const i = i0 + dx, j = j0 + dy; if (i < n && j < n) setPx(im, j*n + i, col, 205); } }); });
+   for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < h; dx++) { const i = i0 + dx, j = j0 + dy; if (i < n && j < ny) setPx(im, j*n + i, col, 205); } }); });
  peindre("vu", im => { if (!R || R.cnt.length !== N) return; const tr = $("lay-trous").checked, sel = ST.trou != null && R.trous ? R.trous.lab : null;
   if (R.mode === "cb") { if (!CBR || CBR.manque || CBR.cb.classe.length !== N) return; const P = COL_CB[CBR.vue], K = CBR.cb.classe;   // positions de tir par classe
    for (let c = 0; c < N; c++) { const k = K[c]; if (!k || (k === 1 && !tr)) continue; setPx(im, c, P[k], k === 4 ? 120 : 215); } return; }
@@ -939,7 +946,7 @@ $("couSeg").querySelectorAll("button").forEach(b => b.onclick = () => { ST.couch
 function tableTest(c){
  const f = fiche(D.type_pose), rows = [];
  for (const cb of BIB.cibles) { const s = MR.site(f, {orient_deg:D.recherche.orient_deg, antenne_m:null}, cb.id, c); if (!s) continue;
-  const pl = MR.boucher(MR.balayage(Z, s, optsCalc()), Z.n); let v = 0, pr = 0; for (let k = 0; k < pl.length; k++) if (pl[k] !== Infinity) { pr++; if (pl[k] <= cb.h_m) v++; } const km2 = v*Z.cell*Z.cell/1e6;
+  const pl = MR.boucher(MR.balayage(Z, s, optsCalc()), Z.n, nyDe(Z)); let v = 0, pr = 0; for (let k = 0; k < pl.length; k++) if (pl[k] !== Infinity) { pr++; if (pl[k] <= cb.h_m) v++; } const km2 = v*Z.cell*Z.cell/1e6;
   rows.push(`<tr><td>${esc(cb.nom)} <span class="small">${num(cb.h_m)} m</span></td><td>${num(km2, 0)} km²<div class="small">${num(pr ? v/pr*100 : 0, 0)} % de ce qui est dans sa portée</div></td><td>${num(s.max_m/1000)} km${s.connue ? "" : ` <abbr title="Portée de détection inconnue pour cette cible : portée maximale du radar (optimiste).">?</abbr>`}</td></tr>`); }
  return rows.length ? `<table class="hor"><tr><th>Cible</th><th>Surface vue</th><th>Portée</th></tr>${rows.join("")}</table>` : `<div class="empty">Ce radar ne voit aucune des cibles de la bibliothèque.</div>`;
 }
@@ -1003,9 +1010,9 @@ function resultsEnnemi(H){
  else if (!ITIN || itinT || EN_COURS.has("itin")) H.push(`<div class="empty">Calcul en cours…</div>`);
  else if (ITIN.manque) H.push(`<div class="warn">${esc(ITIN.manque)}</div>`);
  else {
-  const pied = (D.ennemi.arme === "fantassin") !== (cib.id === "pieton");
+  const pied = (ITIN.arme === "fantassin") !== (cib.id === "pieton");
   H.push(`<div class="small">${esc(ARME(ITIN.arme))}, cible « ${esc(cib.nom)} » (${num(cib.h_m)} m) · une minute sous vue radar compte pour <b>${ITIN.penalite}</b> min${ITIN.penalite === 1 ? " (pénalité nulle)" : ""}.</div>`);
-  if (pied) H.push(`<div class="warn">La cible choisie (${esc(cib.nom.toLowerCase())}) ne correspond pas à l'arme (${esc(ARME(ITIN.arme).toLowerCase())}) : choisissez « ${D.ennemi.arme === "fantassin" ? "Piéton" : "Véhicule"} » pour un résultat juste.</div>`);
+  if (pied) H.push(`<div class="warn">La cible choisie (${esc(cib.nom.toLowerCase())}) ne correspond pas à l'arme (${esc(ARME(ITIN.arme).toLowerCase())}) : choisissez « ${ITIN.arme === "fantassin" ? "Piéton" : "Véhicule"} » pour un résultat juste.</div>`);
   if (ITIN.simplifie) H.push(`<div class="warn">Grande zone : mobilité SIMPLIFIÉE, relief seul (ni routes, ni forêts, ni cours d'eau, ni ouvrages) ; vitesse et pente maximale fictives (onglet « 2. Itinéraire »).</div>`);
   if (ITIN.deplaceA || ITIN.deplaceB) H.push(`<div class="small">${ITIN.deplaceA ? "Départ" : ""}${ITIN.deplaceA && ITIN.deplaceB ? " et arrivée" : ITIN.deplaceB ? "Arrivée" : ""} sur un terrain impraticable pour cette arme : maille praticable la plus proche utilisée.</div>`);
   if (ITIN.identiques) H.push(`<div class="small"><b>Le plus défilé est le même chemin que le plus rapide</b>${ITIN.penalite === 1 ? " (pénalité nulle)" : " : aucun détour ne réduit assez le temps sous vue"}.</div>`);
@@ -1043,12 +1050,12 @@ function resultsCB(H){
    <span class="small">${t.classe === 1 ? (isFinite(t.marge) ? "Marge : " + num(t.marge, 0) + " m sous le plancher" : "hors de la portée des radars" + (isFinite(t.dSurveillee_m) ? ", à " + km(t.dSurveillee_m/1000) + " km de la zone surveillée" : "")) : "vue " + num(t.tVu, 1) + " s"}${t.horsZone ? " · <b>trajectoire en partie hors de la zone (non évaluée)</b>" : ""}${X.visee !== "azimut" ? " · " + km(t.distance_m/1000) + " km de " + (X.visee === "radar" ? "notre radar" : "l'objectif") : ""} · sol à ${num(Z.el[t.c], 0)} m</span>
    <div class="small">${expliquerTir(t.c)}</div></div>`)); }
  else H.push(`<div class="empty">Aucune position de tir ne peut atteindre ${X.visee === "azimut" ? "cette portée" : "l'objectif"} avec ce système.</div>`);
- if (ST.tir != null && ST.tir < Z.n*Z.n && !X.cb.tops.some(t => t.c === ST.tir)) { const k2 = X.cb.classe[ST.tir];
+ if (ST.tir != null && ST.tir < NZ() && !X.cb.tops.some(t => t.c === ST.tir)) { const k2 = X.cb.classe[ST.tir];
   H.push(`<h2>Position choisie</h2><div class="card sel" data-tir="${ST.tir}"><div class="t">${pos(gLL(Z, ST.tir))} <span class="cls cls-${k2}">${esc(clsTxt(k2, v))}</span></div><div class="small">${expliquerTir(ST.tir)}</div></div>`); }
  H.push(`<div class="small" style="margin-top:8px">${Z.kind === "terrain" ? "Maille " + num(Z.cell, 0) + " m ; forêts et bâti à hauteur forfaitaire." : "Maille " + num(Z.cell/1000, 2) + " km : petits obstacles, forêts et bâti ignorés."} ${LIMITES_CB}</div>`);
  H.push("</div>"); return H.join("");
 }
-function choisirTir(c){ ST.tir = c; renderAll(); results(); saveWork(); if (PHONE()) { if (window.openPane && document.body.classList.contains("sheet")) openPane("res"); } else ouvrirOnglet("res"); flyTo(gLL(Z, c), Z.kind === "terrain" ? 12 : 9); }
+function choisirTir(c){ ST.tir = c; renderAll(); results(); saveWork(); if (PHONE()) { if (window.openPane && document.body.classList.contains("sheet")) openPane("res"); } else ouvrirOnglet("res"); flyTo(gLL(Z, c), Z.kind === "terrain" ? zoomDetail(12) : 9); }
 function poserObj(p){ if (!Z) return; memo(); ET.cb[vueCB()].obj = [p[0], p[1]]; if (viseeCour() === "azimut") { D.cb[vueCB() === "ennemi" ? "visee_ennemi" : "visee_ami"] = "objectif"; saveD(); montrerReglages(); } ST.tir = null; changer(); majObj(); }
 function majObj(){ const o = ET.cb[vueCB()].obj; if ($("cbObjInfo")) $("cbObjInfo").innerHTML = o ? pos(o) : "<i>non posé</i>"; }
 function results(){
@@ -1063,7 +1070,7 @@ function results(){
  body.querySelectorAll("[data-couche]").forEach(a => a.onclick = e => { e.preventDefault(); ST.couche = a.dataset.couche; $("lay-floor").checked = true; visibility(); saveWork(); });
  body.querySelectorAll(".card[data-itin]").forEach(c => c.onclick = e => { if (e.target.closest("[data-tr]")) return; ST.itin = c.dataset.itin; renderAll(); results(); saveWork();
   const x = ITIN && ITIN[ST.itin]; if (x && map.fitBounds) { const xs = x.coords.map(p => p[0]), ys = x.coords.map(p => p[1]); map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], {padding:fitPad(), duration:0, maxZoom:14}); } });
- body.querySelectorAll("[data-tr]").forEach(d => d.onclick = () => { const [g, i] = d.dataset.tr.split(":"), t = ITIN[g].troncons[+i]; ST.itin = g; renderAll(); results(); flyTo([(t.de[0] + t.a[0])/2, (t.de[1] + t.a[1])/2], Z.kind === "terrain" ? 14 : 11); });
+ body.querySelectorAll("[data-tr]").forEach(d => d.onclick = () => { const [g, i] = d.dataset.tr.split(":"), t = ITIN[g].troncons[+i]; ST.itin = g; renderAll(); results(); flyTo([(t.de[0] + t.a[0])/2, (t.de[1] + t.a[1])/2], Z.kind === "terrain" ? zoomDetail(14) : 11); });
  body.querySelectorAll(".card[data-tir]").forEach(c => c.onclick = () => choisirTir(+c.dataset.tir));
  body.querySelectorAll(".card[data-tirall]").forEach(c => c.onclick = () => { ST.tir = null; renderAll(); results(); });
  body.querySelectorAll("[data-poseici]").forEach(b => b.onclick = () => { const r = ajouterRadar(ST.test, D.type_pose, D.recherche.orient_deg); if (r) { ST.test = null; ST.vue = "reseau"; changer(); } });
@@ -1131,7 +1138,7 @@ function onMapClick(ll){
  const f = fiche(D.type_pose), cib = cibleCour(), s = MR.site(f, {orient_deg:D.recherche.orient_deg}, cib.id, c);
  let txt = `<b>${esc(f.nom)}, ${esc(cib.nom.toLowerCase())}</b><br>`;
  if (!s) txt += "Ce radar ne voit pas cette cible.";
- else { const pl = MR.boucher(MR.balayage(Z, s, optsCalc()), Z.n); let v = 0, pr = 0; for (let k = 0; k < pl.length; k++) if (pl[k] !== Infinity) { pr++; if (pl[k] <= cib.h_m) v++; } const km2 = v*Z.cell*Z.cell/1e6;
+ else { const pl = MR.boucher(MR.balayage(Z, s, optsCalc()), Z.n, nyDe(Z)); let v = 0, pr = 0; for (let k = 0; k < pl.length; k++) if (pl[k] !== Infinity) { pr++; if (pl[k] <= cib.h_m) v++; } const km2 = v*Z.cell*Z.cell/1e6;
   txt += `Surface vue : <b>${num(km2, 0)} km²</b> (${num(pr ? v/pr*100 : 0, 0)} % de ce qui est dans sa portée, dans la zone)<br>Sol à ${num(Z.el[c], 0)} m. Tableau par cible dans « Résultats ».`; }
  const d = document.createElement("div"); d.className = "small"; d.innerHTML = txt + `<div class="row"><button class="btn" data-x="pose">Poser ici</button></div>`;
  d.querySelector("[data-x=pose]").onclick = () => { const r = ajouterRadar(p, D.type_pose, D.recherche.orient_deg); if (r) { ST.test = null; ST.vue = "reseau"; closePopup(); changer(); } };
@@ -1156,16 +1163,22 @@ function montrerReglages(){
  $("poseSel").innerHTML = ENN() ? opt(ennemis(), D.type_pose_ennemi) : CB() ? opt(typesCB(vueCB()), D.type_pose_cb[vueCB()]) : opt(amis(), D.type_pose); $("rchType").innerHTML = opt(amis(), D.recherche.type);
  $("poseInfo").innerHTML = infoType(fiche(typePose()));
  $("ennStatut").value = D.ennemi.statut; $("ennIncert").value = D.ennemi.incert_m; $("ennSupp").checked = !!D.ennemi.supposes;
- $("itArme").innerHTML = (typeof ARMS !== "undefined" ? ARMS : Object.keys(MR.MOBILITE_SIMPLE).filter(k => k[0] !== "_")).map(k => `<option value="${k}" ${k === D.ennemi.arme ? "selected" : ""}>${esc(ARME(k))}</option>`).join("");
+ optionsArme();
  const ip = MR.PENALITES.indexOf(D.ennemi.penalite); $("itPen").value = String(ip >= 0 ? ip : 5);
  $("itPenTxt").innerHTML = D.ennemi.penalite === 1 ? "Pénalité nulle : une minute sous vue radar compte pour une minute ; le plus défilé est alors le plus rapide." : `Une minute sous la vue d'un radar ennemi compte pour <b>${D.ennemi.penalite} minutes</b> dans le choix du plus défilé <abbr title="${esc(GLOSS["Itinéraire défilé"])}">?</abbr>`;
  mobInfo();
- $("rchOrient").value = D.recherche.orient_deg; $("rchNb").value = String(D.recherche.nb); $("rchCompl").checked = !!D.recherche.complement;
+ $("rchOrient").value = D.recherche.orient_deg; optionsNb(); $("rchCompl").checked = !!D.recherche.complement;
  $("rchOrRow").style.display = (MR.val(fiche(D.recherche.type).secteur_deg) || 360) < 360 ? "" : "none";
  $("kRef").value = D.refraction_k; $("hForet").value = D.hauteur_foret_m; $("hBati").value = D.hauteur_bati_m; $("couvChk").checked = !!D.couvert;
  $("rdTaille").value = String(D.taille_km); infoMaille(); infoCible();
  const f = fiche(D.recherche.type); $("rchInfo").innerHTML = f ? `Horizon en terrain plat (antenne ${valTxt(f.antenne_m, "m")}, cible ${num(cibleCour().h_m)} m) : ${num(MR.horizonKm(MR.val(f.antenne_m) || 0, cibleCour().h_m, D.refraction_k))} km.` : "";
 }
+// armes de l'itinéraire défilé selon la zone (pas de fantassin en Division)
+function optionsArme(){ $("itArme").innerHTML = armesItin().map(k => `<option value="${k}" ${k === armeItin() ? "selected" : ""}>${esc(ARME(k))}</option>`).join(""); }
+// nombre de radars du plan : 1 à 6 ; en Division (réseau de niveau division, front de 120 km), aussi 8, 10 et 12
+function optionsNb(){ const L = [1, 2, 3, 4, 5, 6].concat(DIV() || D.recherche.nb > 6 ? [8, 10, 12] : []), el = $("rchNb");
+ if (el.options.length !== L.length) el.innerHTML = L.map(x => `<option>${x}</option>`).join("");
+ el.value = String(D.recherche.nb); }
 // réglages du mode Contre-batterie (onglet « 2. Tir ») : système (valeurs sourcées, portées modifiables), angle, direction, temps vu minimal
 function montrerCB(opt){
  const v = vueCB(), sy = sysCour(), camp = v === "ennemi" ? "ami" : "ennemi", L = Object.keys(MR.SYSTEMES).filter(k => k[0] !== "_" && MR.SYSTEMES[k].camp === camp).map(k => MR.systeme(k, D.cb.saisies));
@@ -1254,7 +1267,7 @@ function drawUI(){
  document.querySelectorAll("input[name=zm]").forEach(r => r.checked = r.value === ZM);
  $("boxTerrain").style.display = ZM === "terrain" ? "" : "none"; $("boxGrande").style.display = ZM === "grande" ? "" : "none"; $("boxCouv").style.display = ZM === "terrain" ? "" : "none";
  $("masque").innerHTML = masqueTexte(); $("masque").className = ZM === "grande" ? "grande" : "";
- drawModes(); mobInfo();
+ drawModes(); mobInfo(); optionsNb(); optionsArme();
  const z0 = [!!Z, ZM === "terrain" ? "Ouvrir une zone de l'outil terrain (en haut du panneau)" : "Charger le relief de la grande zone (en haut du panneau)"], it = itinAB();
  const vi = CB() ? viseeCour() : null;
  const ok = CB() ? [z0, [postes().length > 0, vueCB() === "ennemi" ? "Poser les radars de contre-batterie ennemis repérés ou supposés (Zoopark, Aistyonok…)" : "Poser notre radar de contre-batterie (COBRA) et l'orienter"],
@@ -1274,7 +1287,7 @@ let zoneChoix = false;
 $("zoneChg").onclick = () => { zoneChoix = !zoneChoix; drawUI(); };
 /* bandeau de navigation commun (navigation.js) : nom de la zone ouverte ; calcul en cours = confirmation avant de quitter */
 function majNav(){ if (!window.NAV || !Z) return;
- if (Z.kind === "terrain") NAV.zone(G.nom, KEY && KEY.startsWith("zone:") ? KEY.slice(5) : null);
+ if (Z.kind === "terrain") NAV.zone(G.nom, KEY && KEY.startsWith("zone:") ? KEY.slice(5) : null, G.echelon);
  else NAV.zone("Grande zone (relief) · " + RD.taille_km + " km", null); }   // l'identifiant de la zone terrain courante n'est pas écrasé
 if (window.NAV) NAV.occupe = () => EN_COURS.size > 0 || !!reseauT || !!itinT || $("busy").classList.contains("on");
 /* panneau de commande unique, repliable (PC) : état mémorisé */
@@ -1285,7 +1298,7 @@ try { if (localStorage.getItem(PAN_K) === "1" && !PHONE()) document.body.classLi
 function fitData(){ if (Z && map.fitBounds) map.fitBounds([[Z.b.w, Z.b.s], [Z.b.e, Z.b.n]], {padding:fitPad(), duration:0}); }
 async function choisirZone(m, cadrer){
  ZM = m; closePopup(); if (m === "terrain" && !G) await ouvrirZoneCourante(true);
- construireZ(); zoneChoix = false; majNav(); RESEAU = null; ITIN = null; CBR = null; ST.trou = null; if (ST.tir != null && Z && ST.tir >= Z.n*Z.n) ST.tir = null; await chargerReseau(); drawUI(); if (cadrer) fitData(); listeRadars(); renderAll(); results(); recalculer(); saveWork();
+ construireZ(); zoneChoix = false; majNav(); RESEAU = null; ITIN = null; CBR = null; ST.trou = null; if (ST.tir != null && Z && ST.tir >= NZ()) ST.tir = null; await chargerReseau(); drawUI(); if (cadrer) fitData(); listeRadars(); renderAll(); results(); recalculer(); saveWork();
 }
 document.querySelectorAll("input[name=zm]").forEach(r => r.onchange = () => choisirZone(r.value, true));
 function ouvrirOnglet(k){ const b = document.querySelector(`.tabs button[data-tab="${k}"]`); if (b) b.click(); }
@@ -1313,7 +1326,7 @@ async function listerZones(){
  try { const db = await terrainDB(); ZONES = await new Promise((res, rej) => { const rq = db.transaction("zones").objectStore("zones").getAll(); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }); }
  catch(e) { ZONES = []; }
  ZONES.sort((a, b) => (b.t || 0) - (a.t || 0));
- $("zoneSel").innerHTML = ZONES.length ? ZONES.map(z => `<option value="${esc(z.id)}">${esc(z.nom)} – ${esc(z.date || "")}</option>`).join("") : `<option value="">Aucune zone : analysez-en une dans l'outil terrain</option>`;
+ $("zoneSel").innerHTML = ZONES.length ? ZONES.map(z => `<option value="${esc(z.id)}">${esc(z.nom)} – ${esc(z.date || "")}${z.echelon === "DIV" ? " (Division)" : ""}</option>`).join("") : `<option value="">Aucune zone : analysez-en une dans l'outil terrain</option>`;
  $("zoneOpen").disabled = !ZONES.length;
 }
 $("zoneOpen").onclick = () => { const z = ZONES.find(x => x.id === $("zoneSel").value); if (z) ouvrir({format:"terrain-gtia-zone", zone:z}); };
@@ -1324,10 +1337,12 @@ async function ouvrir(terr){
  TERR = terr; status("Calcul du terrain…"); if (window.closeSheet) closeSheet();
  try {
   if (terr.format === "terrain-gtia-zone") await calculerZoneEtapes(terr.zone, undefined, (t, f) => { status("Calcul du terrain : " + t.toLowerCase() + " (" + Math.round(f*100) + " %)…"); });
+  else if (terr.echelon === "DIV") {   // fichier Division (v4) : même calcul que chargerTerrain, par étapes (pas de gel de la page)
+   await calculerZoneEtapes(terr, undefined, (t, f) => { status("Calcul du terrain Division : " + t.toLowerCase() + " (" + Math.round(f*100) + " %)…"); }); terr.parametres = P; }
   else G = chargerTerrain(terr);   // fichier exporté (v2 ou v3) : même calcul ; P = paramètres du fichier complétés par défaut (moteur)
   KEY = terrainKey(TERR);
   if (KEY.startsWith("zone:")) { try { localStorage.setItem(ZC, KEY.slice(5)); } catch(e) {} if ($("zoneSel")) $("zoneSel").value = KEY.slice(5); }
-  status(`Terrain « ${G.nom} » : ${num(G.n*G.cell/1000)} km, maille ${G.cell} m. ` + CG.fondPourZone(G.b, $("base")));
+  status(`Terrain « ${G.nom} » : ${tailleTerrain()}, maille ${G.cell} m. ` + CG.fondPourZone(G.b, $("base")));
   await choisirZone("terrain", true);
  } catch(e) { console.error(e); status("Échec : " + e.message, true); }
 }
@@ -1336,9 +1351,14 @@ async function ouvrirZoneCourante(sansChoix){
  if (!z) { status("Aucune zone enregistrée : analysez-en une dans l'outil terrain, ou ouvrez le terrain de démonstration.", true); return; }
  TERR = {format:"terrain-gtia-zone", zone:z}; status("Calcul du terrain…");
  try { await calculerZoneEtapes(z, undefined, (t, f) => status("Calcul du terrain : " + t.toLowerCase() + " (" + Math.round(f*100) + " %)…")); KEY = terrainKey(TERR);
-  status(`Terrain « ${G.nom} » : ${num(G.n*G.cell/1000)} km, maille ${G.cell} m.`); if (!sansChoix) await choisirZone("terrain", true); }
+  status(`Terrain « ${G.nom} » : ${tailleTerrain()}, maille ${G.cell} m.`); if (!sansChoix) await choisirZone("terrain", true); }
  catch(e) { console.error(e); status("Échec : " + e.message, true); G = null; }
 }
+// taille de la zone terrain ouverte : « 20 km » (GTIA) ou « 120 × 40 km, Division »
+const tailleTerrain = () => G.echelon === "DIV" ? `${num(G.n*G.cell/1000)} × ${num((G.ny || G.n)*G.cell/1000)} km, Division` : `${num(G.n*G.cell/1000)} km`;
+$("demoDivBtn").onclick = async e => { e.preventDefault(); status("Chargement de la démonstration Division (2,6 Mo)…");
+ try { const r = await fetch("terrain-div-demo.json"); if (!r.ok) throw new Error("fichier absent"); await ouvrir(await r.json()); }
+ catch(err) { status("Démonstration Division indisponible (" + err.message + ").", true); } };
 $("demoBtn").onclick = async e => { e.preventDefault(); status("Chargement du terrain de démonstration…");
  try { const r = await fetch("terrain-demo.json"); if (!r.ok) throw new Error("fichier absent"); ouvrir(await r.json()); }
  catch(err) { status("Terrain de démonstration indisponible (" + err.message + ").", true); } };
@@ -1418,7 +1438,7 @@ function listeTexteCB(){
 const mgrsLL = ll => CG.mgrs(ll[0], ll[1]), ptDoc = ll => ll ? {lonlat:[ll[0], ll[1]], mgrs:mgrsLL(ll)} : null;
 const nomDans = (r, L) => (r.camp === "ennemi" ? "E" : "R") + (L.indexOf(r) + 1) + (r.camp === "ennemi" && r.statut === "suppose" ? "?" : "") + (r.nom ? " " + r.nom : "");
 function refZone(){
- if (Z.kind === "terrain") return {type:"terrain", terrain:{id:G.id, nom:G.nom, date:G.date || "", empreinte:MR.empreinteTerrain(G), bbox:{w:G.b.w, e:G.b.e, s:G.b.s, n:G.b.n}, n:G.n, maille_m:G.cell}};
+ if (Z.kind === "terrain") return {type:"terrain", terrain:MR.refTerrain(G)};   // Division : echelon, nx, ny en plus
  return {type:"grande", grande:{centre:RD.centre, taille_km:RD.taille_km, b:RD.b, n:RD.n, cell:RD.cell, date:RD.date, el:RD.el}}; }
 const parRadar = (R, L) => R.info.map(x => ({radar:x.r.id, nom:nomDans(x.r, L), type:x.r.type, compte:!x.ignore && !x.hors && !!x.s, vu_km2:x.vuKm2 != null ? x.vuKm2 : null, dans_portee_km2:x.porteeKm2 != null ? x.porteeKm2 : null,
  portee_km:x.s ? x.s.max_m/1000 : null, portee_connue:x.s ? x.s.connue : null, ne_voit_pas:!x.s && !x.ignore && !x.hors, non_compte:!!x.ignore}));
@@ -1474,6 +1494,7 @@ function poserImport(){ const A = ATT; ATT = null; ET = JSON.parse(JSON.stringif
  majMode(); drawTools(); montrerReglages();
  for (const L of [ET.ami.radars, ET.ennemi.radars, ET.cb.ennemi.radars, ET.cb.ami.radars]) for (const r of L) { const m = /^r(\d+)$/.exec(r.id || ""); if (m) nextId = Math.max(nextId, +m[1] + 1); else r.id = "r" + (nextId++); }
  const av = A.avert.slice(); if (A.zone.type === "terrain" && A.zone.terrain.empreinte && MR.empreinteTerrain(G) !== A.zone.terrain.empreinte) av.push("le terrain a changé depuis l'export (coupure, saisie d'eau ou paramètres) : résultats recalculés sur le terrain actuel");
+ if (A.zone.type === "terrain" && (A.zone.terrain.echelon === "DIV") !== (G.echelon === "DIV")) av.push("le fichier a été fait sur une zone " + (A.zone.terrain.echelon === "DIV" ? "Division" : "GTIA") + " et la zone ouverte est une zone " + (G.echelon === "DIV" ? "Division" : "GTIA"));
  if (A.zone.type === "terrain" && !A.zone.terrain.id && A.zone.terrain.nom && G.nom !== A.zone.terrain.nom) av.push("zone terrain du fichier « " + A.zone.terrain.nom + " » : posé sur « " + G.nom + " »");
  const n = ET.ami.radars.length + ET.ennemi.radars.length + ET.cb.ennemi.radars.length + ET.cb.ami.radars.length;
  MSG_IMPORT = ["Travail importé « " + A.nom + " » : " + n + " radar" + (n > 1 ? "s" : "") + ", résultats recalculés." + (av.length ? " Attention : " + av.join(" ; ") + "." : ""), av.length > 0];
@@ -1512,7 +1533,7 @@ navInit([
   {key:"aff", label:"Affichage", icon:"👁️", activate:() => ouvrirOnglet("aff")}
 ], "terr");
 CG.tuto("radars", "Radars : comment faire", [
-  "Choisissez la zone : « Zone terrain » (relief, forêts, bâti ; radars du GTIA) ou « Grande zone » (relief seul ; radars longue portée).",
+  "Choisissez la zone : « Zone terrain » (relief, forêts, bâti ; zone GTIA, ou zone Division de 120 × 40 km à 500 m) ou « Grande zone » (relief seul ; radars longue portée).",
   "Choisissez la cible (piéton, véhicule, drone, aéronef…) et le radar à poser ; touchez la carte pour le poser. Mélangez les types.",
   "Lisez la couverture cumulée, les trous du réseau et le plancher de détection (bouton « Plancher »).",
   "« 2. Chercher » propose les meilleurs emplacements et un plan à N radars ; « Ajouter au réseau » les pose.",

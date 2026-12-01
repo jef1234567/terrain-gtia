@@ -81,8 +81,9 @@ CE.listerZones = async () => {
 CE.ZC = "terrain-gtia-zone-courante";
 CE.zoneCourante = () => { try { return localStorage.getItem(CE.ZC); } catch(e) { return null; } };
 // nom : nom de la zone, affiché dans le bandeau de navigation commun (navigation.js, NAV.zone), qui mémorise aussi la zone
-CE.memoriserZoneCourante = (id, nom) => { try { localStorage.setItem(CE.ZC, id); } catch(e) {}
- if (typeof window !== "undefined" && window.NAV && typeof NAV.zone === "function") NAV.zone(nom != null ? nom : null, id); };
+// echelon : "DIV" pour une zone Division (le bandeau grise alors l'outil Implantation), absent en GTIA
+CE.memoriserZoneCourante = (id, nom, echelon) => { try { localStorage.setItem(CE.ZC, id); } catch(e) {}
+ if (typeof window !== "undefined" && window.NAV && typeof NAV.zone === "function") NAV.zone(nom != null ? nom : null, id, echelon); };
 
 /* ---------- travail en cours (IndexedDB « terrain-gtia-travail », magasin « travaux ») ---------- */
 CE.travDB = () => new Promise((res, rej) => { const r = indexedDB.open("terrain-gtia-travail", 1);

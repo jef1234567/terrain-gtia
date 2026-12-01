@@ -41,19 +41,22 @@ a.tool .go{margin-top:auto;padding-top:6px;color:var(--rouge-f);font-weight:600;
 </head>
 <body>
 <div class="hero"><div class="in">
- <div class="marque"><i></i>Aide à l'analyse · niveau GTIA</div>
+ <div class="marque"><i></i>Aide à l'analyse · niveaux GTIA et Division</div>
  <h1>Terrain GTIA</h1>
- <div class="sub">Quatre outils qui partagent la même zone : on analyse le terrain une fois, puis on l'exploite pour l'ennemi, les radars et l'implantation des chars.</div>
+ <div class="sub">Quatre outils qui partagent la même zone : on analyse le terrain une fois, puis on l'exploite pour l'ennemi, les radars et l'implantation des chars. Deux échelons : GTIA (zone de 10 à 50 km) et Division (120 × 40 km, sur ordinateur).</div>
  <div class="fictif">Démonstrateur · valeurs de doctrine fictives</div>
 </div></div>
 <main>
  <div class="grille">
-  <a class="tool" href="index.html"><div class="h"><span class="n">1</span><b>Terrain</b></div><span class="d">Analyser une zone : mobilité par classe (chenillé, roue, logistique, fantassin), franchissements, couverts, vues. Produit le fichier terrain.</span><span class="go">Ouvrir →</span></a>
+  <a class="tool" href="index.html"><div class="h"><span class="n">1</span><b>Terrain</b></div><span class="d">Analyser une zone : mobilité par classe (chenillé, roue, logistique, fantassin), franchissements, couverts, vues. Produit le fichier terrain. En Division : couloirs, axes d'approche, obstacles majeurs, fuseaux de brigade, sous-zone GTIA.</span><span class="go">Ouvrir →</span></a>
   <a class="tool" href="ennemi.html"><div class="h"><span class="n">2</span><b>Ennemi</b></div><span class="d">Planification (à froid) : axes attendus et horaires de passage. Conduite (à chaud) : après un contact, où est le reste et quelles zones survoler.</span><span class="go">Ouvrir →</span></a>
   <a class="tool" href="radars.html"><div class="h"><span class="n">3</span><b>Radars</b></div><span class="d">Ami : couverture de notre réseau et ses trous. Ennemi : zones et itinéraires défilés. Contre-batterie : d'où nos tirs sont repérés. Bibliothèque en sources ouvertes.</span><span class="go">Ouvrir →</span></a>
-  <a class="tool" href="implantation.html"><div class="h"><span class="n">4</span><b>Implantation (chars)</b></div><span class="d">Où placer un char pour avoir le plus de champ de tir utile, d'après le terrain.</span><span class="go">Ouvrir →</span></a>
+  <a class="tool" href="implantation.html"><div class="h"><span class="n">4</span><b>Implantation (chars)</b></div><span class="d">Où placer un char pour avoir le plus de champ de tir utile, d'après le terrain. Échelon GTIA seulement.</span><span class="go">Ouvrir →</span></a>
  </div>
  <div class="flux"><b>Enchaînement :</b> Terrain → Ennemi / Radars / Implantation. Dans chaque outil, le bandeau du haut permet de passer à un autre sur la même zone.</div>
+ <div class="note" id="noteDiv">
+  <p><b>Échelon Division</b> (sur ordinateur) : dans l'outil Terrain, rubrique Zone, choisir « Division » : zone de 120 km de front sur 40 km de profondeur, maille de 500 m, classes chenillé, roue et logistique (pas de fantassin), données OpenStreetMap allégées et relief mondial. Les outils <b>Terrain</b>, <b>Ennemi</b> et <b>Radars</b> s'ouvrent sur la même zone Division ; l'outil <b>Implantation</b> reste à l'échelon GTIA (ouvrir une sous-zone GTIA depuis l'outil Terrain). Une démonstration synthétique est fournie (lien « la démonstration Division », rubrique « Zones enregistrées » de l'outil Terrain). Les valeurs de doctrine de cet échelon sont fictives, à vérifier.</p>
+ </div>
  <button id="inst" class="btn main">Installer l'application sur cet appareil</button>
  <div class="note">
   <p><b>Installer sur Android :</b> ouvrez cette page dans Chrome, menu ⋮ puis « Installer l'application » (ou « Ajouter à l'écran d'accueil »). Les outils s'ouvrent ensuite comme une application, même sans réseau ; seul le fond de carte demande une connexion.</p>

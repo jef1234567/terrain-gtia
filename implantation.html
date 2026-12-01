@@ -600,10 +600,12 @@ function decZone(z){ const f = z.faits; if (z.format === "terrain-gtia" || !f ||
 function terrainDB(){ return new Promise((res, rej) => { const r = indexedDB.open("terrain-gtia", 1);
  r.onupgradeneeded = () => r.result.createObjectStore("zones", {keyPath:"id"});   // même structure que l'outil terrain
  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
-let ZONES = [];
+let ZONES = [], ZONES_DIV = [];
 async function listerZones(){
  try { const db = await terrainDB(); ZONES = await new Promise((res, rej) => { const rq = db.transaction("zones").objectStore("zones").getAll(); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }); }
  catch(e) { ZONES = []; }
+ // pas d'échelon Division dans cet outil (zone de 120 × 40 km, maille 500 m) : seules les zones GTIA sont proposées
+ ZONES_DIV = ZONES.filter(z => infoZone(z).echelon === "DIV"); ZONES = ZONES.filter(z => infoZone(z).echelon !== "DIV");
  ZONES.sort((a, b) => (b.t || 0) - (a.t || 0));
  $("zoneSel").innerHTML = ZONES.length ? ZONES.map(z => `<option value="${esc(z.id)}">${esc(z.nom)} – ${esc(z.date || "")}</option>`).join("") : `<option value="">Aucune zone : analysez-en une dans l'outil terrain</option>`;
  $("zoneOpen").disabled = !ZONES.length;
@@ -614,10 +616,13 @@ $("zoneOpen").onclick = () => ouvrirZone($("zoneSel").value);
 
 /* ---------- terrain pour les chars : zone courante de l'outil terrain ---------- */
 const ZC = "terrain-gtia-zone-courante";
+let MSG_DIV = "";   // message à joindre à l'ouverture (zone courante Division écartée)
 const zoneCourante = () => { try { return localStorage.getItem(ZC); } catch(e) { return null; } };
 const terrainKey = t => t.format === "terrain-gtia-zone" ? "zone:" + t.zone.id : "fichier:" + (t.nom || "?");
 let KEY = null;
 function ouvrir(terr){
+ if ((terr.format === "terrain-gtia-zone" ? terr.zone && terr.zone.echelon : terr.echelon) === "DIV") {   // zone Division : refusée
+  status("Zone Division (120 × 40 km, maille 500 m) : l'outil Implantation ne travaille qu'à l'échelon GTIA. Ouvrez une sous-zone GTIA depuis l'outil Terrain.", true); return; }
  TERR = terr; status("Calcul du terrain…"); if (window.closeSheet) closeSheet();
  setTimeout(async () => {
   try {
@@ -626,7 +631,7 @@ function ouvrir(terr){
    G.H = surfaceHeights(); KEY = terrainKey(TERR); RES.char = null; ST.char.test = null; ST.char.vue = "top:0";
    if (KEY.startsWith("zone:")) { try { localStorage.setItem(ZC, KEY.slice(5)); } catch(e) {} if ($("zoneSel")) $("zoneSel").value = KEY.slice(5); }
    zoneChoix = false; if (window.NAV) NAV.zone(G.nom, KEY.startsWith("zone:") ? KEY.slice(5) : null);
-   status(`Terrain « ${G.nom} » : ${num(G.n*G.cell/1000)} km, maille ${G.cell} m.`);
+   status(MSG_DIV + `Terrain « ${G.nom} » : ${num(G.n*G.cell/1000)} km, maille ${G.cell} m.`); MSG_DIV = "";
    restaurerChars().then(() => { if (MODE === "char") { fitData(); renderAll(); } results(); drawUI(); });
    if (MODE === "char") { fitData(); renderAll(); } results(); drawUI();
   } catch(e) { console.error(e); status("Échec : " + e.message, true); }
@@ -634,6 +639,9 @@ function ouvrir(terr){
 }
 async function ouvrirZoneCourante(){
  if (G) return; const want = new URLSearchParams(location.search).get("zone") || zoneCourante(), z = ZONES.find(x => x.id === want) || ZONES[0];
+ const div = ZONES_DIV.some(x => x.id === want);   // zone courante Division : on prend la zone GTIA la plus récente, en le disant
+ if (!z && div) { status("La zone courante est une zone Division : l'outil Implantation ne travaille qu'à l'échelon GTIA. Ouvrez une sous-zone GTIA depuis l'outil Terrain (outil « Sous-zone GTIA »).", true); return; }
+ if (div) MSG_DIV = "La zone courante est une zone Division, sans outil Implantation : zone GTIA la plus récente ouverte. ";
  if (!z) { status("Aucune zone enregistrée : analysez-en une dans l'outil terrain, ou ouvrez le terrain de démonstration.", true); return; }
  ouvrir({format:"terrain-gtia-zone", zone:z});
 }

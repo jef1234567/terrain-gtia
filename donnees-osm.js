@@ -4,11 +4,14 @@
    Script classique chargé avant le script principal d'index.html : même portée globale. */
 /* ---------- relief (tuiles Terrarium) ---------- */
 const DZ = 12;
-function gpx(lon, lat){
- const n = 256 * 2 ** DZ, r = lat*Math.PI/180;
+// niveau de zoom des tuiles de relief de l'échelon Division : ≈ 50 m par pixel en France, assez pour des altitudes prises tous les 250 m
+// (maille de 500 m), 16 fois moins de tuiles qu'au niveau 12 sur 120 × 40 km
+const DZ_DIV = 11;
+function gpx(lon, lat, z){
+ const n = 256 * 2 ** (z || DZ), r = lat*Math.PI/180;
  return [(lon+180)/360*n, (1 - Math.log(Math.tan(r) + 1/Math.cos(r))/Math.PI)/2*n];
 }
-function loadTile(x, y){
+function loadTile(x, y, z){
  return new Promise((res, rej) => {
   const im = new Image(); im.crossOrigin = "anonymous";
   im.onload = () => { const c = document.createElement("canvas"); c.width = c.height = 256;
@@ -16,11 +19,13 @@ function loadTile(x, y){
   const to = setTimeout(() => { im.src = ""; rej(new Error("tuile de relief " + x + "/" + y + " : pas de réponse en 30 s")); }, 30000);
   im.onerror = () => { clearTimeout(to); rej(new Error("tuile de relief " + x + "/" + y + " refusée ou injoignable")); };
   const ok = im.onload; im.onload = () => { clearTimeout(to); ok(); };
-  im.src = TERR.replace("{z}", DZ).replace("{x}", x).replace("{y}", y);
+  im.src = TERR.replace("{z}", z || DZ).replace("{x}", x).replace("{y}", y);
  });
 }
-async function loadDEM(b, prog){
- const [x0, y0] = gpx(b.w, b.n), [x1, y1] = gpx(b.e, b.s);
+// z : niveau de zoom des tuiles (défaut DZ = 12, ≈ 30 m ; DZ_DIV pour l'échelon Division)
+async function loadDEM(b, prog, z){
+ z = z || DZ;
+ const [x0, y0] = gpx(b.w, b.n, z), [x1, y1] = gpx(b.e, b.s, z);
  const tiles = new Map(), list = [];
  for (let tx = Math.floor(x0/256)-1; tx <= Math.floor(x1/256)+1; tx++)
   for (let ty = Math.floor(y0/256)-1; ty <= Math.floor(y1/256)+1; ty++) list.push([tx, ty]);
@@ -28,7 +33,7 @@ async function loadDEM(b, prog){
  const worker = async () => {                       // 8 téléchargements simultanés au plus, 3 essais par tuile
   while (next < list.length && !failed) {
    const [tx, ty] = list[next++]; let d = null, e0;
-   for (let a = 0; a < 3 && !d; a++) { arretSi(); try { d = await loadTile(tx, ty); } catch(e) { e0 = e; await pause(2000*(a+1)); } }
+   for (let a = 0; a < 3 && !d; a++) { arretSi(); try { d = await loadTile(tx, ty, z); } catch(e) { e0 = e; await pause(2000*(a+1)); } }
    if (!d) { failed = new Error("relief indisponible (" + e0.message + ", 3 essais). Vérifier la connexion puis « Reprendre »"); throw failed; }
    tiles.set(tx + "," + ty, d); done++; if (prog) prog(done, list.length);
   }
@@ -36,7 +41,7 @@ async function loadDEM(b, prog){
  await Promise.all(Array.from({length:Math.min(8, list.length)}, worker));
  const px = (xi, yi) => { const d = tiles.get(Math.floor(xi/256) + "," + Math.floor(yi/256)); if (!d) return NaN;
   const k = ((yi & 255)*256 + (xi & 255))*4; return d[k]*256 + d[k+1] + d[k+2]/256 - 32768; };
- return (lon, lat) => { let [x, y] = gpx(lon, lat); x -= 0.5; y -= 0.5;
+ return (lon, lat) => { let [x, y] = gpx(lon, lat, z); x -= 0.5; y -= 0.5;
   const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
   return px(xi,yi)*(1-fx)*(1-fy) + px(xi+1,yi)*fx*(1-fy) + px(xi,yi+1)*(1-fx)*fy + px(xi+1,yi+1)*fx*fy; };
 }
@@ -79,11 +84,37 @@ node["highway"="motorway_junction"];
 node["railway"="level_crossing"];
 node["ford"="yes"];
 `;
-const osmQuery = bb => `[out:json][timeout:90][maxsize:536870912][bbox:${bb}];(   // demande modeste : mieux acceptée par un serveur chargé
-${OSM_FILTRES});out geom;`;
+/* Profil « structurant » de l'échelon Division (maille 500 m) : seulement ce qui compte à cette échelle.
+   Autoroutes, routes principales (trunk, primary) et secondaires (secondary), avec leurs bretelles ; voies ferrées (rail) ;
+   rivières et canaux (avec les rivières dessinées en surface, pour la largeur mesurée) ; plans d'eau et réservoirs ; forêts ;
+   zones bâties (habitat, industrie, commerce) ; trait de côte (mer) ; échangeurs autoroutiers (points de franchissement).
+   Pas de routes tertiaires, de dessertes, de pistes, de ruisseaux, de haies, de prairies, de vignes, de marais, de passages à niveau ni de gués.
+   Les mares et bassins (water=pond…) restent : l'expression de filtre d'Overpass qui les exclurait n'a pas pu être essayée sur un vrai serveur ;
+   à la maille de 500 m ils ne pèsent presque rien (part d'eau de la maille). */
+const OSM_FILTRES_DIV = `way["highway"~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link)$"];
+way["railway"="rail"];
+way["waterway"~"^(river|canal|riverbank)$"];
+way["natural"="coastline"];
+way["natural"~"^(water|wood)$"];
+way["landuse"~"^(forest|residential|industrial|commercial|retail|reservoir)$"];
+relation["natural"~"^(water|wood)$"];
+relation["waterway"="riverbank"];
+relation["landuse"~"^(forest|residential|industrial|commercial|reservoir)$"];
+node["highway"="motorway_junction"];
+`;
+/* Profils de téléchargement : filtres Overpass, version de cache (une requête différente = des tuiles différentes en cache) et taille des tuiles.
+   Tuiles DIV de 20 km : la requête structurante est bien plus légère que la requête complète ; 121 × 41 km (zone et marge de 500 m) = 6 × 2 tuiles d'environ 20 km.
+   Taille non éprouvée sur les vrais serveurs (le conteneur de développement ne les atteint pas) : à ajuster si les serveurs refusent. */
+const PROFILS_OSM = {
+ complet:{nom:"complet", ver:OSM_VER, filtres:OSM_FILTRES, tuile_m:10500, seuil_m:21500},
+ structurant:{nom:"structurant", ver:"d1", filtres:OSM_FILTRES_DIV, tuile_m:21000, seuil_m:22000}
+};
+const profilOSM = p => typeof p === "string" ? PROFILS_OSM[p] || PROFILS_OSM.complet : p || PROFILS_OSM.complet;
+const osmQuery = (bb, profil) => `[out:json][timeout:90][maxsize:536870912][bbox:${bb}];(   // demande modeste : mieux acceptée par un serveur chargé
+${profilOSM(profil).filtres});out geom;`;
 // requête de contrôle légère : mêmes objets, mais seulement leur nombre (quelques octets en retour)
-const osmControle = bb => `[out:json][timeout:30][bbox:${bb}];(
-${OSM_FILTRES});out count;`;
+const osmControle = (bb, profil) => `[out:json][timeout:30][bbox:${bb}];(
+${profilOSM(profil).filtres});out count;`;
 const bbStr = b => [b.s, b.w, b.n, b.e].map(v => v.toFixed(5)).join(",");
 // erreur réseau ou serveur, en clair
 function texteErreur(e, delai){
@@ -122,7 +153,7 @@ function ovpEnvoi(srv, q, delai, info, sig){
    s'est trompé (échec compté) et la tuile complète est demandée au serveur qui a répondu.
    Si aucun autre serveur ne peut confirmer, la réponse vide est gardée à la fin des tours, avec un avertissement. */
 async function overpass(q, onRetry, bbox, opt){
- opt = opt || {}; const sig = opt.signal, tuile = opt.tuile || "", dern = new Map();
+ opt = opt || {}; const sig = opt.signal, tuile = opt.tuile || "", dern = new Map(), profil = opt.profil;
  const verif = () => { arretSi(); if (sig && sig.aborted) throw new Error("téléchargement interrompu"); };
  let vide = null, last = null;
  for (let tour = 0; tour < OVP_DELAIS.length; tour++) {
@@ -136,7 +167,7 @@ async function overpass(q, onRetry, bbox, opt){
    try {
     if (vide && bbox) {
      OVP.etat = "tuile vide d'après le serveur " + vide.nom + " : contrôle auprès du serveur " + srv.nom;
-     const c = await ovpEnvoi(srv, osmControle(bbStr(bbox)), Math.min(delai, 45), info, sig), t = c[0] && c[0].tags;
+     const c = await ovpEnvoi(srv, osmControle(bbStr(bbox), profil), Math.min(delai, 45), info, sig), t = c[0] && c[0].tags;
      const nb = t ? +t.total || 0 : c.length;
      OVP.echecs[srv.u] = 0;
      if (!nb) { OVP.echecs[vide.u] = 0; return []; }      // vide confirmé : personne n'a échoué
@@ -212,20 +243,26 @@ function mergeOSM(parts){
  }
  return [...m.values()];
 }
-const tilesOf = b => { // une seule requête jusqu'à 20 km, sinon tuiles d'environ 10 km
- const wM = distM([b.w, (b.n+b.s)/2], [b.e, (b.n+b.s)/2]), k = wM > 21500 ? Math.ceil(wM/10500 - 0.05) : 1, t = [];
- for (let j = 0; j < k; j++) for (let i = 0; i < k; i++)
-  t.push({s:b.s + (b.n-b.s)*j/k, n:b.s + (b.n-b.s)*(j+1)/k, w:b.w + (b.e-b.w)*i/k, e:b.w + (b.e-b.w)*(i+1)/k});
+/* découpage en tuiles : une seule requête jusqu'à seuil_m (21,5 km en profil complet), sinon tuiles d'environ tuile_m.
+   Zone carrée (GTIA) : k × k tuiles, k calculé sur la largeur, comme avant le socle Division (mêmes tuiles, même cache).
+   Zone rectangulaire (Division) : kx tuiles sur la largeur et ky sur la hauteur, chacune calculée sur sa dimension. */
+const tilesOf = (b, profil) => {
+ const pr = profilOSM(profil), T = pr.tuile_m, nb = m => m > pr.seuil_m ? Math.ceil(m/T - 0.05) : 1;
+ const wM = distM([b.w, (b.n+b.s)/2], [b.e, (b.n+b.s)/2]), hM = distM([b.w, b.s], [b.w, b.n]);
+ const kx = nb(wM), ky = Math.abs(hM - wM) <= 0.01*wM ? kx : nb(hM), t = [];
+ for (let j = 0; j < ky; j++) for (let i = 0; i < kx; i++)
+  t.push({s:b.s + (b.n-b.s)*j/ky, n:b.s + (b.n-b.s)*(j+1)/ky, w:b.w + (b.e-b.w)*i/kx, e:b.w + (b.e-b.w)*(i+1)/kx});
  return t;
 };
-const tileKeys = b => tilesOf(b).map(t => OSM_VER + "|" + bbStr(t));
+const tileKeys = (b, profil) => tilesOf(b, profil).map(t => profilOSM(profil).ver + "|" + bbStr(t));
 // marge autour de la zone : Overpass coupe les voies au bord du cadre (dernier tronçon perdu), la marge rejette ces trous hors de la zone
 const elargir = (b, m) => { const dLat = m/110574, dLon = m/(111320*Math.cos((b.n + b.s)/2*Math.PI/180)); return {s:b.s - dLat, n:b.n + dLat, w:b.w - dLon, e:b.e + dLon}; };
 /* téléchargement de la zone par tuiles. Reprise : les tuiles déjà en cache (analyse interrompue, arrêtée ou en échec) sont relues d'abord,
    seules les manquantes sont demandées aux serveurs. Les compteurs d'échecs des serveurs repartent de zéro à chaque analyse.
-   Renvoie {els, keys, cached, avert} ; prog(faites, total, du cache, message). */
-async function loadOSM(b, prog){
- const tiles = tilesOf(b), keys = tileKeys(b), parts = new Array(tiles.length), N = tiles.length;
+   Renvoie {els, keys, cached, avert} ; prog(faites, total, du cache, message).
+   profil : "complet" (défaut, GTIA) ou "structurant" (Division), voir PROFILS_OSM. */
+async function loadOSM(b, prog, profil){
+ const tiles = tilesOf(b, profil), keys = tileKeys(b, profil), parts = new Array(tiles.length), N = tiles.length;
  let done = 0, cached = 0, failed = null, dernier = "", cachePlein = false;
  ovpRaz();
  try { await osmPurge(); } catch(e) { console.warn(e); }
@@ -244,7 +281,7 @@ async function loadOSM(b, prog){
    while (next < manque.length && !failed) {
     const q = manque[next++], lab = (q+1) + "/" + N;
     let els;
-    try { els = await overpass(osmQuery(bbStr(tiles[q])), e => { dernier = "tuile " + lab + " : " + e.message + ", nouvel essai…"; prog(done, N, cached, dernier); }, tiles[q], {signal:local.signal, tuile:lab}); }
+    try { els = await overpass(osmQuery(bbStr(tiles[q]), profil), e => { dernier = "tuile " + lab + " : " + e.message + ", nouvel essai…"; prog(done, N, cached, dernier); }, tiles[q], {signal:local.signal, tuile:lab, profil}); }
     catch(e) { if (!failed) { failed = e; local.abort(); } return; }
     try { await osmDo("readwrite", s => s.put({k:keys[q], t:Date.now(), els})); }
     catch(e) { console.warn("cache OSM", e); if (!cachePlein) { cachePlein = true; OVP.avert.push("mémoire du navigateur pleine : les tuiles ne sont plus gardées pour une reprise"); } }
@@ -296,13 +333,16 @@ function assemble(members){
 
 /* ---------- faits bruts : rasterisation et voies ---------- */
 const LAYER_LBL = {foret:"forêts", eau:"eau et mer", bati:"bâti", marais:"marais", vigne:"vignes et vergers", prairie:"prairies", ruisseau:"ruisseaux", autoroute:"autoroutes", fer:"voies ferrées", haie:"haies", route:"routes"};
-// alt : altitudes par maille (n×n, sortie de slopes), utilisées pour la mer sans trait de côte (facultatif)
-function extractFacts(els, b, n, cell, alt){ return finir(extractFactsEtapes(els, b, n, cell, alt)); }
-function* extractFactsEtapes(els, b, n, cell, alt){
+// alt : altitudes par maille (n×ny, sortie de slopes), utilisées pour la mer sans trait de côte (facultatif)
+// opts (socle Division) : {ny : nombre de lignes (défaut n), S : pixels du raster fin par maille (défaut S = 4)} ; n = nombre de colonnes.
+// Renvoie aussi Wy (hauteur du raster fin) et S ; sans opts, résultat identique à celui d'avant le socle.
+function extractFacts(els, b, n, cell, alt, opts){ return finir(extractFactsEtapes(els, b, n, cell, alt, opts)); }
+function* extractFactsEtapes(els, b, n, cell, alt, opts){
  // tracés mémorisés par couche, puis rastérisés couche par couche sur un seul canevas (mémoire : 1 canevas au lieu de 11)
- const W = n*S, pxm = S/cell, C = {};
+ const ny = (opts && opts.ny) || n, SF = (opts && opts.S) || S;
+ const W = n*SF, Wy = ny*SF, pxm = SF/cell, C = {};
  for (const k of LAYERS) C[k] = [];
- const X = p => (p.lon - b.w)/(b.e - b.w)*W, Y = p => (b.n - p.lat)/(b.n - b.s)*W;
+ const X = p => (p.lon - b.w)/(b.e - b.w)*W, Y = p => (b.n - p.lat)/(b.n - b.s)*Wy;
  const fill = (k, rings) => C[k].push([0, rings]), stroke = (k, pts, w) => C[k].push([1, pts, w]);
  const fillG = (g, rings) => { g.beginPath(); for (const r of rings) { r.forEach((p, i) => i ? g.lineTo(X(p), Y(p)) : g.moveTo(X(p), Y(p))); g.closePath(); } g.fill("evenodd"); };
  const strokeG = (g, pts, w) => { g.lineWidth = w; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p), Y(p)) : g.moveTo(X(p), Y(p))); g.stroke(); };
@@ -356,9 +396,9 @@ function* extractFactsEtapes(els, b, n, cell, alt){
  }
  // largeur mesurée sur le tracé (0 = rivière non dessinée en surface) : prime sur l'étiquette width (règle valeursEau du moteur)
  if (surfRiv.length) for (let q = 0; q < rivs.length; q++) { rivs[q].wm = mesureLargeurEau(rivs[q].g, surfRiv); if ((q & 63) === 63) yield ["largeur des rivières en surface", 0.1]; }
- const cv = document.createElement("canvas"); cv.width = cv.height = W;
+ const cv = document.createElement("canvas"); cv.width = W; cv.height = Wy;
  const g = cv.getContext("2d", {willReadFrequently:true});
- const L = {}, M = new Uint8Array(W*W);
+ const L = {}, M = new Uint8Array(W*Wy);
  // l'eau en dernier : la mer sans trait de côte se décide d'après les autres couches (objets terrestres) ; chaque couche est indépendante, l'ordre ne change rien
  const ordre = LAYERS.filter(k => k !== "eau").concat(LAYERS.includes("eau") ? ["eau"] : []);
  for (let ik = 0; ik < ordre.length; ik++) {
@@ -366,27 +406,27 @@ function* extractFactsEtapes(els, b, n, cell, alt){
   let sea = null;
   if (k === "eau") {
    const terre = c => L.route[c] > 0 || L.fer[c] > 0 || L.haie[c] > 0 || L.autoroute[c] > 0 || L.ruisseau[c] > 0 || L.foret[c] > 0.05 || L.bati[c] > 0.05 || L.vigne[c] > 0.05 || L.prairie[c] > 0.05 || L.marais[c] > 0.05;
-   sea = yield* seaMaskEtapes(cote, W, alt ? {n, alt, terre} : null, a0, da*0.5);
+   sea = yield* seaMaskEtapes(cote, W, alt ? {n, ny, S:SF, alt, terre} : null, a0, da*0.5, Wy);
   }
-  g.clearRect(0, 0, W, W); g.fillStyle = g.strokeStyle = "#fff"; g.lineCap = g.lineJoin = "round";
+  g.clearRect(0, 0, W, Wy); g.fillStyle = g.strokeStyle = "#fff"; g.lineCap = g.lineJoin = "round";
   const ops = C[k];
   for (let q = 0; q < ops.length; q++) { const o = ops[q]; o[0] ? strokeG(g, o[1], o[2]) : fillG(g, o[1]); if ((q & 511) === 511) yield [lbl, a0 + da*(k === "eau" ? 0.5 : 0)+ da*0.3*q/ops.length]; }
   if (k === "eau" && sea) g.drawImage(sea, 0, 0);
   C[k] = null;
   yield [lbl, a0 + da*0.6];
-  const d = g.getImageData(0, 0, W, W).data, f = new Float32Array(n*n);
-  for (let j = 0; j < n; j++) {
+  const d = g.getImageData(0, 0, W, Wy).data, f = new Float32Array(n*ny);
+  for (let j = 0; j < ny; j++) {
    for (let i = 0; i < n; i++) {
     let s = 0;
-    for (let y = 0; y < S; y++) { const row = ((j*S + y)*W + i*S)*4 + 3; for (let x = 0; x < S; x++) s += d[row + x*4]; }
-    f[j*n + i] = s/(S*S*255);
+    for (let y = 0; y < SF; y++) { const row = ((j*SF + y)*W + i*SF)*4 + 3; for (let x = 0; x < SF; x++) s += d[row + x*4]; }
+    f[j*n + i] = s/(SF*SF*255);
    }
-   if ((j & 15) === 15) yield [lbl, a0 + da*(0.6 + 0.3*j/n)];
+   if ((j & 15) === 15) yield [lbl, a0 + da*(0.6 + 0.3*j/ny)];
   }
   L[k] = f;
-  if (BIT[k]) { const bk = BIT[k]; for (let y = 0; y < W; y++) { const r0 = y*W; for (let p = r0; p < r0 + W; p++) if (d[p*4+3] > 64) M[p] |= bk; if ((y & 127) === 127) yield [lbl, a0 + da*0.95]; } }
+  if (BIT[k]) { const bk = BIT[k]; for (let y = 0; y < Wy; y++) { const r0 = y*W; for (let p = r0; p < r0 + W; p++) if (d[p*4+3] > 64) M[p] |= bk; if ((y & 127) === 127) yield [lbl, a0 + da*0.95]; } }
  }
- return {L, M, W, ways, pnodes, rivs, rus};
+ return {L, M, W, Wy, S:SF, ways, pnodes, rivs, rus};
 }
 /* mer : le trait de côte OSM a la terre à gauche et la mer à droite dans le sens de la ligne.
    On découpe le cadre (zone entière, toutes tuiles assemblées) en régions séparées par le trait de côte, puis chaque région est déclarée
@@ -397,18 +437,20 @@ function* extractFactsEtapes(els, b, n, cell, alt){
    ses mailles sont à 0 m ou moins sur le relief (le relief Terrarium donne la profondeur en mer, en négatif) ET si elle ne contient presque
    aucun objet terrestre OSM (routes, voies ferrées, haies, ruisseaux, bois, bâti, cultures : au plus 0,2 % de sa surface) ; sinon terre.
    Ainsi un polder sous le niveau de la mer reste à terre (il a des routes), et une zone vide au-dessus de 0 m aussi.
-   ctx = {n, alt, terre(c)} ; sans ctx, une région sans point de contrôle est à terre (comportement d'avant).
+   ctx = {n, ny, S, alt, terre(c)} (ny et S facultatifs : grille carrée, 4 pixels par maille) ; sans ctx, une région sans point de contrôle est à terre (comportement d'avant).
+   Wy : hauteur du raster (défaut W, zone carrée).
    Renvoie un canevas (mer opaque) ou null s'il n'y a pas de mer. */
-function seaMask(runs, W, ctx){ return finir(seaMaskEtapes(runs, W, ctx, 0, 1)); }
-function* seaMaskEtapes(runs, W, ctx, a0, da){
- const N = W*W, lbl = "mer et trait de côte";
+function seaMask(runs, W, ctx, Wy){ return finir(seaMaskEtapes(runs, W, ctx, 0, 1, Wy)); }
+function* seaMaskEtapes(runs, W, ctx, a0, da, Wy){
+ Wy = Wy || W;
+ const N = W*Wy, lbl = "mer et trait de côte";
  a0 = a0 || 0; da = da || 1;
- const c = document.createElement("canvas"); c.width = c.height = W;
+ const c = document.createElement("canvas"); c.width = W; c.height = Wy;
  const g = c.getContext("2d"); g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.lineCap = g.lineJoin = "round";
  let lab, nl = 0, vote;
  if (runs.length) {
   for (let q = 0; q < runs.length; q++) { const r = runs[q]; g.beginPath(); r.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); if ((q & 255) === 255) yield [lbl, a0]; }
-  const d = g.getImageData(0, 0, W, W).data, mur = new Uint8Array(N);
+  const d = g.getImageData(0, 0, W, Wy).data, mur = new Uint8Array(N);
   for (let p = 0; p < N; p++) mur[p] = d[p*4+3] > 64;
   yield [lbl, a0 + da*0.1];
   lab = new Int32Array(N).fill(-1); const st = new Int32Array(N);
@@ -425,7 +467,7 @@ function* seaMaskEtapes(runs, W, ctx, a0, da){
    nl++;
   }
   vote = new Float64Array(nl); const off = 2.5;
-  const at = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y); return xi >= 0 && yi >= 0 && xi < W && yi < W ? lab[yi*W + xi] : -1; };
+  const at = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y); return xi >= 0 && yi >= 0 && xi < W && yi < Wy ? lab[yi*W + xi] : -1; };
   for (const r of runs) for (let k = 1; k < r.length; k++) {
    const [x0, y0] = r[k-1], [x1, y1] = r[k], dx = x1-x0, dy = y1-y0, l = Math.hypot(dx, dy); if (l < 0.5) continue;
    const nx = -dy/l*off, ny = dx/l*off, ns = Math.max(1, Math.ceil(l/8)); // normale droite (y vers le bas) ; un contrôle tous les 8 px
@@ -439,45 +481,63 @@ function* seaMaskEtapes(runs, W, ctx, a0, da){
  // régions sans point de contrôle : relief et objets terrestres
  const sans = []; for (let r = 0; r < nl; r++) if (vote[r] === 0) sans.push(r);
  if (sans.length && ctx && ctx.alt) {
-  const {n, alt, terre} = ctx, nb = new Float64Array(nl), bas = new Float64Array(nl), ter = new Float64Array(nl);
-  if (!lab) { for (let cc = 0; cc < n*n; cc++) { nb[0]++; if (alt[cc] <= 0) bas[0]++; if (terre(cc)) ter[0]++; } }
+  const {n, alt, terre} = ctx, ny = ctx.ny || n, SF = ctx.S || S, NC = n*ny, nb = new Float64Array(nl), bas = new Float64Array(nl), ter = new Float64Array(nl);
+  if (!lab) { for (let cc = 0; cc < NC; cc++) { nb[0]++; if (alt[cc] <= 0) bas[0]++; if (terre(cc)) ter[0]++; } }
   else {
    const sv = new Uint8Array(nl); for (const r of sans) sv[r] = 1;
-   const cb = new Uint8Array(n*n), ct = new Uint8Array(n*n); for (let cc = 0; cc < n*n; cc++) { cb[cc] = alt[cc] <= 0; ct[cc] = terre(cc) ? 1 : 0; }
-   for (let y = 0; y < W; y++) { const jn = Math.min(n-1, (y/S) | 0)*n;
-    for (let x = 0, p = y*W; x < W; x++, p++) { const r = lab[p]; if (r < 0 || !sv[r]) continue; const cc = jn + Math.min(n-1, (x/S) | 0); nb[r]++; bas[r] += cb[cc]; ter[r] += ct[cc]; }
-    if ((y & 127) === 127) yield [lbl, a0 + da*(0.65 + 0.2*y/W)]; }
+   const cb = new Uint8Array(NC), ct = new Uint8Array(NC); for (let cc = 0; cc < NC; cc++) { cb[cc] = alt[cc] <= 0; ct[cc] = terre(cc) ? 1 : 0; }
+   for (let y = 0; y < Wy; y++) { const jn = Math.min(ny-1, (y/SF) | 0)*n;
+    for (let x = 0, p = y*W; x < W; x++, p++) { const r = lab[p]; if (r < 0 || !sv[r]) continue; const cc = jn + Math.min(n-1, (x/SF) | 0); nb[r]++; bas[r] += cb[cc]; ter[r] += ct[cc]; }
+    if ((y & 127) === 127) yield [lbl, a0 + da*(0.65 + 0.2*y/Wy)]; }
   }
   for (const r of sans) mer[r] = nb[r] > 0 && bas[r] >= 0.9*nb[r] && ter[r] <= 0.002*nb[r] ? 1 : 0;
  }
  if (!mer.some(v => v)) return null;
- const out = g.createImageData(W, W);
+ const out = g.createImageData(W, Wy);
  if (!lab) { for (let p = 0; p < N; p++) out.data[p*4+3] = 255; }
- else for (let y = 0; y < W; y++) { for (let x = 0, p = y*W; x < W; x++, p++) { const L0 = lab[p]; let m = L0 >= 0 && mer[L0];
+ else for (let y = 0; y < Wy; y++) { for (let x = 0, p = y*W; x < W; x++, p++) { const L0 = lab[p]; let m = L0 >= 0 && mer[L0];
    if (L0 < 0) m = (x > 0 && lab[p-1] >= 0 && mer[lab[p-1]]) || (x < W-1 && lab[p+1] >= 0 && mer[lab[p+1]]) || (p >= W && lab[p-W] >= 0 && mer[lab[p-W]]) || (p + W < N && lab[p+W] >= 0 && mer[lab[p+W]]);
    if (m) out.data[p*4+3] = 255; }
-  if ((y & 255) === 255) yield [lbl, a0 + da*(0.85 + 0.15*y/W)]; }
- g.clearRect(0, 0, W, W); g.putImageData(out, 0, 0);
+  if ((y & 255) === 255) yield [lbl, a0 + da*(0.85 + 0.15*y/Wy)]; }
+ g.clearRect(0, 0, W, Wy); g.putImageData(out, 0, 0);
  return c;
 }
-function slopes(elev, b, n, cell){ return finir(slopesEtapes(elev, b, n, cell)); }
-function* slopesEtapes(elev, b, n, cell){
- const m = n*2, E = new Float32Array(m*m), d = cell/2;
- for (let j = 0; j < m; j++) { for (let i = 0; i < m; i++)
-  E[j*m + i] = elev(b.w + (i+0.5)/m*(b.e-b.w), b.n - (j+0.5)/m*(b.n-b.s));
-  if ((j & 31) === 31) yield ["altitudes", 0.6*j/m]; }
- const sl = new Float32Array(n*n), el = new Float32Array(n*n), gx = new Float32Array(n*n), gy = new Float32Array(n*n);
- for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) {
+// ny : nombre de lignes (défaut n, zone carrée). Altitudes échantillonnées tous les cell/2 mètres (250 m à la maille Division de 500 m :
+// les pentes sont celles de ce pas, plus douces que les pentes locales ; voir CADRAGE.md, échelon Division).
+function slopes(elev, b, n, cell, ny){ return finir(slopesEtapes(elev, b, n, cell, ny)); }
+function* slopesEtapes(elev, b, n, cell, ny){
+ ny = ny || n;
+ const m = n*2, my = ny*2, E = new Float32Array(m*my), d = cell/2;
+ for (let j = 0; j < my; j++) { for (let i = 0; i < m; i++)
+  E[j*m + i] = elev(b.w + (i+0.5)/m*(b.e-b.w), b.n - (j+0.5)/my*(b.n-b.s));
+  if ((j & 31) === 31) yield ["altitudes", 0.6*j/my]; }
+ const N = n*ny, sl = new Float32Array(N), el = new Float32Array(N), gx = new Float32Array(N), gy = new Float32Array(N);
+ for (let j = 0; j < ny; j++) { for (let i = 0; i < n; i++) {
   let s = 0, z = 0, ax = 0, ay = 0;
   for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
    const fi = i*2 + dx, fj = j*2 + dy;
-   const xa = Math.max(0, fi-1), xb = Math.min(m-1, fi+1), ya = Math.max(0, fj-1), yb = Math.min(m-1, fj+1);
+   const xa = Math.max(0, fi-1), xb = Math.min(m-1, fi+1), ya = Math.max(0, fj-1), yb = Math.min(my-1, fj+1);
    const px = (E[fj*m+xb] - E[fj*m+xa])/((xb-xa)*d), py = (E[yb*m+fi] - E[ya*m+fi])/((yb-ya)*d);
    s += 100*Math.hypot(px, py); z += E[fj*m+fi]; ax += px; ay += py;
   }
   const k = j*n+i; sl[k] = s/4; el[k] = z/4; gx[k] = ax/4; gy[k] = ay/4; // gy orienté vers le sud
  }
- if ((j & 31) === 31) yield ["pentes", 0.6 + 0.4*j/n]; }
+ if ((j & 31) === 31) yield ["pentes", 0.6 + 0.4*j/ny]; }
  return {sl, el, gx, gy};
 }
 /* obstacles entre mailles voisines, en séquences : barriersEtapes() de moteur-terrain.js (bandes de lignes, résultat identique à barriers()) */
+
+/* ---------- faits d'une zone, chemin commun de l'échelon Division (socle du 01/12/2026) ----------
+   Relief (pentes), rastérisation des objets OSM puis obstacles entre mailles, pour une grille nx × ny à S pixels par maille.
+   Utilisé par l'analyse Division d'index.html et par la fabrication de la démonstration Division (tests/fabriquer-demo-div.js) :
+   les deux passent par les mêmes fonctions. L'analyse GTIA d'index.html garde son propre enchaînement (inchangé).
+   dims = {n (colonnes), ny (lignes), cell (m), S (pixels par maille, défaut 4)} ; « yield [texte, avancement 0-1] ».
+   Renvoie {n, ny, cell, sl, el, gx, gy, L, M, W, Wy, S, ways, pnodes, rivs, rus, F} (à passer à nouvelleZone de moteur-terrain.js). */
+function* plageEtapes(gen, a, z){ let r; while (!(r = gen.next()).done) yield [r.value[0], a + (z - a)*(r.value[1] || 0)]; return r.value; }
+function* faitsZoneEtapes(els, elev, b, dims){
+ const n = dims.n, ny = dims.ny || n, cell = dims.cell, SF = dims.S || S;
+ const rel = yield* plageEtapes(slopesEtapes(elev, b, n, cell, ny), 0, 0.3);
+ const fx = yield* plageEtapes(extractFactsEtapes(els, b, n, cell, rel.el, {ny, S:SF}), 0.3, 0.9);
+ const F = yield* barriersEtapes(fx.M, n, fx.W, 0.9, 0.1, ny, SF);
+ return Object.assign({n, ny, cell}, rel, fx, {F});
+}

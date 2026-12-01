@@ -5,11 +5,40 @@
 const ARMS = ["chenille","roue","logistique","fantassin"];
 const ARM_LBL = {chenille:"Chenillé", roue:"Roue", logistique:"Logistique (gros porteur)", fantassin:"Fantassin (à pied)"};
 const ARM_BIT = {chenille:1, roue:2, logistique:4, fantassin:8};
+/* ---------- échelons (socle Division, 01/12/2026) ----------
+   GTIA : zone carrée de 10 à 50 km, maille 100 m (ou 200 m), 4 classes, OpenStreetMap complet (comportement d'origine).
+   DIV  : zone rectangulaire de 120 km de front sur 40 km de profondeur, maille 500 m (240 × 80 mailles), 3 classes (pas de fantassin),
+          OpenStreetMap « structurant » (requête allégée, donnees-osm.js), usage sur ordinateur.
+   La grille est nx × ny : G.n = nx (nombre de colonnes, pas de ligne des indices j*n + i), G.ny = ny (nombre de lignes, = n si absent).
+   Sur une zone carrée (GTIA), ny = n et tous les calculs sont identiques à ceux d'avant le socle (tests/moteur.js). */
+const ARMS_DIV = ["chenille","roue","logistique"];
+const ECHELONS = {
+ GTIA:{code:"GTIA", nom:"GTIA", front_km:null, profondeur_km:null, maille_m:100, sur_echantillonnage:4, profil_osm:"complet", classes:ARMS},
+ DIV:{code:"DIV", nom:"Division", front_km:120, profondeur_km:40, maille_m:500, sur_echantillonnage:4, profil_osm:"structurant", classes:ARMS_DIV}
+};
+// classes calculées pour une zone (G par défaut) : 3 en Division, 4 sinon
+function armesDe(g){ return g && g.echelon === "DIV" ? ARMS_DIV : ARMS; }
+const armes = () => armesDe(G);
+// dimensions d'une zone : complète ny (lignes), S (pixels du raster fin par maille) et Wy (hauteur du raster fin) si absents (zone carrée d'avant le socle)
+function dimsG(g){
+ g = g || G;
+ if (!g.ny) g.ny = g.n;
+ if (!g.S) g.S = g.W && g.n ? Math.round(g.W/g.n) : S;
+ if (!g.Wy) g.Wy = g.ny*g.S;
+ return g;
+}
 /* ---------- géométrie ---------- */
 function bboxFrom(c, sizeM){
  const dLat = sizeM/2/110574, dLon = sizeM/2/(111320*Math.cos(c.lat*Math.PI/180));
  return {w:c.lng-dLon, e:c.lng+dLon, s:c.lat-dLat, n:c.lat+dLat};
 }
+// emprise rectangulaire centrée sur c ({lng, lat}) : largeurM d'ouest en est (front), hauteurM du sud au nord (profondeur)
+function bboxRect(c, largeurM, hauteurM){
+ const dLat = hauteurM/2/110574, dLon = largeurM/2/(111320*Math.cos(c.lat*Math.PI/180));
+ return {w:c.lng-dLon, e:c.lng+dLon, s:c.lat-dLat, n:c.lat+dLat};
+}
+// emprise de l'échelon Division (120 × 40 km) centrée sur c ; orientation fixe : front d'ouest en est
+function bboxDivision(c){ const E = ECHELONS.DIV; return bboxRect(c, E.front_km*1000, E.profondeur_km*1000); }
 const ring = b => [[b.w,b.n],[b.e,b.n],[b.e,b.s],[b.w,b.s],[b.w,b.n]];
 const lineFeat = coords => ({type:"Feature", geometry:{type:"LineString", coordinates:coords}, properties:{}});
 const ptFeat = (ll, props) => ({type:"Feature", geometry:{type:"Point", coordinates:ll}, properties:props || {}});
@@ -44,16 +73,18 @@ const S = 4; // sur-échantillonnage (pixels par maille et par côté)
 const LAYERS = ["foret","eau","bati","marais","vigne","prairie","ruisseau","autoroute","fer","haie","route"];
 const BIT = {eau:1, ruisseau:2, autoroute:4, fer:8, route:16, haie:32}; // masque fin des obstacles linéaires
 const BARRIER_BITS = 1|2|4|8|32;
-function ensureLayers(L, n){ for (const k of LAYERS) if (!L[k]) L[k] = new Float32Array(n*n); return L; } // zones enregistrées avant l'ajout d'une couche
+function ensureLayers(L, n, ny){ for (const k of LAYERS) if (!L[k]) L[k] = new Float32Array(n*(ny || n)); return L; } // zones enregistrées avant l'ajout d'une couche
 // obstacles traversés par le segment reliant deux centres de mailles voisines
 // 4 directions canoniques : E, S, SE, SO (les 4 autres en sont les inverses)
 const DIRS4 = [[1,0],[0,1],[1,1],[-1,1]];
-// obstacles des lignes j0 ≤ j < j1, écrits dans F (n×n×4) : une bande de lignes à la fois (calcul en séquences)
-function barriersLignes(M, n, W, F, j0, j1){
+// obstacles des lignes j0 ≤ j < j1, écrits dans F (n×ny×4) : une bande de lignes à la fois (calcul en séquences)
+// ny (lignes, défaut n) et s (pixels par maille, défaut S) : grille rectangulaire et raster fin de l'échelon Division
+function barriersLignes(M, n, W, F, j0, j1, ny, s){
+ ny = ny || n; s = s || S;
  for (let j = j0; j < j1; j++) for (let i = 0; i < n; i++) for (let d = 0; d < 4; d++) {
   const [dx, dy] = DIRS4[d], i2 = i+dx, j2 = j+dy;
-  if (i2 < 0 || i2 >= n || j2 >= n) continue;
-  const x0 = (i+0.5)*S, y0 = (j+0.5)*S, x1 = (i2+0.5)*S, y1 = (j2+0.5)*S;
+  if (i2 < 0 || i2 >= n || j2 >= ny) continue;
+  const x0 = (i+0.5)*s, y0 = (j+0.5)*s, x1 = (i2+0.5)*s, y1 = (j2+0.5)*s;
   const steps = Math.ceil(Math.hypot(x1-x0, y1-y0)*2);
   let f = 0;
   for (let s = 0; s <= steps; s++) f |= M[Math.floor(y0 + (y1-y0)*s/steps)*W + Math.floor(x0 + (x1-x0)*s/steps)];
@@ -61,12 +92,12 @@ function barriersLignes(M, n, W, F, j0, j1){
  }
  return F;
 }
-function barriers(M, n, W){ return barriersLignes(M, n, W, new Uint8Array(n*n*4), 0, n); }
+function barriers(M, n, W, ny, s){ ny = ny || n; return barriersLignes(M, n, W, new Uint8Array(n*ny*4), 0, ny, ny, s); }
 // même calcul par bandes de 16 lignes (« yield » entre deux bandes) : résultat identique à barriers() ; avancement a0 → a0 + da
-function* barriersEtapes(M, n, W, a0, da){
- a0 = a0 || 0; da = da === undefined ? 1 : da;
- const F = new Uint8Array(n*n*4);
- for (let j = 0; j < n; j += 16) { const j1 = Math.min(n, j + 16); barriersLignes(M, n, W, F, j, j1); yield ["obstacles entre mailles", a0 + da*j1/n]; }
+function* barriersEtapes(M, n, W, a0, da, ny, s){
+ a0 = a0 || 0; da = da === undefined ? 1 : da; ny = ny || n;
+ const F = new Uint8Array(n*ny*4);
+ for (let j = 0; j < ny; j += 16) { const j1 = Math.min(ny, j + 16); barriersLignes(M, n, W, F, j, j1, ny, s); yield ["obstacles entre mailles", a0 + da*j1/ny]; }
  return F;
 }
 function edgeIdx(u, dx, dy){ // indice canonique de l'arc (maille u, direction dx, dy) dans G.F
@@ -122,8 +153,9 @@ function arcsEau(){
  const E = (P && P.eau) || DEF_TERRAIN.eau, sup = {r:Math.max(EAU_TRACE_M.r, +E.largeur_supposee_riviere_m || 0), c:Math.max(EAU_TRACE_M.c, +E.largeur_supposee_canal_m || 0)};
  const cle = sup.r + "|" + sup.c;
  if (G._arcsEau && G._arcsEauCle === cle) return G._arcsEau;
- const {n, W, M, b} = G, A = new Map(), riv = G.rivs || [], pxm = W/(n*G.cell);
- const X = lon => (lon - b.w)/(b.e - b.w)*W, Y = lat => (b.n - lat)/(b.n - b.s)*W;
+ dimsG();
+ const {n, W, M, b} = G, ny = G.ny, Wy = G.Wy, S = G.S, A = new Map(), riv = G.rivs || [], pxm = W/(n*G.cell);
+ const X = lon => (lon - b.w)/(b.e - b.w)*W, Y = lat => (b.n - lat)/(b.n - b.s)*Wy;
  // segments des cours d'eau en pixels, rangés dans une grille de cases de S pixels
  const segs = [], H = new Map(), put = (k, s) => { let a = H.get(k); if (!a) H.set(k, a = []); a.push(s); };
  riv.forEach((r, ri) => {
@@ -143,7 +175,7 @@ function arcsEau(){
    if (d <= s.rad && d < bd) { bd = d; best = s.ri; } }
   return best;
  };
- for (let u = 0; u < n*n; u++) for (let d = 0; d < 4; d++) {
+ for (let u = 0; u < n*ny; u++) for (let d = 0; d < 4; d++) {
   const e = u*4 + d; if (!(G.F[e] & BIT.eau)) continue;
   const [dx, dy] = DIRS4[d], i = u % n, j = (u/n) | 0;
   const x0 = (i+0.5)*S, y0 = (j+0.5)*S, x1 = (i+dx+0.5)*S, y1 = (j+dy+0.5)*S, steps = Math.ceil(Math.hypot(x1-x0, y1-y0)*2), l = [];
@@ -268,15 +300,16 @@ function penalitesEau(k){
 }
 /* ---------- ouvrages et réseau routier ---------- */
 function buildNetwork(){
- const {b, n, W, M} = G;
- const X = lon => (lon - b.w)/(b.e - b.w)*W, Y = lat => (b.n - lat)/(b.n - b.s)*W;
+ dimsG();
+ const {b, n, W, M} = G, ny = G.ny, Wy = G.Wy;
+ const X = lon => (lon - b.w)/(b.e - b.w)*W, Y = lat => (b.n - lat)/(b.n - b.s)*Wy;
  const bitAlong = (g, mask) => {
   for (let q = 1; q < g.length; q++) {
    const x0 = X(g[q-1][0]), y0 = Y(g[q-1][1]), x1 = X(g[q][0]), y1 = Y(g[q][1]);
    const st = Math.max(1, Math.ceil(Math.hypot(x1-x0, y1-y0)*2));
    for (let s = 0; s <= st; s++) {
     const x = Math.floor(x0 + (x1-x0)*s/st), y = Math.floor(y0 + (y1-y0)*s/st);
-    if (x >= 0 && y >= 0 && x < W && y < W && (M[y*W + x] & mask)) return true;
+    if (x >= 0 && y >= 0 && x < W && y < Wy && (M[y*W + x] & mask)) return true;
    }
   }
   return false;
@@ -323,12 +356,12 @@ function buildNetwork(){
  // 3. graphe routier : nœuds = nœuds OSM (jonctions réelles), sortie tout-terrain interdite sur ponts, tunnels et autoroutes
  //    arc = [destination, longueur km, catégorie, ouvrage, gué (délai appliqué une seule fois par gué)]
  const R = {lon:[], lat:[], cell:[], dc:[], adj:[], exit:[]}, ids = new Map(), gueDone = new Set();
- const cellOf = (lon, lat) => { const i = Math.floor((lon-b.w)/(b.e-b.w)*n), j = Math.floor((b.n-lat)/(b.n-b.s)*n);
-  return (i < 0 || j < 0 || i >= n || j >= n) ? -1 : j*n + i; };
+ const cellOf = (lon, lat) => { const i = Math.floor((lon-b.w)/(b.e-b.w)*n), j = Math.floor((b.n-lat)/(b.n-b.s)*ny);
+  return (i < 0 || j < 0 || i >= n || j >= ny) ? -1 : j*n + i; };
  const nodeId = (key, lon, lat) => { let id = ids.get(key);
   if (id === undefined) { id = R.lon.length; ids.set(key, id); const c = cellOf(lon, lat);
    R.lon.push(lon); R.lat.push(lat); R.cell.push(c); R.adj.push([]); R.exit.push(0);
-   R.dc.push(c < 0 ? 0 : distM([lon, lat], [b.w + (c%n + 0.5)/n*(b.e-b.w), b.n - (Math.floor(c/n) + 0.5)/n*(b.n-b.s)])/1000); }
+   R.dc.push(c < 0 ? 0 : distM([lon, lat], [b.w + (c%n + 0.5)/n*(b.e-b.w), b.n - (Math.floor(c/n) + 0.5)/ny*(b.n-b.s)])/1000); }
   return id; };
  const roadF = [];
  G.ways.forEach((w, wi) => {
@@ -354,6 +387,20 @@ function buildNetwork(){
    prev = id;
   });
  });
+ /* Échelon Division (maille de 500 m) : un nœud routier n'est relié à sa maille (sortie et entrée tout-terrain) que si le segment qui le joint
+    au centre de la maille ne traverse pas d'eau. Sans cette règle, les deux extrémités d'un pont plus court que la maille tombent dans la même
+    maille et la relient l'une à l'autre : un pont détruit serait contourné par la maille (constaté sur la démonstration Division).
+    Le même défaut existe en GTIA pour un pont de moins de 100 m ; la règle n'y est PAS appliquée pour ne changer aucun résultat GTIA
+    (non-régression), décision laissée au propriétaire (voir CADRAGE.md, échelon Division). */
+ if (G.echelon === "DIV") {
+  const S = G.S;
+  for (let r = 0; r < R.lon.length; r++) {
+   const c = R.cell[r]; if (!R.exit[r] || c < 0) continue;
+   const x0 = X(R.lon[r]), y0 = Y(R.lat[r]), x1 = (c % n + 0.5)*S, y1 = (Math.floor(c/n) + 0.5)*S, st = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)*2));
+   for (let s = 0; s <= st; s++) { const x = Math.floor(x0 + (x1 - x0)*s/st), y = Math.floor(y0 + (y1 - y0)*s/st);
+    if (x >= 0 && y >= 0 && x < W && y < Wy && (M[y*W + x] & BIT.eau)) { R.exit[r] = 0; break; } }
+  }
+ }
  const cellRoads = new Map();
  R.cell.forEach((c, r) => { if (c >= 0 && R.exit[r]) { if (!cellRoads.has(c)) cellRoads.set(c, []); cellRoads.get(c).push(r); } });
  G.R = R; G.cellRoads = cellRoads; G.feats = feats; G.roadsFC = FC(roadF);
@@ -409,47 +456,50 @@ function slopeFactor(along, cross, p){
 const slopeIso = (s, p) => p.modele_pente === "tobler" ? Math.min(1, tobler(s)) : lin(s, p.pente_GO_max_pct, p.pente_NOGO_pct);
 const slopeClass = (s, p) => s < p.pente_GO_max_pct ? 3 : s < p.pente_NOGO_pct ? 2 : 1;
 const covClass = r => r >= P.seuil_GO ? 3 : r >= P.seuil_SLOWGO ? 2 : 1;
-function chamfer(seed, n){
- const D = new Float32Array(n*n);
- for (let k = 0; k < n*n; k++) D[k] = seed[k] ? 0 : 1e9;
- for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j*n+i; let v = D[k];
+// ny : nombre de lignes (défaut n, grille carrée)
+function chamfer(seed, n, ny){
+ ny = ny || n; const N = n*ny;
+ const D = new Float32Array(N);
+ for (let k = 0; k < N; k++) D[k] = seed[k] ? 0 : 1e9;
+ for (let j = 0; j < ny; j++) for (let i = 0; i < n; i++) { const k = j*n+i; let v = D[k];
   if (i > 0) v = Math.min(v, D[k-1]+3);
   if (j > 0) { v = Math.min(v, D[k-n]+3); if (i > 0) v = Math.min(v, D[k-n-1]+4); if (i < n-1) v = Math.min(v, D[k-n+1]+4); }
   D[k] = v; }
- for (let j = n-1; j >= 0; j--) for (let i = n-1; i >= 0; i--) { const k = j*n+i; let v = D[k];
+ for (let j = ny-1; j >= 0; j--) for (let i = n-1; i >= 0; i--) { const k = j*n+i; let v = D[k];
   if (i < n-1) v = Math.min(v, D[k+1]+3);
-  if (j < n-1) { v = Math.min(v, D[k+n]+3); if (i < n-1) v = Math.min(v, D[k+n+1]+4); if (i > 0) v = Math.min(v, D[k+n-1]+4); }
+  if (j < ny-1) { v = Math.min(v, D[k+n]+3); if (i < n-1) v = Math.min(v, D[k+n+1]+4); if (i > 0) v = Math.min(v, D[k+n-1]+4); }
   D[k] = v; }
- for (let k = 0; k < n*n; k++) D[k] /= 3;
+ for (let k = 0; k < N; k++) D[k] /= 3;
  return D;
 }
 // chamfer par étapes (outil Ennemi) : mêmes opérations dans le même ordre que chamfer, donc résultat identique (tests/moteur.js) ;
 // « yield [texte, avancement] » toutes les CHAMFER_LIGNES lignes de chaque passe. L'outil Terrain garde chamfer.
 const CHAMFER_LIGNES = 64;
-function* chamferEtapes(seed, n, texte){
- const D = new Float32Array(n*n), lbl = texte || "Distances";
- for (let k = 0; k < n*n; k++) D[k] = seed[k] ? 0 : 1e9;
- for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { const k = j*n+i; let v = D[k];
+function* chamferEtapes(seed, n, texte, ny){
+ ny = ny || n; const N = n*ny;
+ const D = new Float32Array(N), lbl = texte || "Distances";
+ for (let k = 0; k < N; k++) D[k] = seed[k] ? 0 : 1e9;
+ for (let j = 0; j < ny; j++) { for (let i = 0; i < n; i++) { const k = j*n+i; let v = D[k];
   if (i > 0) v = Math.min(v, D[k-1]+3);
   if (j > 0) { v = Math.min(v, D[k-n]+3); if (i > 0) v = Math.min(v, D[k-n-1]+4); if (i < n-1) v = Math.min(v, D[k-n+1]+4); }
   D[k] = v; }
-  if (j % CHAMFER_LIGNES === CHAMFER_LIGNES - 1) yield [lbl, j/n/2]; }
- for (let j = n-1; j >= 0; j--) { for (let i = n-1; i >= 0; i--) { const k = j*n+i; let v = D[k];
+  if (j % CHAMFER_LIGNES === CHAMFER_LIGNES - 1) yield [lbl, j/ny/2]; }
+ for (let j = ny-1; j >= 0; j--) { for (let i = n-1; i >= 0; i--) { const k = j*n+i; let v = D[k];
   if (i < n-1) v = Math.min(v, D[k+1]+3);
-  if (j < n-1) { v = Math.min(v, D[k+n]+3); if (i < n-1) v = Math.min(v, D[k+n+1]+4); if (i > 0) v = Math.min(v, D[k+n-1]+4); }
+  if (j < ny-1) { v = Math.min(v, D[k+n]+3); if (i < n-1) v = Math.min(v, D[k+n+1]+4); if (i > 0) v = Math.min(v, D[k+n-1]+4); }
   D[k] = v; }
-  if (j % CHAMFER_LIGNES === 0) yield [lbl, 0.5 + (n - j)/n/2]; }
- for (let k = 0; k < n*n; k++) D[k] /= 3;
+  if (j % CHAMFER_LIGNES === 0) yield [lbl, 0.5 + (ny - j)/ny/2]; }
+ for (let k = 0; k < N; k++) D[k] /= 3;
  return D;
 }
 const NB = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 function labelMask(mask){ // composantes 8-connexes : liste des mailles de chacune, étiquette par maille (0 = aucune)
- const n = G.n, N = n*n, lab = new Int32Array(N), comps = [];
+ const n = G.n, ny = G.ny || n, N = n*ny, lab = new Int32Array(N), comps = [];
  for (let s = 0; s < N; s++) {
   if (!mask[s] || lab[s]) continue;
   const id = comps.length + 1, st = [s], cells = []; lab[s] = id;
   while (st.length) { const c = st.pop(); cells.push(c); const i = c % n, j = (c/n) | 0;
-   for (const [dx, dy] of NB) { const a = i+dx, b = j+dy; if (a < 0 || b < 0 || a >= n || b >= n) continue; const w = b*n + a; if (mask[w] && !lab[w]) { lab[w] = id; st.push(w); } } }
+   for (const [dx, dy] of NB) { const a = i+dx, b = j+dy; if (a < 0 || b < 0 || a >= n || b >= ny) continue; const w = b*n + a; if (mask[w] && !lab[w]) { lab[w] = id; st.push(w); } } }
   comps.push(cells);
  }
  return {lab, comps};
@@ -463,13 +513,13 @@ function zoneInfo(cells){ // surface, axe principal, dimensions, centre
  const bearing = ((Math.atan2(ux, -uy)*180/Math.PI) + 360) % 180;
  const area = cells.length*G.cell*G.cell/1e6, len = (p1 - p0 + 1)*G.cell/1000;
  return {area, len, wid: area/Math.max(len, 1e-6), axe: ["N-S","NE-SO","E-O","SE-NO"][Math.round(bearing/45) % 4],
-  lon: G.b.w + (mx+0.5)/n*(G.b.e-G.b.w), lat: G.b.n - (my+0.5)/n*(G.b.n-G.b.s)};
+  lon: G.b.w + (mx+0.5)/n*(G.b.e-G.b.w), lat: G.b.n - (my+0.5)/(G.ny || n)*(G.b.n-G.b.s)};
 }
 function couloirsEtAxes(corr){
- const N = G.n*G.n, {comps} = labelMask(corr);
+ const N = G.n*(G.ny || G.n), {comps} = labelMask(corr);
  const zs = comps.map(cells => Object.assign(zoneInfo(cells), {cells})).filter(z => z.area >= P.surface_min_couloir_km2).sort((a, b) => b.area - a.area);
  const keep = new Uint8Array(N); zs.forEach(z => z.cells.forEach(c => keep[c] = 1));
- const D = chamfer(keep, G.n), half = P.ecart_max_axe_m/2/G.cell, dil = new Uint8Array(N);
+ const D = chamfer(keep, G.n, G.ny), half = P.ecart_max_axe_m/2/G.cell, dil = new Uint8Array(N);
  for (let c = 0; c < N; c++) dil[c] = D[c] <= half;
  const L2 = labelMask(dil), groups = new Map();
  zs.forEach((z, i) => { const l = L2.lab[z.cells[0]]; if (!groups.has(l)) groups.set(l, []); groups.get(l).push(i); });
@@ -489,12 +539,12 @@ function couloirsEtAxes(corr){
 function* reseauEtapes(a = 0, b = 1){
  appliquerCoupures(); appliquerSaisiesEau();
  G.feats.forEach(f => f.g = {});
- const st = (b - a)/(ARMS.length*2 + 1); let x = a;
- for (const k of ARMS) { yield ["Goulets : " + ARM_LBL[k].toLowerCase(), x]; x += st; G.gou[k] = goulets(k); for (const g of G.gou[k]) G.feats[g.f].g[k] = g.pct; }
+ const AR = armes(), st = (b - a)/(AR.length*2 + 1); let x = a;
+ for (const k of AR) { yield ["Goulets : " + ARM_LBL[k].toLowerCase(), x]; x += st; G.gou[k] = goulets(k); for (const g of G.gou[k]) G.feats[g.f].g[k] = g.pct; }
  yield ["Couloirs A→B", x]; x += st;
  G.cl = G.couloirs.map(couloirMask);
- const any = G.coupe && G.coupe.some(v => v === 1), N = G.n*G.n; G.iso = {}; G.isoPct = {};
- for (const k of ARMS) { if (any) yield ["Zones coupées : " + ARM_LBL[k].toLowerCase(), x]; x += st; zoneCoupee(k, any, N); }
+ const any = G.coupe && G.coupe.some(v => v === 1), N = G.n*(G.ny || G.n); G.iso = {}; G.isoPct = {};
+ for (const k of AR) { if (any) yield ["Zones coupées : " + ARM_LBL[k].toLowerCase(), x]; x += st; zoneCoupee(k, any, N); }
 }
 function recalcReseau(){ for (const _ of reseauEtapes()); }
 // composantes connexes du graphe de déplacement d'une arme (avec ou sans les coupures)
@@ -516,26 +566,26 @@ function zoneCoupee(k, any, N){
   for (let c = 0; c < N; c++) if (a.root[c] === a.main && b2.root[c] !== b2.main) { m[c] = 1; s++; } }
  G.iso[k] = m; G.isoPct[k] = s/N*100;
 }
-function zonesCoupees(){ const N = G.n*G.n, any = G.coupe && G.coupe.some(x => x === 1); G.iso = {}; G.isoPct = {}; for (const k of ARMS) zoneCoupee(k, any, N); }
+function zonesCoupees(){ const N = G.n*(G.ny || G.n), any = G.coupe && G.coupe.some(x => x === 1); G.iso = {}; G.isoPct = {}; for (const k of armes()) zoneCoupee(k, any, N); }
 
 
 
 /* ---------- intervisibilité ---------- */
 function surfaceHeights(){
- const {n, L, el} = G, V = P.vue, H = new Float32Array(n*n);
- for (let c = 0; c < n*n; c++) H[c] = el[c] + (L.foret[c] >= 0.5 ? V.hauteur_foret_m : L.bati[c] >= 0.5 ? V.hauteur_bati_m : 0);
+ const {n, L, el} = G, N = n*(G.ny || n), V = P.vue, H = new Float32Array(N);
+ for (let c = 0; c < N; c++) H[c] = el[c] + (L.foret[c] >= 0.5 ? V.hauteur_foret_m : L.bati[c] >= 0.5 ? V.hauteur_bati_m : 0);
  return H;
 }
 // mailles vues depuis une maille (rayons vers le pourtour du carré de portée, angle maximal cumulé)
 function viewshed(o, H, hObs = P.vue.hauteur_observateur_m, hTgt = P.vue.hauteur_cible_m){
- const {n, cell, el} = G, V = P.vue, Rc = Math.ceil(V.portee_m/cell);
+ const {n, cell, el} = G, ny = G.ny || n, V = P.vue, Rc = Math.ceil(V.portee_m/cell);
  const oi = o % n, oj = (o/n) | 0, z0 = el[o] + hObs, kc = 0.87/(2*6371000);
- const vis = new Uint8Array(n*n); vis[o] = 1;
+ const vis = new Uint8Array(n*ny); vis[o] = 1;
  const ray = (ti, tj) => {
   const dx = ti - oi, dy = tj - oj, steps = Math.max(Math.abs(dx), Math.abs(dy))*2; let maxA = -Infinity;
   for (let s = 1; s <= steps; s++) {
    const fi = oi + dx*s/steps, fj = oj + dy*s/steps, i = Math.round(fi), j = Math.round(fj);
-   if (i < 0 || j < 0 || i >= n || j >= n) break;
+   if (i < 0 || j < 0 || i >= n || j >= ny) break;
    const d = Math.hypot(fi - oi, fj - oj)*cell; if (d > V.portee_m) break;
    const c = j*n + i, drop = kc*d*d;
    if ((el[c] + hTgt - drop - z0)/d >= maxA) vis[c] = 1;
@@ -547,15 +597,15 @@ function viewshed(o, H, hObs = P.vue.hauteur_observateur_m, hTgt = P.vue.hauteur
 }
 /* ---------- graphe de déplacement ---------- */
 // nœuds 0..N-1 = mailles (tout-terrain), N..N+R-1 = nœuds routiers
-function ctxOf(k){ return {n:G.n, N:G.n*G.n, R:G.R, p:P[k], v:G.v[k], dk:G.cell/1000, rs:ROADKEYS.map(x => P[k][x]), pe:penalitesEau(k)}; }
+function ctxOf(k){ return {n:G.n, ny:G.ny || G.n, N:G.n*(G.ny || G.n), R:G.R, p:P[k], v:G.v[k], dk:G.cell/1000, rs:ROADKEYS.map(x => P[k][x]), pe:penalitesEau(k)}; }
 // appelle cb(w, temps_h, longueur_km, maille1, maille2, ouvrage) pour chaque arc sortant de u
 function forEachEdge(u, X, cb){
- const {n, N, R, p, v, dk, rs} = X;
+ const {n, ny, N, R, p, v, dk, rs} = X;
  if (u < N) {
   if (v[u] <= 0) return;
   const ui = u % n, uj = (u/n) | 0;
   for (const [dx, dy] of NB) {
-   const i = ui+dx, j = uj+dy; if (i < 0 || j < 0 || i >= n || j >= n) continue;
+   const i = ui+dx, j = uj+dy; if (i < 0 || j < 0 || i >= n || j >= ny) continue;
    const w = j*n + i; if (v[w] <= 0) continue;
    const e = edgeIdx(u, dx, dy), fl = G.F[e];
    let pen = 0;
@@ -668,12 +718,12 @@ function cheminVers(r, w){
  return nodes.reverse();
 }
 function cellAt(ll){
- const b = G.b, n = G.n;
- const i = Math.floor((ll.lng - b.w)/(b.e - b.w)*n), j = Math.floor((b.n - ll.lat)/(b.n - b.s)*n);
- return (i < 0 || j < 0 || i >= n || j >= n) ? -1 : j*n + i;
+ const b = G.b, n = G.n, ny = G.ny || n;
+ const i = Math.floor((ll.lng - b.w)/(b.e - b.w)*n), j = Math.floor((b.n - ll.lat)/(b.n - b.s)*ny);
+ return (i < 0 || j < 0 || i >= n || j >= ny) ? -1 : j*n + i;
 }
-function cellLL(k){ const b = G.b, n = G.n, i = k % n, j = Math.floor(k/n);
- return [b.w + (i+0.5)/n*(b.e-b.w), b.n - (j+0.5)/n*(b.n-b.s)]; }
+function cellLL(k){ const b = G.b, n = G.n, ny = G.ny || n, i = k % n, j = Math.floor(k/n);
+ return [b.w + (i+0.5)/n*(b.e-b.w), b.n - (j+0.5)/ny*(b.n-b.s)]; }
 function b64(a){ const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = "";
  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
 const TA = {Float32Array, Float64Array, Uint8Array, Int32Array};
@@ -682,11 +732,24 @@ const enc = a => a == null ? a : (a.b64 !== undefined ? a : {type:a.constructor.
 function dec(o){ if (o == null || ArrayBuffer.isView(o)) return o;
  const s = atob(o.b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new TA[o.type](u.buffer); }
 
-/* ---------- contrat JSON terrain-gtia (voir CONTRAT-JSON.md) : lecture unique, export v3 ---------- */
-const VERSION_TERRAIN = 3;
+/* ---------- contrat JSON terrain-gtia (voir CONTRAT-JSON.md) : lecture unique, export v3 ou v4 ---------- */
+// Version la plus récente lue et écrite. Un document n'est écrit en version 4 que s'il en a besoin (échelon Division, grille non carrée,
+// raster fin différent de 4 pixels par maille, sous-zone rattachée à une zone Division) : une zone GTIA ordinaire reste écrite en version 3,
+// octet pour octet comme avant le socle Division (non-régression, lisible par les outils d'avant).
+const VERSION_TERRAIN = 4;
+const ECHELON_DEFAUT = "GTIA";
+// le document de la zone G a-t-il besoin de la version 4 ?
+function besoinV4(g){ g = g || G; return g.echelon === "DIV" || !!g.parent || (g.ny || g.n) !== g.n || (g.S || S) !== S; }
+// lien vers la zone parente (sous-zone GTIA ouverte depuis une zone Division) : {id, nom, bbox} ; id obligatoire
+function lireParent(x){
+ if (!x || typeof x !== "object" || x.id == null) return null;
+ const r = {id:String(x.id)}; if (x.nom != null) r.nom = String(x.nom);
+ if (x.bbox && ["w","e","s","n"].every(k => typeof x.bbox[k] === "number")) r.bbox = {w:x.bbox.w, e:x.bbox.e, s:x.bbox.s, n:x.bbox.n};
+ return r;
+}
 // identifiant d'un fichier sans « id » (version 2) : empreinte du nom, de la date et de l'emprise (même fichier = même identifiant)
 function idFichier(o){
- const f = o.faits || {}, sig = [o.nom, o.date, f.bbox && f.bbox.w, f.bbox && f.bbox.s, f.n, f.maille_m].join("|");
+ const f = o.faits || {}, sig = [o.nom, o.date, f.bbox && f.bbox.w, f.bbox && f.bbox.s, f.n != null ? f.n : f.nx, f.maille_m].join("|");
  let h = 0; for (let i = 0; i < sig.length; i++) h = (h*31 + sig.charCodeAt(i)) | 0;
  return "f" + (h >>> 0).toString(36);
 }
@@ -701,17 +764,21 @@ function lireTerrain(o){
   if (v < 2) throw new Error("fichier terrain trop ancien (version " + (o.version || "?") + ") : réanalysez la zone");
   const f = o.faits, gr = f && f.grilles;
   if (!gr || !f.obstacles_fins) throw new Error("fichier terrain sans faits (grilles, obstacles) : réexportez-le depuis l'outil terrain");
+  // v4 : nx (colonnes) et ny (lignes) ; v2/v3 : n × n. sur_echantillonnage (pixels du raster fin par maille) : 4 avant la v4.
+  const nx = +(f.nx || f.n), ny = +(f.ny || nx), Sf = +f.sur_echantillonnage || S, W = +f.W || nx*Sf, Wy = +f.Wy || ny*Sf;
+  if (!(nx > 0 && ny > 0)) throw new Error("fichier terrain sans dimensions de grille (faits.n ou faits.nx, faits.ny)");
+  const ech = v >= 4 && o.echelon === "DIV" ? "DIV" : ECHELON_DEFAUT;
   const L = {}; for (const k of LAYERS) if (gr["fraction_" + k]) L[k] = dec(gr["fraction_" + k]);
-  return {id:o.id || idFichier(o), t:o.t || null, nom:o.nom, date:o.date, version:v, parametres:o.parametres,
-   faits:{b:f.bbox, n:f.n, cell:f.maille_m, W:f.W, sl:dec(gr.pente_pct), el:dec(gr.altitude_m), gx:dec(gr.gradient_est), gy:dec(gr.gradient_sud),
-    L:ensureLayers(L, f.n), M:dec(f.obstacles_fins.donnees), ways:f.voies || [], pnodes:f.points || [], rivs:f.cours_eau || null, rus:f.ruisseaux || null},
+  return {id:o.id || idFichier(o), t:o.t || null, nom:o.nom, date:o.date, version:v, parametres:o.parametres, echelon:ech, parent:v >= 4 ? lireParent(o.parent) : null,
+   faits:{b:f.bbox, n:nx, ny, cell:f.maille_m, W, Wy, S:Sf, profil_osm:f.profil_osm || null, sl:dec(gr.pente_pct), el:dec(gr.altitude_m), gx:dec(gr.gradient_est), gy:dec(gr.gradient_sud),
+    L:ensureLayers(L, nx, ny), M:dec(f.obstacles_fins.donnees), ways:f.voies || [], pnodes:f.points || [], rivs:f.cours_eau || null, rus:f.ruisseaux || null},
    couloirs:o.couloirs || [], obs:o.obs || [], vus:o.vus || [], coupures:o.coupures || [], journal:o.journal_coupures || o.journal || [], saisiesEau:Array.isArray(o.saisies_eau) ? o.saisies_eau : []};
  }
  const f = o.faits;
  if (f && f.b && f.sl) {   // zone enregistrée avant la version 3 (tableaux binaires, ou encodés base64 par les outils ennemi)
   const L = {}; for (const k in f.L || {}) L[k] = dec(f.L[k]);
-  return {id:o.id, t:o.t || null, nom:o.nom, date:o.date, version:0, parametres:o.parametres,
-   faits:{b:f.b, n:f.n, cell:f.cell, W:f.W, sl:dec(f.sl), el:dec(f.el), gx:dec(f.gx), gy:dec(f.gy), L:ensureLayers(L, f.n), M:dec(f.M),
+  return {id:o.id, t:o.t || null, nom:o.nom, date:o.date, version:0, parametres:o.parametres, echelon:ECHELON_DEFAUT, parent:null,
+   faits:{b:f.b, n:f.n, ny:f.n, cell:f.cell, W:f.W, Wy:f.W, S:f.W/f.n, sl:dec(f.sl), el:dec(f.el), gx:dec(f.gx), gy:dec(f.gy), L:ensureLayers(L, f.n), M:dec(f.M),
     ways:f.ways || [], pnodes:f.pnodes || [], rivs:f.rivs || null, rus:f.rus || null},
    couloirs:o.couloirs || [], obs:o.obs || [], vus:o.vus || [], coupures:o.coupures || [], journal:o.journal || [], saisiesEau:Array.isArray(o.saisies_eau) ? o.saisies_eau : []};
  }
@@ -724,15 +791,37 @@ function* preparerTerrainEtapes(o, params){
  G = {id:z.id, t:z.t, nom:z.nom, date:z.date, versionSource:z.version, b:f.b, n:f.n, cell:f.cell, W:f.W, sl:f.sl, el:f.el, gx:f.gx, gy:f.gy,
   L:f.L, M:f.M, ways:f.ways, pnodes:f.pnodes, rivs:f.rivs, rus:f.rus,
   couloirs:z.couloirs, obs:z.obs, vus:z.vus, coupures:z.coupures, journal:z.journal, saisiesEau:z.saisiesEau};
+ // champs du socle Division : échelon et parent posés seulement s'ils existent ; ny, S, Wy complétés par dimsG (= n, 4, W sur une zone GTIA)
+ if (z.echelon === "DIV") G.echelon = "DIV";
+ if (z.parent) G.parent = z.parent;
+ if (f.ny !== f.n) G.ny = f.ny;
+ if (f.S !== S) G.S = f.S;
+ if (f.profil_osm) G.profil_osm = f.profil_osm;
+ dimsG();
  idsCoursEau(G.rivs);
- P = withDefaultsTerrain(params !== undefined ? params : z.parametres);
- G.F = yield* barriersEtapes(G.M, G.n, G.W, 0, 0.02);
+ P = withDefaultsTerrain(params !== undefined ? params : z.parametres, G.echelon);
+ G.F = yield* barriersEtapes(G.M, G.n, G.W, 0, 0.02, G.ny, G.S);
  yield ["Réseau routier et ouvrages", 0.02];
  buildNetwork(); appliquerCoupures(); appliquerSaisiesEau();
  return G;
 }
 function preparerTerrain(o, params){ return finir(preparerTerrainEtapes(o, params)); }
 function finirTerrain(){ G.hpExp = G.hp.map(h => ({lonlat:cellLL(h.c)})); G.sol = P.sol_humide ? "humide" : "sec"; G._pret = true; return G; }
+/* Nouvelle zone (G) à partir de faits fraîchement calculés (faitsZoneEtapes de donnees-osm.js) : analyse Division d'index.html et démonstration
+   Division. meta = {id, t, nom, date, echelon ("DIV" ou "GTIA"), parent ({id, nom, bbox} ou null), profil_osm}. Le calcul suit : buildNetwork()
+   puis computeEtapes() et finirTerrain(). */
+function nouvelleZone(b, faits, meta){
+ const m = meta || {}, f = faits, now = Date.now();
+ G = {id:m.id || "z" + now.toString(36), t:m.t || now, nom:m.nom || "", date:m.date || "", b, n:f.n, cell:f.cell,
+  W:f.W, sl:f.sl, el:f.el, gx:f.gx, gy:f.gy, L:f.L, M:f.M, ways:f.ways, pnodes:f.pnodes, rivs:f.rivs, rus:f.rus,
+  couloirs:[], obs:[], vus:[], coupures:[], journal:[], saisiesEau:[]};
+ if (m.echelon === "DIV") G.echelon = "DIV";
+ if (m.parent) G.parent = lireParent(m.parent);
+ if (m.profil_osm) G.profil_osm = m.profil_osm;
+ G.ny = f.ny || f.n; G.S = f.S || S; G.Wy = f.Wy || G.ny*G.S;
+ if (f.F) G.F = f.F;
+ return G;
+}
 // chemin unique d'ouverture d'un terrain, découpé en étapes [texte, avancement]
 function* ouvrirTerrainEtapes(o, params){
  yield* preparerTerrainEtapes(o, params);
@@ -748,22 +837,28 @@ function chargerTerrain(o){
  return G;
 }
 // taille d'une zone enregistrée (pour les listes), quel que soit son format
-function infoZone(z){ const f = z.faits || {}, n = f.n, cell = f.maille_m || f.cell; return {n, cell, km:n*cell/1000}; }
+// km : largeur (front) ; nx, ny : colonnes et lignes ; km_y : hauteur (profondeur) ; echelon : "GTIA" ou "DIV"
+function infoZone(z){ const f = z.faits || {}, n = f.nx || f.n, ny = f.ny || n, cell = f.maille_m || f.cell;
+ return {n, cell, km:n*cell/1000, nx:n, ny, km_y:ny*cell/1000, echelon:z.echelon === "DIV" ? "DIV" : ECHELON_DEFAUT}; }
 
 // Document terrain-gtia version 3 : contenu du fichier exporté ET de la zone enregistrée dans le navigateur (IndexedDB).
 const ENC_CACHE = new WeakMap();   // encodages déjà faits (les tableaux ne sont jamais modifiés en place : un recalcul crée de nouveaux tableaux)
 const encC = a => { if (a == null) return a; let e = ENC_CACHE.get(a); if (!e) { e = enc(a); ENC_CACHE.set(a, e); } return e; };
 function documentTerrain(){
- const N = G.n*G.n, zinfo = z => ({surface_km2:z.area, orientation:z.axe, longueur_km:z.len, largeur_moy_km:z.wid, centre:[z.lon, z.lat]});
+ dimsG();
+ const N = G.n*G.ny, v4 = besoinV4(), AR = armes(), zinfo = z => ({surface_km2:z.area, orientation:z.axe, longueur_km:z.len, largeur_moy_km:z.wid, centre:[z.lon, z.lat]});
  let eau = 0; for (let c = 0; c < N; c++) if (G.cls.chenille[c] === 0) eau++;
  const land = Math.max(1, N - eau), pct = (cl, v) => { let s = 0; for (let c = 0; c < N; c++) if (cl[c] === v) s++; return s/land*100; };
  const etat = i => G.coupeIdx && G.coupeIdx[i] >= 0 ? G.coupures[G.coupeIdx[i]].etat : "intact";
  return {
-  format:"terrain-gtia", version:VERSION_TERRAIN, id:G.id, t:G.t || null, nom:G.nom, date:G.date,
-  note:"Contrat : CONTRAT-JSON.md. Grilles de n×n mailles, ligne 0 au nord, colonne 0 à l'ouest. Tableaux binaires {type, b64} encodés en base64 (petit-boutiste). Seuils fictifs ou de seconde main (voir parametres._sources). Les résultats sont recalculés à l'ouverture.",
+  format:"terrain-gtia", version:v4 ? 4 : 3, id:G.id, t:G.t || null, nom:G.nom, date:G.date,
+  ...(v4 ? {echelon:G.echelon === "DIV" ? "DIV" : ECHELON_DEFAUT, parent:G.parent || null} : {}),
+  note:v4 ? "Contrat : CONTRAT-JSON.md (version 4). Grilles de nx×ny mailles (nx colonnes d'ouest en est, ny lignes du nord au sud), ligne 0 au nord, colonne 0 à l'ouest, indice j*nx + i. Tableaux binaires {type, b64} encodés en base64 (petit-boutiste). Seuils fictifs ou de seconde main (voir parametres._sources). Les résultats sont recalculés à l'ouverture."
+   : "Contrat : CONTRAT-JSON.md. Grilles de n×n mailles, ligne 0 au nord, colonne 0 à l'ouest. Tableaux binaires {type, b64} encodés en base64 (petit-boutiste). Seuils fictifs ou de seconde main (voir parametres._sources). Les résultats sont recalculés à l'ouverture.",
   parametres:P,
   faits:{
-   bbox:G.b, n:G.n, maille_m:G.cell, sur_echantillonnage:S, W:G.W,
+   ...(v4 ? {bbox:G.b, n:G.n, nx:G.n, ny:G.ny, maille_m:G.cell, sur_echantillonnage:G.S, W:G.W, Wy:G.Wy, profil_osm:G.profil_osm || (G.echelon === "DIV" ? "structurant" : "complet")}
+    : {bbox:G.b, n:G.n, maille_m:G.cell, sur_echantillonnage:S, W:G.W}),
    grilles:{altitude_m:encC(G.el), pente_pct:encC(G.sl), gradient_est:encC(G.gx), gradient_sud:encC(G.gy),
     ...Object.fromEntries(LAYERS.map(k => ["fraction_" + k, encC(G.L[k])]))},
    obstacles_fins:{bits:BIT, donnees:encC(G.M)},
@@ -772,7 +867,7 @@ function documentTerrain(){
   resultats:{
    sol:P.sol_humide ? "humide" : "sec",
    legende_classes:{0:"eau", 1:"NO-GO", 2:"SLOW-GO", 3:"GO"},
-   par_arme:Object.fromEntries(ARMS.map(k => [k, {
+   par_arme:Object.fromEntries(AR.map(k => [k, {
     classes:encC(G.cls[k]), vitesse_kmh:encC(G.v[k]), couloirs_mobilite:encC(G.corr[k]), couvert:encC(G.cov[k]),
     pourcentages_hors_eau:{GO:pct(G.cls[k], 3), SLOW_GO:pct(G.cls[k], 2), NO_GO:pct(G.cls[k], 1)},
     couloirs:G.zs[k].map(zinfo),
@@ -844,13 +939,14 @@ function cellSpeed(L, c, p, wet){
 }
 // calcul complet découpé en étapes : chaque « yield » [texte, avancement 0-1] rend la main à la page (barre de progression)
 function* computeEtapes(){
- const {n, cell, L, sl} = G, N = n*n, wet = !!P.sol_humide;
+ dimsG();
+ const {n, ny, cell, L, sl} = G, N = n*ny, wet = !!P.sol_humide, AR = armes();
  G.v = {}; G.rel = {}; G.cr = {}; G.cls = {}; G.corr = {}; G.cov = {}; G.gou = {}; G.zs = {}; G.axes = {}; G.axm = {};
  appliquerCoupures();
  const roadSeed = new Uint8Array(N); for (let c = 0; c < N; c++) roadSeed[c] = L.route[c] > 0;
- const Droad = chamfer(roadSeed, n);
- for (const k of ARMS) {
-  yield ["Mobilité : " + ARM_LBL[k].toLowerCase(), 0.05 + 0.1*ARMS.indexOf(k)];
+ const Droad = chamfer(roadSeed, n, ny);
+ for (const k of AR) {
+  yield ["Mobilité : " + ARM_LBL[k].toLowerCase(), 0.05 + 0.1*AR.indexOf(k)];
   const p = P[k], v = new Float32Array(N), cr = new Float32Array(N), rel = new Float32Array(N), cl = new Uint8Array(N), cov = new Uint8Array(N);
   for (let c = 0; c < N; c++) {
    v[c] = cellSpeed(L, c, p, wet);
@@ -863,9 +959,9 @@ function* computeEtapes(){
   // couloirs de mobilité : GO sans eau, d'au moins largeur_couloir_m (ouverture morphologique par un disque)
   const go = new Uint8Array(N), notGo = new Uint8Array(N);
   for (let c = 0; c < N; c++) { go[c] = cl[c] === 3 && L.eau[c] < 0.02; notGo[c] = !go[c]; }
-  const r = P.largeur_couloir_m/2/cell, D = chamfer(notGo, n);
+  const r = P.largeur_couloir_m/2/cell, D = chamfer(notGo, n, ny);
   const ctr = new Uint8Array(N); for (let c = 0; c < N; c++) ctr[c] = D[c] >= r;
-  const D2 = chamfer(ctr, n), corr = new Uint8Array(N);
+  const D2 = chamfer(ctr, n, ny), corr = new Uint8Array(N);
   for (let c = 0; c < N; c++) corr[c] = go[c] && D2[c] <= r;
   const ca = couloirsEtAxes(corr);
   G.corr[k] = new Uint8Array(N); ca.zs.forEach(z => z.cells.forEach(c => G.corr[k][c] = 1));
@@ -877,14 +973,14 @@ function* computeEtapes(){
 }
 function compute(){ for (const _ of computeEtapes()); }
 function computeVue(){
- const {n, cell, L, el} = G, N = n*n, V = P.vue, H = surfaceHeights();
+ const {n, cell, L, el} = G, ny = G.ny || n, N = n*ny, V = P.vue, H = surfaceHeights();
  // points hauts : mailles découvertes qui dominent le plus leur voisinage (1 km), espacées
- const I = new Float64Array((n+1)*(n+1));
- for (let j = 0; j < n; j++) { let s = 0; for (let i = 0; i < n; i++) { s += el[j*n + i]; I[(j+1)*(n+1) + i+1] = I[j*(n+1) + i+1] + s; } }
+ const I = new Float64Array((n+1)*(ny+1));
+ for (let j = 0; j < ny; j++) { let s = 0; for (let i = 0; i < n; i++) { s += el[j*n + i]; I[(j+1)*(n+1) + i+1] = I[j*(n+1) + i+1] + s; } }
  const r = Math.max(2, Math.round(1000/cell)), cand = [];
  for (let c = 0; c < N; c++) {
   if (L.foret[c] >= 0.5 || L.eau[c] >= 0.5 || L.bati[c] >= 0.5) continue;
-  const i = c % n, j = (c/n) | 0, x0 = Math.max(0, i-r), y0 = Math.max(0, j-r), x1 = Math.min(n, i+r+1), y1 = Math.min(n, j+r+1);
+  const i = c % n, j = (c/n) | 0, x0 = Math.max(0, i-r), y0 = Math.max(0, j-r), x1 = Math.min(n, i+r+1), y1 = Math.min(ny, j+r+1);
   const m = (I[y1*(n+1)+x1] - I[y0*(n+1)+x1] - I[y1*(n+1)+x0] + I[y0*(n+1)+x0])/((x1-x0)*(y1-y0));
   cand.push([c, el[c] - m]);
  }
@@ -901,14 +997,14 @@ function computeVue(){
 }
 // qui voit ce point : mailles d'où un observateur (hauteur_observateur_m) voit le point (hauteur_cible_m)
 function computeVus(){
- const N = G.n*G.n, H = surfaceHeights(), u = new Uint8Array(N), V = P.vue;
+ const N = G.n*(G.ny || G.n), H = surfaceHeights(), u = new Uint8Array(N), V = P.vue;
  G.vusInfo = (G.vus || []).map(o => { const vs = viewshed(o, H, V.hauteur_cible_m, V.hauteur_observateur_m); let s = 0;
   for (let c = 0; c < N; c++) if (vs[c]) { u[c] = 1; s++; }
   return {pct:s/N*100, hp:G.hp.map((h, i) => vs[h.c] ? i : -1).filter(i => i >= 0)}; });
  G.vusV = u;
 }
 function computeObs(){
- const N = G.n*G.n, H = surfaceHeights(), u = new Uint8Array(N);
+ const N = G.n*(G.ny || G.n), H = surfaceHeights(), u = new Uint8Array(N);
  G.obsPct = G.obs.map(o => { const vs = viewshed(o, H); let s = 0; for (let c = 0; c < N; c++) if (vs[c]) { u[c] = 1; s++; } return s/N*100; });
  G.obsV = u;
 }
@@ -944,7 +1040,7 @@ function goulets(k){
  return res;
 }
 function couloirMask(cl){
- const N = G.n*G.n, fa = search([cl.a], cl.k), fb = search([cl.b], cl.k), best = fa[cl.b];
+ const N = G.n*(G.ny || G.n), fa = search([cl.a], cl.k), fb = search([cl.b], cl.k), best = fa[cl.b];
  if (!isFinite(best)) return {ok:false};
  const lim = best*(1 + P.tolerance_couloir), m = new Uint8Array(N); let cnt = 0;
  for (let c = 0; c < N; c++) if (fa[c] + fb[c] <= lim) { m[c] = 1; cnt++; }
@@ -1002,13 +1098,35 @@ const DEF_TERRAIN = {
                 "eau_largeur_max_m":20, "eau_profondeur_max_m":0.8, "franchissement_eau_min":15,
                 "autoroute_kmh":0, "route_principale_kmh":5, "route_secondaire_kmh":5, "piste_kmh":5, "couvert_acces_route_m":0}
 };
-function withDefaultsTerrain(p){ // complète un jeu de paramètres ancien ou partiel (clés inconnues ignorées, sous-objets complétés clé par clé)
+/* Paramètres par défaut de l'échelon Division (maille 500 m, 3 classes) : ceux du GTIA, sans le fantassin, avec les valeurs d'échelle
+   remplacées ci-dessous. TOUTES ces valeurs d'échelle sont FICTIVES (choisies pour que les calculs aient un sens à la maille de 500 m),
+   aucune n'est tirée d'un texte de doctrine : à vérifier et à calibrer (lot Terrain). Voir _sources.echelon_division. */
+const DEF_TERRAIN_DIV = (() => {
  const r = JSON.parse(JSON.stringify(DEF_TERRAIN));
+ delete r.fantassin;
+ r._sources.echelon_division = "Échelon Division (socle du 01/12/2026) : largeur_couloir_m, surface_min_couloir_km2, ecart_max_axe_m, seuil_goulet_pct, regroupement_ouvrages_m et vue.* sont des valeurs FICTIVES d'échelle (maille de 500 m), sans source doctrinale : à vérifier (largeurs de couloir de brigade et de division : texte de doctrine à consulter, aucun consulté à ce jour). Vitesses, pentes et seuils de franchissement : ceux du GTIA (eux-mêmes fictifs ou de seconde main).";
+ Object.assign(r, {
+  largeur_couloir_m:3000,         // FICTIF : couloir de mobilité à l'échelle d'une brigade, à vérifier
+  surface_min_couloir_km2:9,      // FICTIF : 3 × 3 km
+  ecart_max_axe_m:10000,          // FICTIF : couloirs regroupés en axe à moins de 10 km
+  seuil_goulet_pct:2,             // FICTIF : 2 % de 4 800 km² ≈ 96 km² isolés
+  regroupement_ouvrages_m:200     // FICTIF : chaussées doubles et tronçons d'un même ouvrage, à la maille de 500 m
+ });
+ Object.assign(r.vue, {portee_m:15000, nb_points_hauts:12, ecart_points_hauts_m:10000});   // FICTIF : observation lointaine (jumelles, optiques de véhicule), à vérifier
+ return r;
+})();
+// complète un jeu de paramètres ancien ou partiel (clés inconnues ignorées, sous-objets complétés clé par clé) ;
+// echelon "DIV" : complété par DEF_TERRAIN_DIV (pas de clé fantassin) ; sinon par DEF_TERRAIN (comportement d'origine)
+function withDefaultsTerrain(p, echelon){
+ const r = JSON.parse(JSON.stringify(echelon === "DIV" ? DEF_TERRAIN_DIV : DEF_TERRAIN));
  const fusion = (r, p) => { for (const k in p || {}) {
   if (k === "_sources" || !(k in r)) continue;
   if (r[k] && typeof r[k] === "object" && p[k] && typeof p[k] === "object") fusion(r[k], p[k]);
   else if (typeof p[k] === typeof r[k]) r[k] = p[k];
  } };
  fusion(r, p);
+ // réglages des produits de l'échelon Division (analyse-division.js, lot Terrain) : gardés tels quels sur une zone Division ;
+ // ils sont complétés et contrôlés par AD.parametres. Absents des défauts : une zone GTIA et la démonstration Division restent inchangées.
+ if (echelon === "DIV" && p && p.division && typeof p.division === "object" && !Array.isArray(p.division)) r.division = JSON.parse(JSON.stringify(p.division));
  return r;
 }

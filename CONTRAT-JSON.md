@@ -1,31 +1,38 @@
-# Contrat JSON `terrain-gtia` version 3
+# Contrat JSON `terrain-gtia` versions 3 et 4
 
 Un seul document décrit un terrain analysé. **Le fichier exporté (`.json`) et la zone enregistrée dans le navigateur (IndexedDB, base `terrain-gtia`, magasin `zones`, clé `id`) ont exactement le même contenu** : tous deux sont produits par `documentTerrain()` (`moteur-terrain.js`).
 
-**Un seul chemin de lecture** : `lireTerrain()` puis `ouvrirTerrainEtapes()` (fichier v2 ou v3, zone v3, zone enregistrée avant la v3). Les résultats sont **toujours recalculés** à partir des faits et des paramètres : ceux du document servent aux autres outils et à la traçabilité, ils ne sont pas relus. Les paramètres absents sont complétés par `DEF_TERRAIN`, clé par clé (`withDefaultsTerrain`).
+**Version 4 (socle de l'échelon Division, 01/12/2026)** : ajoute l'échelon (`echelon` : `"GTIA"` ou `"DIV"`), une grille rectangulaire (`faits.nx` × `faits.ny`), un raster fin de hauteur `faits.Wy`, le profil OpenStreetMap (`faits.profil_osm`) et le lien vers la zone parente (`parent`). **Un document n'est écrit en version 4 que s'il en a besoin** : zone Division, grille non carrée, raster fin différent de 4 pixels par maille, ou sous-zone rattachée à une zone Division (`besoinV4`, `moteur-terrain.js`). Une zone GTIA ordinaire reste écrite en **version 3, octet pour octet comme avant** (non-régression, lisible par les versions précédentes des outils ; vérifié par `tests/division.js` et `node tests/fabriquer-demo.js --verifier`). Un document v3 se lit comme un v4 d'échelon GTIA, `nx = ny = n`, sans parent.
+
+**Un seul chemin de lecture** : `lireTerrain()` puis `ouvrirTerrainEtapes()` (fichier v2, v3 ou v4, zone v3 ou v4, zone enregistrée avant la v3). Les résultats sont **toujours recalculés** à partir des faits et des paramètres : ceux du document servent aux autres outils et à la traçabilité, ils ne sont pas relus. Les paramètres absents sont complétés par `DEF_TERRAIN`, clé par clé (`withDefaultsTerrain`).
 
 ## Champs
 
 | Champ | Obligatoire | Contenu |
 |---|---|---|
 | `format` | oui | `"terrain-gtia"` |
-| `version` | oui | `3` (un document de version supérieure est refusé ; la version 2 est lue) |
+| `version` | oui | `3` ou `4` (un document de version supérieure à 4 est refusé ; la version 2 est lue) |
+| `echelon` | v4 (absent en v3) | `"GTIA"` ou `"DIV"` ; absent, ou toute autre valeur, = `"GTIA"`. `"DIV"` : 3 classes (`chenille`, `roue`, `logistique`), paramètres complétés par `DEF_TERRAIN_DIV` |
+| `parent` | v4 (absent en v3) | `null`, ou lien vers la zone Division dont une sous-zone GTIA a été ouverte : `{id, nom, bbox:{w,e,s,n}}` (`id` obligatoire, les deux autres facultatifs ; un parent sans `id` est ignoré à la lecture) |
 | `id` | oui | identifiant de la zone (clé IndexedDB). Fichier v2 sans `id` : empreinte nom + date + emprise |
 | `t` | non | date de création, en ms (tri des zones) |
 | `nom`, `date` | oui | nom de la zone, date d'analyse (texte) |
 | `note` | non | rappel du contrat |
 | `parametres` | oui | jeu **complet** (`DEF_TERRAIN` complété), dont `_sources` |
 | `faits.bbox` | oui | `{w, e, s, n}` en degrés |
-| `faits.n`, `faits.maille_m` | oui | grille de n × n mailles de `maille_m` mètres |
-| `faits.sur_echantillonnage`, `faits.W` | oui | raster fin des obstacles : W = n × 4 pixels de côté |
-| `faits.grilles` | oui | `altitude_m`, `pente_pct`, `gradient_est`, `gradient_sud`, `fraction_<couche>` (forêt, eau, bâti, marais, vigne, prairie, ruisseau, autoroute, fer, haie, route) |
-| `faits.obstacles_fins` | oui | `{bits, donnees}` : raster W × W, bits eau 1, ruisseau 2, autoroute 4, fer 8, route 16, haie 32 |
+| `faits.n`, `faits.maille_m` | oui | grille de n × n mailles de `maille_m` mètres (v4 : `n` = `nx`, gardé pour les lecteurs v3) |
+| `faits.nx`, `faits.ny` | v4 | grille de `nx` colonnes (ouest → est) × `ny` lignes (nord → sud) ; Division : 240 × 80 mailles de 500 m (120 × 40 km) |
+| `faits.sur_echantillonnage`, `faits.W` | oui | raster fin des obstacles : S = `sur_echantillonnage` pixels par maille et par côté (4 ; seule valeur écrite à ce jour, y compris en Division), W = n × S pixels de large |
+| `faits.Wy` | v4 | hauteur du raster fin : ny × S pixels |
+| `faits.profil_osm` | v4 (facultatif) | `"complet"` (requête OpenStreetMap de l'outil GTIA) ou `"structurant"` (requête allégée de la Division, `donnees-osm.js` : `PROFILS_OSM`) |
+| `faits.grilles` | oui | (n × n, ou nx × ny en v4) `altitude_m`, `pente_pct`, `gradient_est`, `gradient_sud`, `fraction_<couche>` (forêt, eau, bâti, marais, vigne, prairie, ruisseau, autoroute, fer, haie, route) |
+| `faits.obstacles_fins` | oui | `{bits, donnees}` : raster W × W (v4 : W × Wy, ligne 0 au nord), bits eau 1, ruisseau 2, autoroute 4, fer 8, route 16, haie 32 |
 | `faits.voies` | oui | routes, ponts, tunnels, gués OSM : `{hw, br, tu, fd, nm, nd, g}` (ou `{rail:1, br:1, …}`) |
 | `faits.points` | oui | nœuds OSM ponctuels : `{id, t: echangeur/pn/gue, lon, lat, nm}` |
 | `faits.cours_eau` | oui (peut être `null`) | tronçons de rivières et canaux : `{id, w: largeur OSM m (0 = absente), p: profondeur OSM m (0 ou absent = absente), wm: largeur mesurée sur le tracé m (0 ou absent = non mesurée), k: "r"/"c", nm, g}` (`id` et `wm` depuis le 12/11/2026, facultatifs à la lecture) |
 | `faits.ruisseaux` | oui (peut être `null`) | tracés des ruisseaux `[[lon, lat], …]` |
 | `resultats.sol` | oui | `"sec"` ou `"humide"` |
-| `resultats.par_arme.<classe>` | oui | pour `chenille`, `roue`, `logistique`, `fantassin` : `classes` (0 eau, 1 NO-GO, 2 SLOW-GO, 3 GO), `vitesse_kmh`, `couloirs_mobilite`, `couvert`, `pourcentages_hors_eau`, `couloirs`, `axes_approche`, `goulets` (`{ouvrage: indice, id_ouvrage, isole_pct}`), `zones_coupees` |
+| `resultats.par_arme.<classe>` | oui | pour `chenille`, `roue`, `logistique`, `fantassin` (Division : les trois premières seulement) : `classes` (0 eau, 1 NO-GO, 2 SLOW-GO, 3 GO), `vitesse_kmh`, `couloirs_mobilite`, `couvert`, `pourcentages_hors_eau`, `couloirs`, `axes_approche`, `goulets` (`{ouvrage: indice, id_ouvrage, isole_pct}`), `zones_coupees` |
 | `resultats.ouvrages` | oui | `{id: indice, id_ouvrage, type, precision, nom, lon, lat, longueur_m, cours_eau_important, etat}` |
 | `resultats.intervisibilite`, `resultats.couloirs_AB` | oui | points hauts, observations, « qui voit », couloirs A→B |
 | `couloirs`, `obs`, `vus` | oui | saisies (indices de mailles) |
@@ -35,7 +42,7 @@ Un seul document décrit un terrain analysé. **Le fichier exporté (`.json`) et
 
 ## Encodage des grilles
 
-Grille n × n, ligne 0 au nord, colonne 0 à l'ouest, indice `j*n + i`. Chaque tableau binaire est `{type, b64}` : `type` = `Float32Array`, `Uint8Array`, `Int32Array` ou `Float64Array`, `b64` = octets bruts (petit-boutiste) en base64.
+Grille n × n (v4 : nx × ny), ligne 0 au nord, colonne 0 à l'ouest, indice `j*n + i` (v4 : `j*nx + i`, 0 ≤ i < nx, 0 ≤ j < ny). Chaque tableau binaire est `{type, b64}` : `type` = `Float32Array`, `Uint8Array`, `Int32Array` ou `Float64Array`, `b64` = octets bruts (petit-boutiste) en base64.
 
 ## Identifiant d'ouvrage
 
@@ -52,6 +59,19 @@ Valeur retenue par le verdict (`valeursEau`, `verdictEau`), avec son origine :
 `wm` : rivière dessinée en surface dans OSM (`natural=water` + `water=river`/`canal`, ou `waterway=riverbank`, voies fermées et relations, anneaux intérieurs ignorés) ; perpendiculairement à la ligne, au milieu de chaque pas de 20 m, distance entre les deux berges ; on garde la plus grande largeur locale du tronçon (prudent), arrondie au mètre supérieur. Ces surfaces font partie de la requête Overpass unique (aucune requête en plus ; cache des tuiles `q2`).
 
 Un document v3 sans `saisies_eau`, ni `id`/`wm` dans `cours_eau`, reste lu (aucune saisie, largeur non mesurée).
+
+## Échelon Division (version 4)
+
+Exemple : `terrain-div-demo.json` (démonstration synthétique, fabriquée par `node tests/fabriquer-demo-div.js`). En tête : `{"format":"terrain-gtia", "version":4, "id":"demo-div", …, "echelon":"DIV", "parent":null, …, "faits":{"bbox":…, "n":240, "nx":240, "ny":80, "maille_m":500, "sur_echantillonnage":4, "W":960, "Wy":320, "profil_osm":"structurant", "grilles":…}}`.
+
+- **Paramètres** : jeu complet de `DEF_TERRAIN_DIV` (pas de clé `fantassin` ; valeurs d'échelle FICTIVES signalées dans `_sources.echelon_division`).
+- **Résultats** : `par_arme` pour `chenille`, `roue`, `logistique` seulement ; mêmes champs qu'en v3, grilles nx × ny.
+- **Réglages de l'analyse divisionnaire** (`parametres.division`, lot Terrain DIV, `analyse-division.js`) : présents seulement sur une zone Division (ignorés en GTIA). Sens de l'effort (`sens_effort` : `"S-N"` ou `"N-S"`), nombre de fuseaux (`nb_fuseaux` : 2 ou 3), classe des limites de fuseau (`classe_reference`), largeurs et surfaces minimales des couloirs de brigade et de division, seuils des obstacles, des compartiments et des zones clés ; sources dans `parametres.division._sources`. Toutes ces valeurs sont **FICTIVES** (largeurs de couloir à vérifier dans l'ATP 2-01.3 et la doctrine française, aucun texte consulté). À la lecture, une valeur inconnue, de mauvais type ou hors bornes (`AD.BORNES` ; largeurs de couloir entre 500 et 40 000 m) est remplacée par sa valeur par défaut, et l'outil Terrain le signale quand les paramètres sont saisis en JSON. Ces réglages n'entrent pas dans l'empreinte (voir plus bas).
+- **Produits de l'analyse divisionnaire** (couloirs de brigade et de division, axes, obstacles majeurs, compartiments, fuseaux, MSR et zones clés candidats) : **recalculés** à l'ouverture de la zone et après chaque changement (paramètres, sol, coupures, saisies de cours d'eau) ; **non stockés** dans le document (aucun champ `resultats` ajouté).
+- **Sous-zone GTIA ouverte depuis une zone Division** (outil « Sous-zone GTIA (zoom) » de l'outil Terrain) : document d'échelon `"GTIA"` (maille 100 m, 4 classes), écrit en v4 parce qu'il porte `parent:{id:<id de la zone DIV>, nom, bbox}`.
+- **Empreinte** (`ME.empreinteTerrain`, `MR.empreinteTerrain`) : même calcul qu'en v3, **non étendue** par les lots Ennemi et Radars (décision de l'intégration du 01/12/2026). Elle porte l'emprise, `n` (= nx) et la maille, pas `ny` ni l'échelon : `ny` est fixé par l'emprise et la maille, et l'emprise distingue une zone Division d'une zone GTIA. Les réglages `parametres.division` n'y entrent pas (sans effet sur la mobilité). L'empreinte d'une zone GTIA est donc inchangée, et une zone Division a la même empreinte dans les outils Terrain, Ennemi et Radars (`tests/division.js`, `tests/integration-div.js`).
+- **Couloirs pour l'outil Ennemi** : en Division, l'outil Ennemi prend les couloirs de **brigade** de l'analyse divisionnaire (`AD.couloirsClasse`, réglages `parametres.division`) pour sa préférence aux couloirs ; rien n'est ajouté au document.
+- **Outils qui lisent une zone Division** : Terrain (`index.html`), Ennemi (`ennemi.html`) et Radars (`radars.html`). L'outil Implantation (`implantation.html`) refuse une zone ou un fichier d'échelon `"DIV"` et ne liste que les zones GTIA.
 
 ## Lecture des anciens formats
 
@@ -86,7 +106,19 @@ Principes :
 | `conduite.contacts` | oui (peut être vide) | `[{id, unite:<id d'unité de conduite>, lonlat, mgrs, heure:"hh:mm", elements_vus, note}]` : **plusieurs contacts horodatés par unité** |
 | `resultats` | non | pour la traçabilité seulement, **toujours recalculés** à l'ouverture : `axes:{<scénario>:{<unité>:[{genre, nom, plausibilite, longueur_km, temps_min, ouvrages:[id_ouvrage], goulets:[id_ouvrage], trace:[lonlat]}]}}`, `horaires`, `zones_regroupement`, `zones_a_survoler`, `heure_calcul` |
 
-**Empreinte** (`ME.empreinteTerrain`) : `"e"` + FNV-1a 32 bits (8 chiffres hexadécimaux) du JSON de `[emprise arrondie à 1e-6°, n, maille_m, paramètres complets (withDefaultsTerrain), coupures triées [id_ouvrage, état], saisies d'eau triées [tronçon, largeur, profondeur]]`. Même valeur calculée sur le terrain ouvert (`G`, `P`) ou sur le document `terrain-gtia` v3.
+**Empreinte** (`ME.empreinteTerrain`) : `"e"` + FNV-1a 32 bits (8 chiffres hexadécimaux) du JSON de `[emprise arrondie à 1e-6°, n, maille_m, paramètres complets (withDefaultsTerrain) sauf `division`, coupures triées [id_ouvrage, état], saisies d'eau triées [tronçon, largeur, profondeur]]`. Même valeur calculée sur le terrain ouvert (`G`, `P`) ou sur le document `terrain-gtia` v3. La clé `parametres.division` (réglages des produits divisionnaires de l'outil Terrain : fuseaux, sens de l'effort, largeurs de couloir…) n'entre pas dans l'empreinte : elle ne change ni la mobilité ni les ouvrages, et ouvrir ou régler une zone Division dans Terrain ne doit pas faire refuser un travail Ennemi ou Radars exporté avant.
+
+## `ennemi-gtia` sur une zone Division (01/12/2026)
+
+Même version 3 (pas de nouvelle version : un lecteur GTIA lit le fichier, mais ne sait pas exploiter une zone Division). Champs ajoutés, **seulement sur une zone Division** ; un fichier GTIA est inchangé :
+
+| Champ | Contenu |
+|---|---|
+| `echelon` | `"DIV"` : doctrine de référence `DOCTRINE_DIV` (`doctrine.js`, FICTIVE) ; absent = GTIA |
+| `terrain` | référence complétée de `echelon:"DIV"`, `nx`, `ny` (`ME.referenceTerrain()`) ; `n` = `nx` comme en v3 |
+| `doctrine_surcharge` | surcharge partielle de `DOCTRINE_DIV` (et non de `DOCTRINE`) ; à la lecture, complétée et contrôlée selon l'échelon du fichier (`completerDoctrine(…, "DIV")`, `validerDoctrine(…, "DIV")`) |
+| unité planifiée, unité de conduite | champ `vague` en plus (`e1`, `e2`, `reserve` dans la doctrine fictive : `doctrine.echelonnement`) ; classes `chenille`, `roue`, `logistique` seulement (une classe `fantassin` est ramenée à une classe de l'échelon à la lecture) |
+| `resultats.echelonnement` | par scénario : `{vagues:[{id, lbl, depart, arrivee_tete, fin, unites:[{id, nom, depart, arrivee_tete, arrivee_queue}]}], ecarts}` (heures `"hh:mm"`, pour la traçabilité, recalculé à l'ouverture) |
 
 ## Migration des anciens exports ennemi (v1)
 
@@ -125,6 +157,8 @@ Principes :
 | `resultats.ami` | non | `cible`, `vu_km2`, `vu_pct`, `dans_portee_km2`, `trous_km2`, `par_radar`, `trous:[{centre, km2, plancher_max_m}]`, `emplacements` (dernière recherche : proposés, plan), `rasters:{vus (Uint8 : nombre de radars qui voient), plancher_m}` |
 | `resultats.ennemi` | non | `cible`, `par_radar`, `defilement:{vu_km2, defile_km2, hors_portee_km2, non_vu_km2, non_vu_pct}`, `zones_defilees`, `itineraires:{arme, penalite, mobilite, identiques, plus_rapide, plus_defile}` (chacun : longueur, durée, distance et temps sous vue, `trace:[lonlat]`, `vu_par_point`, `troncons_vus`, `ouvrages` par `id_ouvrage`), `rasters` |
 | `resultats.contre_batterie` | non | vue en cours : `systeme:{id, nom, projectile, portee_min_km, portee_max_km (valeurs sourcées), v0_equivalente_ms}`, `angle`, `visee` (`objectif`/`radar`/`azimut`), `objectif`, `azimut_deg`, `portee_tir_km`, `duree_min_s`, `par_radar`, `pas_mailles` (1 = toutes les mailles ; k = une sur k, calcul allégé), `positions_evaluees`, `surfaces_km2:{reperable, peu_reperable, non_reperable, objectif_hors_portee, sans_objet}`, `meilleures_positions:[{lonlat, mgrs, classe, temps_vu_s, marge_m, hors_portee_radars, distance_km, distance_zone_surveillee_km (hors de portée : distance à la plus proche maille dans la portée et le secteur d'un radar ; null si aucune), trajectoire_hors_zone, explication}]` (ordre : voir `MR.ORDRE_TOPS`), `rasters:{classes (Uint8 : 0 sans objet, 1 non repérable, 2 peu repérable, 3 repérable, 4 objectif hors de portée), plancher_m}` ; ou `manque` (texte) |
+
+**Zone Division** (lot Radars DIV, 01/12/2026) : même version 1. `zone.terrain` porte en plus `echelon:"DIV"`, `nx`, `ny` et, s'il existe, `parent` (`MR.refTerrain`) ; ces champs sont facultatifs et absents sur une zone GTIA. Les rasters des résultats ont alors `nx × ny` valeurs, ligne 0 au nord, maille `c = j*nx + i`. Les itinéraires du mode Ennemi utilisent la mobilité Division du moteur terrain (classes `chenille`, `roue`, `logistique`). Un ancien lecteur v1 ignore ces champs mais ne sait pas exploiter une zone Division. À l'import, un fichier fait sur une zone Division posé sur une zone GTIA (ou l'inverse) est signalé.
 
 **`plancher_m`** : Uint16 par maille, plancher de détection arrondi au mètre, `65535` = hors portée ou hors secteur (`MR.plancherCompact` / `MR.plancherLu`).
 

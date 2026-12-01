@@ -75,6 +75,65 @@ test("ennemi, conduite : contact, zones à survoler, export (PC)", async T => {
  T.ok(JSON.parse(fs.readFileSync(path.join(OUT, "conduite.json"), "utf8")).resultats.zones_a_survoler.length >= 3, "export .json (zones à survoler jointes)");
  T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
 
+/* ---------- 3 bis. échelon Division (ennemi.html, démonstration Division 120 × 40 km) : planification par vagues, conduite, export ---------- */
+// gel = plus long intervalle entre deux battements d'une minuterie de 10 ms pendant le calcul (page tenue par le calcul)
+const mesureGel = (p, preparer) => p.evaluate(src => new Promise(res => { let der = performance.now(), max = 0; const t0 = performance.now();
+ const id = setInterval(() => { const t = performance.now(); max = Math.max(max, t - der); der = t; if (!ATTENTE && calmeEnnemi()) { clearInterval(id); res({max:Math.round(max), total:Math.round(t - t0)}); } }, 10);
+ (0, eval)(src)(); }), "(" + preparer.toString() + ")");
+test("ennemi Division : vagues, échelonnement, conduite sur 120 km, export (PC)", async T => {
+ const ctx = await contexte(T, false, {viewport:{width:1600, height:950}}), p = await page(ctx, T);
+ await p.goto(T.base + "ennemi.html?mode=planification"); await prets(p); await p.click("#demoDivBtn");
+ await p.waitForFunction(() => typeof G !== "undefined" && G && G.echelon === "DIV" && /Zone Division/.test(document.getElementById("status").textContent), null, T_MAP); await calme(p);
+ T.ok(await p.evaluate(() => D.echelon === "DIV" && /FICTIF/.test(D.source) && CLASSES().join() === "chenille,roue,logistique" && G.n === 240 && G.ny === 80), "zone Division ouverte : doctrine Division FICTIVE, trois classes, grille 240 × 80");
+ // quatre unités sur trois vagues, départ du scénario à 04:00 (saisie par le code de la page, comme un clic sur la carte)
+ const g1 = await mesureGel(p, () => { const ll = (x, y) => [G.b.w + x/120*(G.b.e - G.b.w), G.b.s + y/40*(G.b.n - G.b.s)];
+  const s = curSc(); snap(); s.heure_depart = "04:00"; s.unites = [];
+  for (const [t, d, o, v] of [["bde-meca", [20, 37], [30, 3], "e1"], ["bde-chars", [60, 37], [55, 3], "e1"], ["rgt-moto", [22, 38], [32, 4], "e1"], ["grpt-log", [60, 38], [55, 6], "reserve"]])
+   s.unites.push(Object.assign(nouvelleUnitePlanif(t, s), {depart:ll(...d), objectifs:[ll(...o)], vague:v}));
+  ET.nos_positions.push({id:"a1", nom:"PC 1", lonlat:ll(50, 10)}); UI.couches.ter = true; UI.u = s.unites[2].id; apresSaisie(); });
+ console.log("   gel planification Division (4 unités) : " + g1.max + " ms, temps total " + g1.total + " ms");
+ T.ok(g1.max < 1000, `planification Division : aucun gel d'une seconde (plus long ${g1.max} ms, total ${g1.total} ms)`);
+ // la vague se choisit dans la fiche de l'unité : le régiment passe en second échelon
+ await p.click(".tabs button[data-tab=sai]"); await p.selectOption("#uVague", "e2"); await calme(p);
+ const r = await p.evaluate(() => { const s = curSc(); return {u:Object.values(RP.unites).map(x => [x.ue.id, x.ue.vague, x.ue.heure_depart_min, x.axes.length, x.hor ? x.hor.jalons.length : 0]), v:s.unites.map(u => u.vague), dec:D.echelonnement.vagues.map(v => [v.id, v.decalage_min])}; });
+ const dec = Object.fromEntries(r.dec);
+ T.ok(r.v.join() === "e1,e1,e2,reserve" && r.u.every(x => x[3] >= 1 && x[4] >= 2) && r.u.every(x => x[2] === 240 + dec[x[1]]), "vague choisie dans la fiche ; axes et horaires des quatre unités, départs décalés selon la vague (" + JSON.stringify(r.u) + ")");
+ await p.click(".tabs button[data-tab=res]"); await p.waitForTimeout(300);
+ const ech = await p.evaluate(() => { const t = document.getElementById("tabEch"); return t ? {lignes:t.querySelectorAll("tr").length, txt:t.textContent} : null; });
+ T.ok(ech && ech.lignes === 4 && /premier échelon/.test(ech.txt) && /second échelon/.test(ech.txt) && /réserve/.test(ech.txt) && /\d{2}:\d{2}/.test(ech.txt), "tableau d'échelonnement : trois vagues avec heures de départ, tête et queue");
+ const et = await p.evaluate(() => { const L = RE.etiquettesPlacees(map).map(e => e.box), chev = [];   // box = [x0, y0, x1, y1] en px
+  for (let i = 0; i < L.length; i++) for (let j = 0; j < i; j++) { const a = L[i], b = L[j]; if (a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]) chev.push([i, j]); }
+  return {n:L.length, chev:chev.length}; });
+ T.ok(et.n >= 4 && et.chev === 0, `étiquettes de la carte sans chevauchement (${et.n} étiquettes)`);
+ await p.screenshot({path:path.join(OUT, "ennemi-div-planification.png")});
+ // export .json avec la référence de la zone Division, puis réimport dans une autre page
+ const [dl] = await Promise.all([p.waitForEvent("download"), p.click("#exp")]); await dl.saveAs(path.join(OUT, "ennemi-div.json"));
+ const j = JSON.parse(fs.readFileSync(path.join(OUT, "ennemi-div.json"), "utf8"));
+ T.ok(j.format === "ennemi-gtia" && j.echelon === "DIV" && j.terrain.echelon === "DIV" && j.terrain.nx === 240 && j.terrain.ny === 80 && j.planification.scenarios[0].unites.map(u => u.vague).join() === "e1,e1,e2,reserve" && !!j.resultats.echelonnement, "export .json : échelon DIV, référence de la zone Division (nx, ny), vagues et échelonnement");
+ // conduite : contacts horodatés sur toute la zone, zones à survoler à la maille 500 m
+ await p.evaluate(() => choisirMode("conduite")); await calme(p);
+ const g2 = await mesureGel(p, () => { const ll = (x, y) => [G.b.w + x/120*(G.b.e - G.b.w), G.b.s + y/40*(G.b.n - G.b.s)];
+  snap(); ET.conduite.heure = "10:00"; ET.conduite.unites = []; ET.conduite.contacts = [];
+  const u1 = nouvelleUnite(D.unite_par_defaut.chenille, {mode_action:"attaque", en_mouvement:true, scenario_ref:null}); u1.nom = "Ennemi inconnu 1"; ET.conduite.unites.push(u1);
+  const u2 = nouvelleUnite(D.unite_par_defaut.roue, {mode_action:"attaque", en_mouvement:true, scenario_ref:null}); u2.nom = "Ennemi inconnu 2"; ET.conduite.unites.push(u2);
+  ET.conduite.contacts.push({id:"c1", unite:u1.id, lonlat:ll(10, 30), heure:"09:00", elements_vus:20, note:""}, {id:"c2", unite:u1.id, lonlat:ll(34, 24), heure:"09:40", elements_vus:30, note:""}, {id:"c3", unite:u2.id, lonlat:ll(110, 8), heure:"09:30", elements_vus:12, note:""});
+  apresSaisie(); });
+ console.log("   gel conduite Division (2 unités, 3 contacts) : " + g2.max + " ms, temps total " + g2.total + " ms");
+ T.ok(g2.max < 1000, `conduite Division : aucun gel d'une seconde (plus long ${g2.max} ms, total ${g2.total} ms)`);
+ const c = await p.evaluate(() => ({iso:RC.iso && RC.iso.arrivee_min.length, N:G.n*G.ny, z:RC.pres.zones.map(z => [z.niveau, z.rayon_m]), r:D.zones_a_survoler.rayon_m, cl:document.getElementById("clockR").max}));
+ T.ok(c.iso === c.N && c.z.length >= 2 && c.z.every(z => z[1] === c.r && ["forte", "moyenne", "faible"].includes(z[0])) && !c.z.every(z => z[0] === "faible"), `conduite : isochrones sur la grille 240 × 80, ${c.z.length} zones à survoler de rayon ${c.r} m (doctrine Division), niveaux gradués`);
+ await p.screenshot({path:path.join(OUT, "ennemi-div-conduite.png")});
+ const q = await page(ctx, T); await q.goto(T.base + "ennemi.html?mode=planification"); await prets(q);   // la page rouvre seule la zone courante (Division) ; travail vidé avant l'import
+ await q.waitForFunction(() => typeof G !== "undefined" && G && G.echelon === "DIV" && calmeEnnemi(), null, T_MAP); await calme(q);
+ await q.evaluate(() => { ET.planification.scenarios[0].unites = []; apresSaisie(); }); await calme(q); await q.setInputFiles("#imp", path.join(OUT, "ennemi-div.json"));
+ await q.waitForFunction(() => ET.planification.scenarios[0] && ET.planification.scenarios[0].unites.length === 4 && calmeEnnemi(), null, T_MAP); await calme(q);
+ T.ok(await q.evaluate(() => ET.planification.scenarios[0].unites.map(u => u.vague).join() === "e1,e1,e2,reserve" && !/autre terrain|différent/i.test(document.getElementById("refWarn").textContent)), "réimport sur la zone Division : vagues reprises, référence de zone reconnue");
+ // retour à une zone GTIA : doctrine GTIA (fantassin), pas de vague
+ await p.evaluate(() => choisirMode("planification")); await p.click(".tabs button[data-tab=terr]"); await p.click("#demoBtn");
+ await p.waitForFunction(() => G && !G.echelon && calmeEnnemi(), null, T_MAP); await calme(p);
+ T.ok(await p.evaluate(() => !G.echelon && D.echelon === undefined && CLASSES().includes("fantassin") && !document.getElementById("uVague")), "retour à la zone GTIA : doctrine GTIA (fantassin), pas de choix de vague");
+ T.ok(p.erreurs.length + q.erreurs.length === 0, "aucune erreur de script " + p.erreurs.concat(q.erreurs).join(" | ")); await ctx.close(); });
+
 /* ---------- 4. navigation téléphone : barre du bas, feuille courte, pastilles ---------- */
 test("téléphone : barre d'onglets, feuille, pastilles", async T => {
  const ctx = await contexte(T, true);
@@ -321,6 +380,86 @@ test("outil terrain : saisie sur un cours d'eau, seuils de franchissement (PC)",
  await p2.waitForTimeout(800); await p2.reload().catch(() => {}); await ctx2.setOffline(false);
  T.ok(p.erreurs.length + p2.erreurs.length === 0, "aucune erreur de script " + p.erreurs.concat(p2.erreurs).join(" | "));
  await ctx2.close(); await ctx.close(); });
+
+/* ---------- échelon Division (lot Terrain DIV) : analyse divisionnaire sur la démonstration, couches, fiche, KML, sous-zone GTIA, gel ---------- */
+test("outil terrain, échelon Division : analyse divisionnaire, sous-zone GTIA, gel (PC)", async T => {
+ const ctx = await contexte(T, false, {permissions:["clipboard-read", "clipboard-write"]}); await H.brancherRelief(ctx, H.reliefSynthetique());
+ // tâches longues (gel de l'interface) mesurées par le navigateur pendant tout le scénario
+ await ctx.addInitScript(() => { window.__gel = []; try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__gel.push(e.duration); }).observe({type:"longtask", buffered:true}); } catch(e) {} });
+ let osm = {elements:[]};   // réponse Overpass de la sous-zone, posée quand son emprise est connue
+ await ctx.route(/dresel\.systems|overpass-api\.de|private\.coffee|kumi\.systems/, r => r.fulfill({status:200, contentType:"application/json", body:JSON.stringify(osm)}));
+ const p = await page(ctx, T), gel = () => p.evaluate(() => Math.max(0, ...window.__gel)), libre = () => p.waitForFunction(() => G && !BUSY && !ABORT, null, {timeout:120000});
+ await p.goto(T.base + "index.html"); await prets(p); await p.waitForTimeout(800);
+ const t0 = Date.now(); await p.setInputFiles("#imp", path.join(H.ROOT, "terrain-div-demo.json"));
+ await p.waitForFunction(() => G && G.div && !BUSY, null, {timeout:120000}); const tOuv = Date.now() - t0; await p.waitForTimeout(600);
+ const g1 = await gel();
+ T.ok(await p.evaluate(() => G.echelon === "DIV" && G.n === 240 && G.ny === 80 && $("echelon").value === "DIV"), "démonstration Division ouverte (240 × 80 mailles), sélecteur sur « Division »");
+ T.ok(await p.evaluate(() => document.querySelector("input[name=cls][value=fantassin]").closest("label").style.display === "none" && armes().length === 3), "pas de bouton fantassin (3 classes)");
+ T.ok(await p.evaluate(() => $("divBox").style.display === "" && /couloir\(s\) de division/.test($("divResume").textContent)), "rubrique « Analyse divisionnaire » affichée avec son résumé");
+ const vz = await p.evaluate(() => JSON.stringify({l:$("lay-liss").checked, ov:VUEZ.ov && [VUEZ.ov.n, VUEZ.ov.ny], obs:VUEZ.obs && [VUEZ.obs.n, VUEZ.obs.ny], W:[G.W, G.Wy], o:$("lay-ov").checked, b:$("lay-obs").checked}));
+ T.ok(/"ov":\[240,80\]/.test(vz), "fond de mobilité rendu sur la grille rectangulaire " + vz);
+ const kinds = await p.evaluate(() => [...new Set(map.getSource("divv")._data.features.map(f => f.properties.k))].sort().join(","));
+ T.ok(["aa", "cd", "coupure", "crete", "fz", "massif", "msr"].every(k => kinds.split(",").includes(k)), "couches tracées : couloirs de division, axes, coupure, massifs, lignes de hauteurs, fuseaux, MSR (" + kinds + ")");
+ T.ok(await p.evaluate(() => map.getSource("divp")._data.features.filter(f => f.properties.k === "zc").length === G.div.zonesCles.length && G.div.zonesCles.length >= 5), "zones clés candidates étiquetées K1…");
+ T.ok(/Zone clé candidate/.test(await p.textContent("#mapLeg")) && /MSR candidat/.test(await p.textContent("#mapLeg")), "légende sur la carte : produits divisionnaires");
+ T.ok(/Plan d'eau majeur/.test(await p.textContent("#mapLeg")) && await p.evaluate(() => map.getSource("divv")._data.features.some(f => f.properties.k === "plan")), "plan d'eau majeur : contour tracé et entrée de légende");
+ T.ok(await p.evaluate(() => { const d = $("mapLeg"), f = d.classList.contains("ferme"); d.classList.remove("ferme");
+  const sp = [...document.querySelectorAll("#mapLeg .leg-div>span")], ok = sp.length >= 8 && sp.every(s => s.clientWidth > 0 && s.scrollWidth <= s.clientWidth + 1); d.classList.toggle("ferme", f); return ok; }), "légende divisionnaire dépliée : libellés entiers (non tronqués)");
+ T.ok(await p.evaluate(() => map.getSource("frame")._data.type === "FeatureCollection" && !map.getSource("frame")._data.features.length), "cadre de la prochaine analyse masqué sur la zone Division ouverte");
+ const sw0 = await p.evaluate(() => { const q = map.project([G.b.w, G.b.s]), m = map.getContainer().getBoundingClientRect(), l = $("mapLeg").getBoundingClientRect();
+  return {x:q.x + m.left, y:q.y + m.top, leg:[l.left, l.top, l.right, l.bottom], ferme:$("mapLeg").classList.contains("ferme")}; });
+ T.ok(sw0.ferme && !(sw0.x >= sw0.leg[0] && sw0.x <= sw0.leg[2] && sw0.y >= sw0.leg[1] && sw0.y <= sw0.leg[3]), "légende repliée à l'ouverture, coin sud-ouest de la zone non masqué " + JSON.stringify(sw0));
+ await p.screenshot({path:path.join(OUT, "division-carte.png")});
+ // fiche d'une zone clé
+ const k1 = await p.evaluate(() => { const z = G.div.zonesCles.find(z => z.type === "noeud") || G.div.zonesCles[0], q = map.project([z.lon, z.lat]), m = map.getContainer().getBoundingClientRect(); return [q.x + m.left, q.y + m.top]; });
+ await p.mouse.click(...k1); await p.waitForTimeout(400);
+ const pk1 = await p.evaluate(() => (document.querySelector(".maplibregl-popup") || {}).textContent || "");
+ T.ok(/zone clé CANDIDATE/.test(pk1), "fiche d'une zone clé : présentée comme candidate (« " + pk1.slice(0, 80) + " »)");
+ await p.keyboard.press("Escape");
+ // réglages : 2 fuseaux, compartiments, classe roue
+ await p.click(".ptabs button[data-k=carte]"); await p.selectOption("#divNbF", "2"); await libre();
+ T.ok(await p.evaluate(() => G.div.fuseaux.liste.length === 2 && P.division.nb_fuseaux === 2 && map.getSource("divv")._data.features.filter(f => f.properties.k === "fz").length === 1), "réglage : 2 fuseaux (1 limite), enregistré dans P.division");
+ T.ok(/Analyse divisionnaire recalculée \(nombre de fuseaux\)/.test(await p.textContent("#status")), "message d'état en français : " + await p.textContent("#status"));
+ await p.check("#div-ct"); await p.waitForTimeout(200);
+ T.ok(await p.evaluate(() => map.getSource("divp")._data.features.some(f => f.properties.k === "ct")), "compartiments de terrain affichés");
+ await p.click("#armRow label:nth-child(2)"); await p.waitForTimeout(300);
+ T.ok(await p.evaluate(() => cls === "roue" && map.getSource("divv")._data.features.filter(f => f.properties.k === "aa").length === G.div.parArme.roue.axes.length), "axes d'approche de la classe affichée (roue)");
+ await p.screenshot({path:path.join(OUT, "division-roue-compartiments.png")});
+ // fiche OAKOC divisionnaire, copie
+ await p.click(".ptabs button[data-k=synth]"); await p.click("#ficheBtn");
+ const fi = await p.inputValue("#ficheTxt");
+ T.ok(/FICHE TERRAIN DIVISION/.test(fi) && /FUSEAUX DE BRIGADE \(2/.test(fi) && /CANDIDATS/.test(fi) && /FICTIFS/.test(fi) && !/fantassin/i.test(fi), "fiche OAKOC divisionnaire (fuseaux, candidats, valeurs fictives, sans fantassin)");
+ await p.click("#ficheCopy"); await p.waitForTimeout(200);
+ T.ok(/Copié/.test(await p.textContent("#ficheMsg")) && (await p.evaluate(() => navigator.clipboard.readText())).startsWith("FICHE TERRAIN DIVISION"), "fiche copiée dans le presse-papiers");
+ await p.click("#ficheClose");
+ const [dl] = await Promise.all([p.waitForEvent("download"), p.click("#kmlBtn")]); await dl.saveAs(path.join(OUT, "division.kml"));
+ const kml = fs.readFileSync(path.join(OUT, "division.kml"), "utf8");
+ T.ok(/Zones clés candidates/.test(kml) && /MSR candidats/.test(kml) && /Fuseaux de brigade/.test(kml) && /Compartiments de terrain/.test(kml), "export KML : produits divisionnaires");
+ // rechargement : la zone courante se rouvre avec ses réglages divisionnaires
+ await p.reload(); await prets(p); await p.waitForFunction(() => G && G.div && !BUSY, null, {timeout:120000});
+ T.ok(await p.evaluate(() => G.echelon === "DIV" && P.division.nb_fuseaux === 2 && G.div.fuseaux.liste.length === 2), "zone rouverte après rechargement, réglages divisionnaires conservés");
+ const g2 = await gel();
+ // sous-zone GTIA (zoom) : choisie sur la carte, analysée à l'échelon GTIA avec un lien vers la zone Division
+ await p.click(".ptabs button[data-k=outil]"); await p.click("#szBtn"); await p.selectOption("#szCote", "10");
+ await p.mouse.click(...await px(p, 0.46, 0.35)); await p.waitForTimeout(200);
+ const sz = await p.evaluate(() => SZ && {b:SZ.b, c:SZ.c, cote:SZ.cote});
+ T.ok(sz && sz.cote === 10 && !(await p.isDisabled("#szGo")) && await p.evaluate(() => map.getSource("szf")._data.geometry.coordinates.length === 5), "sous-zone de 10 km choisie (cadre bleu)");
+ const lat = sz.c.lat, w = sz.b.w - 0.01, e = sz.b.e + 0.01;
+ osm = {elements:[{type:"way", id:1, tags:{highway:"primary", ref:"N2"}, nodes:[11, 12, 13], geometry:[{lat, lon:w}, {lat:lat + 0.01, lon:sz.c.lng}, {lat, lon:e}]}]};
+ await p.click("#szGo");
+ await p.waitForFunction(() => /Terminé et enregistré|Échec/.test(document.getElementById("status").textContent) && !ABORT, null, {timeout:180000}); await p.waitForTimeout(500);
+ T.ok(/Terminé et enregistré/.test(await p.textContent("#status")), "sous-zone analysée à l'échelon GTIA (" + (await p.textContent("#status")).slice(0, 70) + ")");
+ const sous = await p.evaluate(() => { const d = documentTerrain(); return {ech:G.echelon || "GTIA", n:G.n, cell:G.cell, parent:G.parent, v:d.version, dp:d.parent && d.parent.id, sel:$("echelon").value, box:$("parentBox").style.display, div:$("divBox").style.display, fant:document.querySelector("input[name=cls][value=fantassin]").closest("label").style.display}; });
+ T.ok(sous.ech === "GTIA" && sous.n === 100 && sous.cell === 100 && sous.sel === "GTIA", "sous-zone : échelon GTIA, 100 × 100 mailles de 100 m");
+ T.ok(sous.parent && sous.parent.id === "demo-div" && sous.v === 4 && sous.dp === "demo-div", "lien parent vers la zone Division (document v4)");
+ T.ok(sous.box === "" && sous.div === "none" && sous.fant === "", "rappel « sous-zone de … », rubrique divisionnaire masquée, fantassin de retour");
+ await p.screenshot({path:path.join(OUT, "division-sous-zone-gtia.png")});
+ await p.click(".ptabs button[data-k=zone]"); await p.click("#parentGo"); await p.waitForFunction(() => G && G.echelon === "DIV" && G.div && !BUSY, null, {timeout:120000});
+ T.ok(await p.evaluate(() => G.id === "demo-div" && $("echelon").value === "DIV"), "retour à la zone Division");
+ const g3 = await gel();
+ console.log(`   mesure : ouverture de la démonstration Division avec analyse divisionnaire ${tOuv} ms ; gel maximal (tâche longue) ${Math.round(g1)} ms à l'ouverture, ${Math.round(Math.max(g2, g3))} ms sur tout le scénario`);
+ T.ok(Math.max(g1, g2, g3) < 1000, `gel maximal de l'interface < 1 s (${Math.round(Math.max(g1, g2, g3))} ms)`);
+ T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
 
 test("zone courante, travail conservé, reprise de la planification en conduite", async T => {
  const ctx = await contexte(T, true); let p = await page(ctx, T);
@@ -705,6 +844,91 @@ test("radars : import d'un ancien fichier implantation-gtia v1 (migration)", asy
  T.ok(await p.evaluate(() => postes()[0].type === "kredom1" && postes()[0].statut === "suppose" && postes()[0].incert_m === 1000 && D.cible === "vehicule" && RESEAU && RESEAU.def), "migration : radar ennemi, statut, incertitude et cible repris, vue recalculée");
  T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
 
+/* ---------- 8h. radars à l'échelon Division : démonstration 120 × 40 km, trois modes, export / import, gel de l'interface (PC) ---------- */
+// gel mesuré par les tâches longues du navigateur (PerformanceObserver « longtask » : toute tâche de plus de 50 ms sans rendre la main)
+const GEL = () => { window.__gel = []; try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__gel.push(Math.round(e.duration)); }).observe({type:"longtask", buffered:true}); } catch(e) {} };
+const gelMax = p => p.evaluate(() => { const g = window.__gel || []; window.__gel = []; return g.length ? Math.max(...g) : 0; });
+test("radars, Division : démonstration 120 × 40 km, réseau longue portée, défilement, contre-batterie, export (PC)", async T => {
+ const ctx = await contexte(T, false, {acceptDownloads:true}); await ctx.addInitScript(GEL);
+ const p = await page(ctx, T); await p.goto(T.base + "radars.html"); await prets(p); await p.waitForTimeout(500); await gelMax(p);
+ const t0 = Date.now(), gels = {};
+ await p.click("#demoDivBtn"); await p.waitForFunction(() => typeof Z !== "undefined" && Z && Z.kind === "terrain", null, T_MAP); await calmeR(p);
+ const tOuv = Date.now() - t0; gels.ouverture = await gelMax(p);
+ const z = await p.evaluate(() => ({n:Z.n, ny:Z.ny, cell:Z.cell, ech:Z.echelon, m:document.getElementById("masque").textContent, st:document.getElementById("status").textContent, nav:document.body.textContent.includes("Démonstration Division"),
+  frame:map.getSource("frame")._data.geometry.coordinates, b:Z.b, nb:[...document.querySelectorAll("#rchNb option")].map(o => o.value)}));
+ T.ok(z.n === 240 && z.ny === 80 && z.cell === 500 && z.ech === "DIV", "démonstration Division ouverte : 240 × 80 mailles de 500 m");
+ T.ok(/zone Division/.test(z.m) && /120 × 40 km/.test(z.m) && /maille 500 m/.test(z.m) && /forêts \(15 m\)/.test(z.m) && /120 × 40 km, Division/.test(z.st) && z.nav, "masques et zone affichés : relief, forêts et bâti à hauteur forfaitaire, 120 × 40 km, maille 500 m");
+ T.ok(JSON.stringify(z.frame[2]) === JSON.stringify([z.b.e, z.b.s]) && z.nb.join() === "1,2,3,4,5,6,8,10,12", "cadre de la zone rectangulaire ; plan jusqu'à 12 radars proposé en Division");
+ // mode Ami : deux Giraffe 1X sur la crête nord, cible drone (150 m)
+ await p.selectOption("#cibleSel", "drone150"); await p.selectOption("#poseSel", "giraffe1x");
+ for (const [u, v] of [[0.25, 0.2], [0.75, 0.2]]) { await p.mouse.click(...await pxZ(p, u, v)); await p.keyboard.press("Escape"); await calmeR(p); }
+ const a1 = await p.evaluate(() => ({n:postes().length, vu:RESEAU.vuKm2, pct:RESEAU.vuPct, zone:RESEAU.zoneKm2, info:RESEAU.info.map(x => x.vuKm2), tr:RESEAU.trousKm2, nt:RESEAU.trous.liste.length, N:RESEAU.cnt.length,
+  img:map.getSource("vu").coordinates}));
+ T.ok(a1.n === 2 && a1.N === 19200 && a1.zone === 4800 && a1.vu > Math.max(...a1.info) && a1.vu <= a1.info[0] + a1.info[1] + 1, "réseau de deux Giraffe 1X : couverture cumulée " + Math.round(a1.vu) + " km² (" + Math.round(a1.pct) + " % de 4 800 km²)");
+ T.ok(a1.tr > 0 && a1.nt >= 1, "trous du réseau : " + Math.round(a1.tr) + " km² (" + a1.nt + ")");
+ T.ok(JSON.stringify(a1.img[2]) === JSON.stringify([z.b.e, z.b.s]) && JSON.stringify(a1.img[0]) === JSON.stringify([z.b.w, z.b.n]), "couche « vu » posée sur l'emprise rectangulaire de la zone");
+ await p.click(".tabs button[data-tab=res]"); await p.waitForTimeout(300);
+ T.ok(/Couverture du réseau/.test(await p.textContent("#resBody")) && /Trous du réseau/.test(await p.textContent("#resBody")), "résultats : couverture et trous");
+ await p.evaluate(() => closePopup()); await p.screenshot({path:path.join(OUT, "radars-div-ami.png")});
+ // plan à 8 Giraffe en complément
+ await p.click(".tabs button[data-tab=cherch]"); await p.selectOption("#rchType", "giraffe1x"); await p.selectOption("#rchNb", "8"); const t1 = Date.now(); await p.click("#rchBtn");
+ await p.waitForFunction(() => /Recherche terminée|arrêtée|Erreur/.test(document.getElementById("status").textContent), null, {timeout:150000}); await calmeR(p);
+ const tRch = Date.now() - t1; gels.recherche = await gelMax(p);
+ const rc = await p.evaluate(() => ({c:RCH.cands.length, plan:RCH.plan.map(x => x.cumKm2), tops:RCH.tops.length, res:document.getElementById("resBody").textContent}));
+ T.ok(rc.c > 600 && rc.tops >= 3 && rc.plan.length >= 2 && rc.plan.every((v, i) => !i || v > rc.plan[i - 1]) && /Plan à \d+ radars/.test(rc.res), "plan à 8 radars demandé : " + rc.plan.length + " retenus, cumul " + Math.round(rc.plan[rc.plan.length - 1]) + " km² (" + rc.c + " emplacements, " + tRch + " ms)");
+ await p.evaluate(() => closePopup()); await p.screenshot({path:path.join(OUT, "radars-div-recherche.png")});
+ // mode Ennemi : trois Kredo-M1 sur la crête, cible véhicule ; itinéraire chenillé du sud-ouest au nord-est
+ await p.click("#modeSeg [data-m=ennemi]"); await calmeR(p); await p.click(".tabs button[data-tab=reseau]");
+ await p.selectOption("#cibleSel", "vehicule"); await p.selectOption("#poseSel", "kredom1");
+ for (const [u, v] of [[0.2, 0.15], [0.5, 0.15], [0.8, 0.15]]) { await p.mouse.click(...await pxZ(p, u, v)); await p.keyboard.press("Escape"); await calmeR(p); }
+ await p.click(".tabs button[data-tab=cherch]");
+ T.ok((await p.evaluate(() => [...document.querySelectorAll("#itArme option")].map(o => o.value).join())) === "chenille,roue,logistique", "itinéraire : classes de la Division (chenillé, roue, logistique), pas de fantassin");
+ await p.selectOption("#itArme", "chenille"); const t2 = Date.now();
+ await p.click("#posA"); await p.mouse.click(...await pxZ(p, 0.025, 0.9)); await p.mouse.click(...await pxZ(p, 0.833, 0.05)); await itinPret(p);
+ const tIt = Date.now() - t2; gels.ennemi = await gelMax(p);
+ const e1 = await p.evaluate(() => ({m:ITIN.manque, arme:ITIN.arme, L:ITIN.rapide && ITIN.rapide.longueur_km, vr:ITIN.rapide && ITIN.rapide.vu_km, vd:ITIN.defile && ITIN.defile.vu_km, d:RESEAU.def, nt:RESEAU.trous.liste.length}));
+ T.ok(!e1.m && e1.arme === "chenille" && e1.L > 100 && e1.vd <= e1.vr + 1e-9, "itinéraires chenillés sur " + Math.round(e1.L || 0) + " km : sous vue radar " + (e1.vr || 0).toFixed(1) + " km (le plus rapide), " + (e1.vd || 0).toFixed(1) + " km (le plus défilé), " + tIt + " ms");
+ T.ok(e1.d.vuKm2 > 0 && e1.d.defileKm2 > 0 && Math.abs(e1.d.vuKm2 + e1.d.defileKm2 + e1.d.horsKm2 - 4800) < 1 && e1.nt >= 1, "zones défilées : vu " + Math.round(e1.d.vuKm2) + ", défilé " + Math.round(e1.d.defileKm2) + ", hors de portée " + Math.round(e1.d.horsKm2) + " km²");
+ await p.click(".tabs button[data-tab=res]"); await p.waitForTimeout(300); const tr = await p.textContent("#resBody");
+ T.ok(/Zones de défilement/.test(tr) && /Itinéraires défilés/.test(tr) && /Chenillé/.test(tr), "résultats du mode Ennemi : défilement, itinéraires (chenillé)");
+ await p.evaluate(() => closePopup()); await p.screenshot({path:path.join(OUT, "radars-div-ennemi.png")});
+ // mode Contre-batterie : Zoopark au nord tourné vers le sud, nos LRU tirent vers le nord
+ await p.click("#modeSeg [data-m=cb]"); await cbPret(p); await p.click(".tabs button[data-tab=reseau]");
+ await p.selectOption("#poseSel", "zoopark"); await p.mouse.click(...await pxZ(p, 0.5, 0.1)); await p.waitForTimeout(300);
+ await p.fill(".pf [data-k=orient_deg]", "180"); await p.dispatchEvent(".pf [data-k=orient_deg]", "change"); await p.evaluate(() => closePopup());
+ await p.click(".tabs button[data-tab=cherch]"); await p.selectOption("#cbSys", "lru"); await p.click("#cbObjBtn"); const t3 = Date.now();
+ await p.mouse.click(...await pxZ(p, 0.5, 0.04)); await cbPret(p); const tCb = Date.now() - t3; gels.cb = await gelMax(p);
+ const c1 = await p.evaluate(() => ({m:CBR.manque, sys:CBR.sys.id, pas:CBR.cb.pas, ev:CBR.cb.evaluees, k:CBR.cb.km2, tops:CBR.cb.tops.map(t => t.classe), st:document.getElementById("status").textContent}));
+ const tot = c1.k.vu + c1.k.peu + c1.k.non + c1.k.hors + c1.k.sans;
+ T.ok(!c1.m && c1.sys === "lru" && c1.pas === 1 && c1.ev > 10000 && Math.abs(tot - 4800) < 1 && c1.k.vu > 0 && c1.k.non > 0 && c1.tops[0] === 1, "LRU face au Zoopark : " + c1.ev + " positions évaluées maille par maille (repérable " + Math.round(c1.k.vu) + ", non repérable " + Math.round(c1.k.non) + " km², " + tCb + " ms)");
+ await p.click(".tabs button[data-tab=res]"); await p.waitForTimeout(300); await p.click("#resBody .card[data-tir]"); await p.waitForTimeout(400);
+ T.ok(await p.evaluate(() => ST.tir != null && map.getSource("traj")._data.features.length >= 1) && /Meilleures positions de tir/.test(await p.textContent("#resBody")), "meilleure position choisie : trajectoire tracée");
+ await p.evaluate(() => fitData()); await p.waitForTimeout(300); await p.screenshot({path:path.join(OUT, "radars-div-cb.png")});
+ // calcul allégé : réseau ennemi dense (25 radars posés par le moteur de la page), une maille sur « pas », annoncé
+ const al = await p.evaluate(async () => { const r0 = postes()[0]; for (let q = 0; q < 24; q++) postes().push(Object.assign({}, r0, {id:"x" + q})); changer(); for (let t = 0; t < 600 && !(calmeRadars() && CBR && CBR.R.info.length === 25); t++) await new Promise(r => setTimeout(r, 100));
+  const o = {pas:CBR.cb.pas, st:document.getElementById("status").textContent, res:document.getElementById("resBody").textContent}; postes().splice(1); changer(); return o; });
+ await cbPret(p); gels.cb25 = await gelMax(p);
+ T.ok(al.pas >= 2 && /calcul allégé/.test(al.st) && /calcul allégé/.test(al.res), "25 radars ennemis : calcul allégé (une maille sur " + al.pas + "), annoncé dans l'état et les résultats");
+ // export : référence à la zone Division ; import dans un navigateur vierge
+ const [dl] = await Promise.all([p.waitForEvent("download"), p.click("#exp")]); const f1 = path.join(OUT, "radars-div.json"); await dl.saveAs(f1);
+ const j = JSON.parse(fs.readFileSync(f1, "utf8")), zt = j.zone.terrain;
+ T.ok(j.format === "radars-gtia" && j.version === 1 && j.zone.type === "terrain" && zt.echelon === "DIV" && zt.nx === 240 && zt.ny === 80 && zt.maille_m === 500 && zt.id === "demo-div" && /^e[0-9a-f]{8}$/.test(zt.empreinte), "export : référence à la zone Division (échelon, 240 × 80, maille, identifiant, empreinte)");
+ const dec = o => Buffer.from(o.b64, "base64").length;
+ T.ok(dec(j.resultats.ami.rasters.vus) === 19200 && dec(j.resultats.ennemi.rasters.plancher_m) === 2*19200 && dec(j.resultats.contre_batterie.rasters.classes) === 19200 && j.resultats.ennemi.itineraires.arme === "chenille", "export : résultats des trois modes, rasters de 240 × 80 mailles, itinéraire chenillé");
+ T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | "));
+ const ctx2 = await contexte(T, false); const q = await page(ctx2, T); await q.goto(T.base + "radars.html"); await prets(q); await q.waitForTimeout(500);
+ await q.setInputFiles("#imp", f1); await q.waitForTimeout(500);
+ T.ok(/ouvrez la zone terrain/.test(await q.evaluate(() => document.getElementById("status").textContent)), "navigateur vierge : la zone Division est demandée en clair");
+ await q.click("#demoDivBtn"); await q.waitForFunction(() => Z && Z.echelon === "DIV" && MODE === "cb" && postes().length === 1, null, T_MAP); await cbPret(q);
+ const d2 = await q.evaluate(async () => ({doc:await documentRadars(), st:document.getElementById("status").textContent}));
+ T.ok(canon(d2.doc.reseaux) === canon(j.reseaux) && canon(d2.doc.zone) === canon(j.zone) && canon(d2.doc.resultats.contre_batterie) === canon(j.resultats.contre_batterie) && canon(d2.doc.resultats.ennemi) === canon(j.resultats.ennemi), "démonstration Division ouverte : travail posé, référence et résultats identiques (" + d2.st.slice(0, 50) + ")");
+ T.ok(q.erreurs.length === 0, "aucune erreur de script (import) " + q.erreurs.join(" | ")); await ctx2.close();
+ // gel de l'interface (exigence Division : < 1 s) et temps total
+ const gmax = Math.max(...Object.values(gels));
+ console.log("   mesures Division : ouverture " + tOuv + " ms, recherche " + tRch + " ms, itinéraires " + tIt + " ms, contre-batterie " + tCb + " ms, total du scénario " + (Date.now() - t0) + " ms ; gel maximal " + JSON.stringify(gels) + " ms");
+ T.ok(gmax < 1000, "gel maximal de l'interface " + gmax + " ms (< 1 s) : " + JSON.stringify(gels));
+ await ctx.close(); });
+
 /* ---------- 9. implantation : chars sur la zone de l'outil terrain ---------- */
 test("implantation : chars", async T => {
  const ctx = await contexte(T, false), p = await page(ctx, T); await p.goto(T.base + "implantation.html"); await prets(p);
@@ -747,6 +971,77 @@ test("application : manifeste, icônes et hors ligne", async T => {
  await ctx.setOffline(true); const q = await page(ctx, T); await q.goto(T.base + "implantation.html"); await q.waitForTimeout(1500);
  T.ok((await q.title()) === "Implantation", "l'outil s'ouvre hors ligne");
  const r = await page(ctx, T); await r.goto(T.base + "radars.html"); await r.waitForTimeout(1500); T.ok((await r.title()) === "Radars" && r.erreurs.length === 0, "l'outil Radars s'ouvre hors ligne, sans erreur " + r.erreurs.join(" | ")); await ctx.close(); });
+
+/* ---------- intégration Division : parcours PC Terrain → sous-zone GTIA → Ennemi → Radars → Implantation, par le bandeau ---------- */
+test("intégration Division : Terrain, sous-zone GTIA, Ennemi, Radars, Implantation par le bandeau (PC)", async T => {
+ const ctx = await contexte(T, false, {viewport:{width:1600, height:950}}); await H.brancherRelief(ctx, H.reliefSynthetique()); await ctx.addInitScript(GEL);
+ let osm = {elements:[]};   // réponse Overpass de la sous-zone, posée quand son emprise est connue
+ await ctx.route(/dresel\.systems|overpass-api\.de|private\.coffee|kumi\.systems/, r => r.fulfill({status:200, contentType:"application/json", body:JSON.stringify(osm)}));
+ const nav = p => p.evaluate(() => ({ech:localStorage.getItem("terrain-gtia-zone-courante-echelon"), zone:localStorage.getItem("terrain-gtia-zone-courante"),
+  badge:!!document.querySelector("#navOutils .no-div"), impl:document.querySelector('#navOutils a[data-f="implantation.html"]').classList.contains("indispo")}));
+ const gels = {};
+ // 1. Terrain : démonstration Division (lien sous « Zones enregistrées »), enregistrée comme zone
+ let p = await page(ctx, T); await p.goto(T.base + "index.html"); await prets(p); await p.waitForTimeout(800); await gelMax(p);
+ await p.evaluate(() => document.getElementById("demoDivBtn").click());
+ await p.waitForFunction(() => G && G.div && !BUSY && G.id === "demo-div", null, {timeout:120000}); await p.waitForTimeout(800); gels.terrain = await gelMax(p);
+ T.ok(await p.evaluate(() => G.echelon === "DIV" && G.n === 240 && G.ny === 80 && G.div.fuseaux.liste.length >= 2), "Terrain : démonstration Division ouverte depuis le lien, analyse divisionnaire faite");
+ const n1 = await nav(p);
+ T.ok(n1.ech === "DIV" && n1.zone === "demo-div" && n1.badge && n1.impl, "bandeau : zone Division mémorisée (" + JSON.stringify(n1) + "), « Division » affiché, onglet Implantation grisé");
+ await p.screenshot({path:path.join(OUT, "integration-div-1-terrain.png")});
+ // 2. sous-zone GTIA (zoom) de 10 km, puis retour à la zone Division
+ await p.click(".ptabs button[data-k=outil]"); await p.click("#szBtn"); await p.selectOption("#szCote", "10");
+ await p.mouse.click(...await px(p, 0.46, 0.35)); await p.waitForTimeout(200);
+ const sz = await p.evaluate(() => SZ && {b:SZ.b, c:SZ.c});
+ const lat = sz.c.lat; osm = {elements:[{type:"way", id:1, tags:{highway:"primary", ref:"N2"}, nodes:[11, 12, 13], geometry:[{lat, lon:sz.b.w - 0.01}, {lat:lat + 0.01, lon:sz.c.lng}, {lat, lon:sz.b.e + 0.01}]}]};
+ await p.click("#szGo"); await p.waitForFunction(() => /Terminé et enregistré|Échec/.test(document.getElementById("status").textContent) && !ABORT, null, {timeout:180000}); await p.waitForTimeout(800);
+ const sous = await p.evaluate(() => ({ech:G.echelon || "GTIA", parent:G.parent && G.parent.id, id:G.id}));
+ const n2 = await nav(p);
+ T.ok(sous.ech === "GTIA" && sous.parent === "demo-div" && n2.zone === sous.id && n2.ech === null && !n2.badge && !n2.impl, "sous-zone GTIA reliée à la zone Division : zone courante GTIA, onglet Implantation actif (" + JSON.stringify(n2) + ")");
+ await p.screenshot({path:path.join(OUT, "integration-div-2-sous-zone-gtia.png")});
+ await p.click(".ptabs button[data-k=zone]"); await p.click("#parentGo"); await p.waitForFunction(() => G && G.echelon === "DIV" && G.div && !BUSY, null, {timeout:120000}); await p.waitForTimeout(800);
+ T.ok((await nav(p)).ech === "DIV", "retour à la zone Division : échelon Division mémorisé pour les autres outils");
+ gels.terrain2 = await gelMax(p);
+ // 3. Ennemi par le bandeau : même zone Division, doctrine Division, couloirs de brigade de l'outil Terrain
+ await Promise.all([p.waitForURL(/ennemi\.html\?zone=demo-div/), p.click('#navOutils a[data-f="ennemi.html"]')]); await prets(p);
+ await p.waitForFunction(() => typeof G !== "undefined" && G && G.echelon === "DIV" && calmeEnnemi(), null, T_MAP); await calme(p);
+ T.ok(await p.evaluate(() => G.id === "demo-div" && D.echelon === "DIV" && CLASSES().join() === "chenille,roue,logistique" && typeof AD === "object"), "Ennemi : zone Division ouverte par le bandeau, doctrine Division, trois classes, analyse divisionnaire chargée");
+ T.ok((await nav(p)).badge && (await nav(p)).impl, "Ennemi : bandeau « Division », Implantation grisé");
+ await gelMax(p);
+ await p.evaluate(() => { window.__couloirs = []; const v = AD.couloirsClasse; AD.couloirsClasse = (k, n) => { window.__couloirs.push(k + ":" + n); return v(k, n); };
+  const ll = (x, y) => [G.b.w + x/120*(G.b.e - G.b.w), G.b.s + y/40*(G.b.n - G.b.s)], s = curSc(); snap(); s.heure_depart = "04:00"; s.unites = [];
+  for (const [t, d, o, v] of [["bde-meca", [20, 37], [30, 3], "e1"], ["bde-chars", [60, 37], [55, 3], "e1"]]) s.unites.push(Object.assign(nouvelleUnitePlanif(t, s), {depart:ll(...d), objectifs:[ll(...o)], vague:v}));
+  UI.u = s.unites[0].id; apresSaisie(); });
+ await calme(p); gels.ennemi = await gelMax(p);
+ const en = await p.evaluate(() => ({ax:Object.values(RP.unites).map(x => x.axes.length), c:[...new Set(window.__couloirs)]}));
+ T.ok(en.ax.length === 2 && en.ax.every(n => n >= 1) && en.c.length >= 1 && en.c.every(x => /:brigade$/.test(x)), "Ennemi : axes de deux brigades, tracés en préférant les couloirs de brigade de l'outil Terrain (" + en.c.join(", ") + ")");
+ await p.click(".tabs button[data-tab=res]"); await p.waitForTimeout(400);
+ await p.screenshot({path:path.join(OUT, "integration-div-3-ennemi.png")});
+ // 4. Radars par le bandeau : même zone Division, mode Ennemi sur la mobilité Division
+ await Promise.all([p.waitForURL(/radars\.html\?zone=demo-div/), p.click('#navOutils a[data-f="radars.html"]')]); await prets(p);
+ await p.waitForFunction(() => typeof Z !== "undefined" && Z && Z.kind === "terrain" && Z.echelon === "DIV", null, T_MAP); await calmeR(p);
+ T.ok(await p.evaluate(() => G.id === "demo-div" && Z.n === 240 && Z.ny === 80) && (await nav(p)).badge, "Radars : zone Division ouverte par le bandeau (240 × 80), bandeau « Division »");
+ await gelMax(p);
+ await p.click("#modeSeg [data-m=ennemi]"); await calmeR(p); await p.click(".tabs button[data-tab=reseau]");
+ await p.selectOption("#cibleSel", "vehicule"); await p.selectOption("#poseSel", "kredom1");
+ for (const [u, v] of [[0.3, 0.15], [0.7, 0.15]]) { await p.mouse.click(...await pxZ(p, u, v)); await p.keyboard.press("Escape"); await calmeR(p); }
+ await p.click(".tabs button[data-tab=cherch]");
+ T.ok((await p.evaluate(() => [...document.querySelectorAll("#itArme option")].map(o => o.value).join())) === "chenille,roue,logistique", "Radars, mode Ennemi : classes de la zone Division (pas de fantassin)");
+ await p.selectOption("#itArme", "roue");
+ await p.click("#posA"); await p.mouse.click(...await pxZ(p, 0.15, 0.08)); await p.mouse.click(...await pxZ(p, 0.25, 0.92)); await itinPret(p); gels.radars = await gelMax(p);
+ const it = await p.evaluate(() => ({m:ITIN.manque, arme:ITIN.arme, kind:ITIN.kind, L:ITIN.rapide && ITIN.rapide.longueur_km, ouv:ITIN.rapide && (ITIN.rapide.ouvrages || []).length}));
+ T.ok(!it.m && it.arme === "roue" && it.kind === "terrain" && it.L > 30, "Radars, mode Ennemi : itinéraire roue du nord au sud sur la mobilité Division du moteur terrain (" + Math.round(it.L || 0) + " km, " + it.ouv + " ouvrage(s))");
+ await p.click(".tabs button[data-tab=res]"); await p.waitForTimeout(300); await p.evaluate(() => closePopup());
+ await p.screenshot({path:path.join(OUT, "integration-div-4-radars.png")});
+ // 5. Implantation : onglet grisé ; sur confirmation, ouvert sur la zone GTIA la plus récente (la sous-zone)
+ const dlg = []; p.on("dialog", d => { dlg.push(d.message()); d.accept(); });
+ await Promise.all([p.waitForURL(/implantation\.html\?echelon=GTIA/), p.click('#navOutils a[data-f="implantation.html"]')]); await prets(p);
+ T.ok(dlg.length === 1 && /Implantation/.test(dlg[0]) && /Division/.test(dlg[0]), "Implantation : l'échelon Division est expliqué avant de changer d'outil (« " + (dlg[0] || "").split("\n")[0] + " »)"); await terrainOuvert(p); await p.waitForTimeout(1200);
+ const im = await p.evaluate(sid => ({id:G.id, ech:G.echelon || "GTIA", st:document.getElementById("status").textContent, liste:[...document.querySelectorAll("#zoneSel option")].map(o => o.value), sid}), sous.id);
+ T.ok(im.ech === "GTIA" && im.id === sous.id && /zone Division/.test(im.st) && !im.liste.includes("demo-div"), "Implantation : sous-zone GTIA ouverte, zones Division écartées de la liste (« " + im.st.slice(0, 90) + " »)");
+ await p.screenshot({path:path.join(OUT, "integration-div-5-implantation.png")});
+ console.log("   gel maximal par étape (tâches longues, ms) : " + JSON.stringify(gels));
+ T.ok(Math.max(...Object.values(gels)) < 1000, "gel de l'interface < 1 s à chaque étape " + JSON.stringify(gels));
+ T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
 
 /* ---------- lancement ---------- */
 (async () => {

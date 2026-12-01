@@ -333,7 +333,7 @@ section("lecture version 2 : paramètres complétés par DEF_TERRAIN");
  ok(P.seuil_GO === 0.5 && P.chenille.pente_NOGO_pct === 50, "valeurs du fichier conservées");
  const part = M.withDefaultsTerrain({chenille:{pente_NOGO_pct:45}, vue:{portee_m:3000}, inconnu:1});
  ok(part.chenille.pente_NOGO_pct === 45 && part.chenille.pente_GO_max_pct === 30 && part.vue.portee_m === 3000 && part.vue.hauteur_foret_m === 15 && !("inconnu" in part), "complément clé par clé des sous-objets");
- let e1 = "", e2 = ""; try { M.chargerTerrain(Object.assign(DEMO(), {version:4})); } catch(e) { e1 = e.message; }
+ let e1 = "", e2 = ""; try { M.chargerTerrain(Object.assign(DEMO(), {version:M.VERSION_TERRAIN + 1})); } catch(e) { e1 = e.message; }
  try { M.chargerTerrain({format:"autre"}); } catch(e) { e2 = e.message; }
  ok(/plus récente/.test(e1) && /pas un fichier terrain-gtia/.test(e2), "versions futures et fichiers étrangers refusés clairement");
 }

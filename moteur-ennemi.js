@@ -101,14 +101,37 @@
    ME.vitesseFrac(classe, mode, doctrine) → fraction (0,05 à 1) de la vitesse du moteur terrain
    ME.niveau(part_pct, doctrine) → "forte" | "moyenne" | "faible"
    ME.empreinteTerrain(source) → texte « e » + 8 chiffres hexadécimaux ; source = G (terrain ouvert, avec P) ou
-     document terrain-gtia v3. Couvre emprise, grille, paramètres complets, coupures et saisies d'eau.
-   ME.referenceTerrain() → {id, nom, date, empreinte, bbox, n, maille_m} du terrain ouvert (G). */
+     document terrain-gtia v3. Couvre emprise, grille, paramètres complets (sauf les réglages des produits divisionnaires,
+     P.division, sans effet sur la mobilité), coupures et saisies d'eau.
+   ME.referenceTerrain() → {id, nom, date, empreinte, bbox, n, maille_m} du terrain ouvert (G) ; zone Division : + echelon "DIV", nx, ny.
+
+   ÉCHELON DIVISION (01/12/2026, lot « Ennemi DIV »). Sur une zone Division (G.echelon === "DIV", grille rectangulaire
+   G.n = nx colonnes × G.ny lignes, maille de 500 m, classes chenillé, roue, logistique) :
+   - toutes les boucles et tailles sont en nx × ny (N = G.n*G.ny, lignes j < G.ny, chamferEtapes(…, G.ny)) ; sur une zone
+     carrée (GTIA), ny = n : mêmes opérations dans le même ordre, résultats identiques ;
+   - les classes admises sont celles de la zone (armes() du moteur terrain : pas de fantassin en Division) ;
+   - doctrine par défaut = doctrineReference(G.echelon) (DOCTRINE_DIV, FICTIVE) quand opts.doctrine n'est pas donné ;
+   - échelonnement : ME.unitePlanifiee(u, scen, doctrine) ajoute à l'heure du scénario le décalage de la vague de l'unité
+     (u.vague, doctrine.echelonnement) ; ME.echelonnement(liste, doctrine) résume les vagues (départs, arrivées tête et queue) ;
+   - axes : opts.autres_axes = [tracé lonlat] (axes déjà choisis des autres unités de la même vague) : écart recherché
+     (doctrine.axes.separation_unites) ; préférence pour les couloirs de mobilité (doctrine.axes.facteur_hors_couloir) ;
+     ces deux règles ne jouent que sur le CHOIX du chemin (temps et horaires = vrai temps de trajet) et n'existent pas dans
+     la doctrine GTIA (aucun effet sur l'échelon GTIA) ;
+   - export : ennemi-gtia v3 inchangé, plus « echelon » : "DIV" et la référence de la zone Division (echelon, nx, ny) ;
+     import : doctrine jointe validée selon l'échelon du fichier, classes ramenées à celles de l'échelon. */
 "use strict";
 const ME = {};
-const _doc = d => d || (typeof DOCTRINE !== "undefined" ? DOCTRINE : null);
+// doctrine par défaut : celle de l'échelon du terrain ouvert (Division : DOCTRINE_DIV), sinon DOCTRINE
+// couloirs de mobilité qui guident le choix des axes en Division (doctrine.axes.facteur_hors_couloir) : couloirs de BRIGADE de l'analyse
+// divisionnaire de l'outil Terrain (analyse-division.js, réglages P.division enregistrés avec la zone) quand ce script est chargé (ennemi.html) ;
+// sinon couloirs du moteur terrain (G.corr, largeur P.largeur_couloir_m). Sans effet en GTIA (la doctrine GTIA n'a pas facteur_hors_couloir).
+const _couloirsAxes = k => G.echelon === "DIV" && typeof AD !== "undefined" && AD && typeof AD.couloirsClasse === "function" ? AD.couloirsClasse(k, "brigade")
+ : (G.corr && G.corr[k]) || null;
+const _doc = d => d || (typeof DOCTRINE === "undefined" ? null
+ : typeof doctrineReference === "function" && typeof G !== "undefined" && G ? doctrineReference(G.echelon) : DOCTRINE);
 
 /* ---------- implémentés ---------- */
-ME.classes = () => DOCTRINE_CLASSES.slice();
+ME.classes = echelon => (typeof classesDoctrine === "function" ? classesDoctrine(echelon) : DOCTRINE_CLASSES).slice();
 ME.uniteType = (id, doctrine) => (_doc(doctrine).unites_types || []).find(u => u.id === id) || null;
 ME.uniteDepuisType = (id, doctrine, extra) => { const t = ME.uniteType(id, doctrine); if (!t) return null;
  const u = JSON.parse(JSON.stringify(t)); u.unite_type = t.id; delete u.id; return Object.assign(u, extra || {}); };
@@ -122,15 +145,16 @@ const _fnv = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^
 ME.empreinteTerrain = src => {
  const doc = src && src.format === "terrain-gtia";
  const b = doc ? src.faits.bbox : src.b, n = doc ? src.faits.n : src.n, cell = doc ? src.faits.maille_m : src.cell;
- const par = doc ? withDefaultsTerrain(src.parametres) : P;
+ const par = Object.assign({}, doc ? withDefaultsTerrain(src.parametres, src.echelon) : P);   // échelon Division : paramètres complétés par DEF_TERRAIN_DIV, comme à l'ouverture
+ delete par.division;   // réglages des produits divisionnaires (fuseaux, effort, couloirs : analyse-division.js) : sans effet sur la mobilité, hors empreinte
  const coup = (src.coupures || []).map(x => [x.ouvrage == null ? null : String(x.ouvrage), x.etat]).sort((a, c) => String(a).localeCompare(String(c)));
  const eau = ((doc ? src.saisies_eau : src.saisiesEau) || []).map(x => [x.troncon, +x.largeur_m > 0 ? +x.largeur_m : null, +x.profondeur_m > 0 ? +x.profondeur_m : null])
   .sort((a, c) => String(a).localeCompare(String(c)));
  const r6 = v => Math.round(v*1e6)/1e6;
  return "e" + _fnv(JSON.stringify([[r6(b.w), r6(b.s), r6(b.e), r6(b.n)], n, cell, par, coup, eau]));
 };
-ME.referenceTerrain = () => ({id:G.id, nom:G.nom, date:G.date, empreinte:ME.empreinteTerrain(G),
- bbox:{w:G.b.w, e:G.b.e, s:G.b.s, n:G.b.n}, n:G.n, maille_m:G.cell});
+ME.referenceTerrain = () => Object.assign({id:G.id, nom:G.nom, date:G.date, empreinte:ME.empreinteTerrain(G),
+ bbox:{w:G.b.w, e:G.b.e, s:G.b.s, n:G.b.n}, n:G.n, maille_m:G.cell}, G.echelon === "DIV" ? {echelon:"DIV", nx:G.n, ny:G.ny} : {});
 
 /* ====================================================================================================================
    CALCULS (lot A). Toutes les valeurs de doctrine viennent de l'objet doctrine (opts.doctrine, défaut DOCTRINE) ; les
@@ -146,7 +170,9 @@ ME.referenceTerrain = () => ({id:G.id, nom:G.nom, date:G.date, empreinte:ME.empr
    (vitesses × 1 et × 0,5 : dt = m/s + c).
    ==================================================================================================================== */
 (() => {   // fonctions internes isolées : aucun nom global ajouté hors de ME (pas de conflit avec les autres scripts de la page)
-const _N = () => G.n*G.n;
+const _ny = () => G.ny || G.n;   // lignes de la grille (= G.n sur une zone carrée)
+const _N = () => G.n*_ny();
+const _K = () => typeof armes === "function" ? armes() : ARMS;   // classes calculées sur la zone ouverte (Division : sans fantassin)
 const _clone = o => JSON.parse(JSON.stringify(o));
 const _D = o => (o && o.doctrine) || _doc();
 const _ll = a => !a ? null : Array.isArray(a) ? a : a.lonlat || a.ll || (a.lng != null ? [a.lng, a.lat] : null);
@@ -166,11 +192,11 @@ const _featParId = () => { if (!G._meFeat || G._meFeat.f !== G.feats) G._meFeat 
 // maille praticable la plus proche (anneaux successifs) à moins de conduite.rayon_praticable_m ; -1 sinon
 function _praticable(c, k, D){
  if (c < 0) return -1;
- const n = G.n, v = G.v[k]; if (v[c] > 0) return c;
+ const n = G.n, ny = _ny(), v = G.v[k]; if (v[c] > 0) return c;
  const i0 = c % n, j0 = (c/n) | 0, R = Math.max(1, Math.round(D.conduite.rayon_praticable_m/G.cell));
  for (let r = 1; r <= R; r++) { let best = -1, bd = Infinity;
   for (let j = j0 - r; j <= j0 + r; j++) for (let i = i0 - r; i <= i0 + r; i++) {
-   if (i < 0 || j < 0 || i >= n || j >= n || Math.max(Math.abs(i - i0), Math.abs(j - j0)) !== r) continue;
+   if (i < 0 || j < 0 || i >= n || j >= ny || Math.max(Math.abs(i - i0), Math.abs(j - j0)) !== r) continue;
    const d = (i - i0)**2 + (j - j0)**2; if (v[j*n + i] > 0 && d < bd && d <= R*R) { bd = d; best = j*n + i; } }
   if (best >= 0) return best; }
  return -1;
@@ -250,14 +276,14 @@ const NOM_AXE = {rapide:"Axe le plus rapide", sur:"Axe le plus discret", variant
 function* _axesGen(unite, opts){
  const o = opts || {}, D = _D(o), mode = _mode(unite, o), MA = D.modes_action[mode], A = D.axes, X = D.exposition, k = unite && unite.classe, res = [];
  if (!MA) throw new Error("mode d'action inconnu « " + mode + " » (" + DOCTRINE_MODES.join(", ") + ")");
- if (!ARMS.includes(k)) { res.manque = "classe inconnue « " + k + " » (" + ARMS.join(", ") + ")"; return res; }
- const n = G.n, N = _N(), cell = G.cell, frac = ME.vitesseFrac(k, mode, D), fHR = MA.suit_routes ? D.surete.facteur_hors_route : 1;
+ if (!_K().includes(k)) { res.manque = "classe inconnue « " + k + " » (" + _K().join(", ") + ")"; return res; }
+ const n = G.n, ny = _ny(), N = _N(), cell = G.cell, frac = ME.vitesseFrac(k, mode, D), fHR = MA.suit_routes ? D.surete.facteur_hors_route : 1;
  const c0 = _praticable(_cell(unite.depart), k, D);
  if (c0 < 0) { res.manque = unite.depart ? "Départ hors du terrain ou sur un terrain impraticable pour la classe " + k + " (rien de praticable à proximité)." : "Départ non posé."; return res; }
  const cible = new Uint8Array(N), rc = Math.max(1, Math.round(A.rayon_objectif_m/cell)); let nc = 0;
  for (const ob of unite.objectifs || []) { const c = _cell(ob); if (c < 0) continue; const i0 = c % n, j0 = (c/n) | 0;
   for (let j = j0 - rc; j <= j0 + rc; j++) for (let i = i0 - rc; i <= i0 + rc; i++)
-   if (i >= 0 && j >= 0 && i < n && j < n && _plan(i, j, i0, j0) <= A.rayon_objectif_m && G.v[k][j*n + i] > 0) { cible[j*n + i] = 1; nc++; }
+   if (i >= 0 && j >= 0 && i < n && j < ny && _plan(i, j, i0, j0) <= A.rayon_objectif_m && G.v[k][j*n + i] > 0) { cible[j*n + i] = 1; nc++; }
   if (!cible.some(x => x)) { const cp = _praticable(c, k, D); if (cp >= 0) { cible[cp] = 1; nc++; } } }   // objectif sur un terrain impraticable : maille praticable la plus proche
  if (!nc) { res.manque = (unite.objectifs || []).length ? "Objectif hors du terrain ou sur un terrain impraticable pour la classe " + k + "." : "Objectif non posé."; return res; }
  yield ["Axes : exposition", 0];
@@ -279,26 +305,43 @@ function* _axesGen(unite, opts){
    longueur_km:p.dn[p.dn.length-1], temps_min:p.tn[p.tn.length-1], franchissement_min:p.fn[p.fn.length-1],
    ouvrages:ids, goulets:ids.filter(id => gs.has(id)),
    part_exposee:cs.filter(c => E[c] >= X.seuil_expose).length/cs.length, part_couvert:cs.filter(c => _couvert(c, X)).length/cs.length, point_decision:null};
-  Object.defineProperty(a, "_dist", {value:yield* chamferEtapes(m, n, "Axes : " + NOM_AXE[genre]), enumerable:false});
+  Object.defineProperty(a, "_dist", {value:yield* chamferEtapes(m, n, "Axes : " + NOM_AXE[genre], ny), enumerable:false});
   return a;
  }
  const recouvre = (a, b) => { const cs = a.noeuds.map(_nCell).filter(c => c >= 0); return cs.filter(c => b._dist[c]*cell <= MA.ecart_axes_m).length/cs.length; };
+ // Division : préférence pour les couloirs de mobilité et écart avec les axes des autres unités de la vague (choix du chemin
+ // seulement). Ces rubriques n'existent pas dans la doctrine GTIA : mb reste null et les recherches sont celles d'avant.
+ let mb = null, dSO = null;
+ const fhc = +A.facteur_hors_couloir, SU = A.separation_unites, autres = (o.autres_axes || []).filter(t => t && t.length > 1);
+ const corr = fhc > 1 ? _couloirsAxes(k) : null;
+ if (corr) { mb = new Float32Array(N).fill(1); for (let c = 0; c < N; c++) if (!corr[c]) mb[c] = fhc; }
+ if (SU && SU.penalite > 1 && autres.length) {
+  yield ["Axes : écart avec les autres unités", 0];
+  const seed = new Uint8Array(N), ma = new Uint8Array(N); seed[c0] = 1; for (let c = 0; c < N; c++) if (cible[c]) seed[c] = 1;
+  dSO = yield* chamferEtapes(seed, n, "Axes : écart avec les autres unités", ny);
+  for (const tr of autres) for (let q = 1; q < tr.length; q++) { const P0 = tr[q-1], P1 = tr[q], L = Math.max(1, Math.ceil(distM(P0, P1)/(cell/2)));
+   for (let s = 0; s <= L; s++) { const c = _cell([P0[0] + (P1[0] - P0[0])*s/L, P0[1] + (P1[1] - P0[1])*s/L]); if (c >= 0) ma[c] = 1; } }
+  const dA = yield* chamferEtapes(ma, n, "Axes : écart avec les autres unités", ny);
+  if (!mb) mb = new Float32Array(N).fill(1);
+  for (let c = 0; c < N; c++) if (dA[c]*cell <= SU.ecart_m && dSO[c]*cell > A.zone_libre_extremites_m) mb[c] *= SU.penalite;
+ }
  yield ["Axes : le plus rapide", 1/4];
- const ra = yield* _cherche(k, frac, fHR, [c0], {cible}, "Axes : le plus rapide", 1/4, 1/4);
+ const ra = yield* _cherche(k, frac, fHR, [c0], mb ? {cible, mult:mb} : {cible}, "Axes : le plus rapide", 1/4, 1/4);
  if (ra.fin < 0) { res.manque = "Aucun passage praticable entre le départ et l'objectif pour la classe " + k + " (coupures, cours d'eau, pente, réseau)."; return res; }
  res.push(yield* axe(cheminVers(ra, ra.fin), "rapide"));
  yield ["Axes : le plus rapide", 2/4];
  const wS = MA.poids_surete_pct/100*D.surete.poids_max; let surEgal = false;
  if (wS > 0) {
   yield ["Axes : le plus discret", 2/4];
-  const ms = new Float32Array(N); for (let c = 0; c < N; c++) ms[c] = 1 + wS*E[c];
+  const ms = new Float32Array(N); for (let c = 0; c < N; c++) ms[c] = mb ? (1 + wS*E[c])*mb[c] : 1 + wS*E[c];
   const rs = yield* _cherche(k, frac, fHR, [c0], {cible, mult:ms}, "Axes : le plus discret", 2/4, 1/4);
   if (rs.fin >= 0) { const a = yield* axe(cheminVers(rs, rs.fin), "sur"); if (recouvre(a, res[0]) > A.recouvrement_max_sur_pct/100) surEgal = true; else res.push(a); }
   yield ["Axes : le plus discret", 3/4];
  } else surEgal = true;
  yield ["Axes : variante", 3/4];
- const seed = new Uint8Array(N); seed[c0] = 1; for (let c = 0; c < N; c++) if (cible[c]) seed[c] = 1;
- const dSO = yield* chamferEtapes(seed, n, "Axes : variante"), mv = new Float32Array(N).fill(1);
+ if (!dSO) { const seed = new Uint8Array(N); seed[c0] = 1; for (let c = 0; c < N; c++) if (cible[c]) seed[c] = 1;
+  dSO = yield* chamferEtapes(seed, n, "Axes : variante", ny); }
+ const mv = mb ? Float32Array.from(mb) : new Float32Array(N).fill(1);
  yield ["Axes : variante", 3/4];
  for (const a of res) for (let c = 0; c < N; c++) if (a._dist[c]*cell <= MA.ecart_axes_m && dSO[c]*cell > A.zone_libre_extremites_m) mv[c] *= MA.penalite_axe_deja_pris;
  const rv = yield* _cherche(k, frac, fHR, [c0], {cible, mult:mv}, "Axes : variante", 3/4, 1/4);
@@ -409,7 +452,7 @@ function* _isoGen(contacts, unites, t_min, opts){
  const arr = new Float32Array(N).fill(Infinity), par = {}, places = [];
  for (let iu = 0; iu < (unites || []).length; iu++) {
   const u = unites[iu], cs = (contacts || []).filter(c => c.unite === u.id), k = u.classe;
-  if (!cs.length || !ARMS.includes(k)) continue;
+  if (!cs.length || !_K().includes(k)) continue;
   const frac = ME.vitesseFrac(k, _mode(u, o), D), src = [], t0 = [];
   for (const c of cs) { const c0 = _cell(c), cp = _praticable(c0, k, D), h = _hc(c);
    places.push({contact:c.id, unite:u.id, hors_zone:c0 < 0, maille:cp, lonlat:cp >= 0 ? cellLL(cp) : null, deplace_m:cp >= 0 && c0 >= 0 ? distM(cellLL(c0), cellLL(cp)) : null});
@@ -447,19 +490,20 @@ function* _facteurAxes(axes, D){   // 1 partout, plus haut près des axes prévu
   const m = new Uint8Array(N), w = AP.poids[a.plausibilite] != null ? AP.poids[a.plausibilite] : AP.poids.faible;
   for (let q = 1; q < tr.length; q++) { const A = tr[q-1], B = tr[q], L = Math.max(1, Math.ceil(distM(A, B)/(cell/2)));
    for (let s = 0; s <= L; s++) { const c = _cell([A[0] + (B[0] - A[0])*s/L, A[1] + (B[1] - A[1])*s/L]); if (c >= 0) m[c] = 1; } }
-  const d = yield* chamferEtapes(m, n, "Présence : axes prévus");
+  const d = yield* chamferEtapes(m, n, "Présence : axes prévus", _ny());
   for (let c = 0; c < N; c++) { const f = 1 + AP.bonus*w*Math.exp(-0.5*((d[c]*cell/AP.largeur_m)**2)); if (f > F[c]) F[c] = f; } }
  return F;
 }
-const _integrale = (a, n) => { const I = new Float64Array((n+1)*(n+1));
- for (let j = 0; j < n; j++) { let s = 0; for (let i = 0; i < n; i++) { s += a[j*n + i]; I[(j+1)*(n+1) + i+1] = I[j*(n+1) + i+1] + s; } } return I; };
-const _boite = (I, n, i, j, r) => { const x0 = Math.max(0, i-r), y0 = Math.max(0, j-r), x1 = Math.min(n, i+r+1), y1 = Math.min(n, j+r+1);
+// image intégrale d'une grille n colonnes × ny lignes (ny = n sur une zone carrée) et somme d'une boîte de rayon r
+const _integrale = (a, n, ny) => { const I = new Float64Array((n+1)*(ny+1));
+ for (let j = 0; j < ny; j++) { let s = 0; for (let i = 0; i < n; i++) { s += a[j*n + i]; I[(j+1)*(n+1) + i+1] = I[j*(n+1) + i+1] + s; } } return I; };
+const _boite = (I, n, ny, i, j, r) => { const x0 = Math.max(0, i-r), y0 = Math.max(0, j-r), x1 = Math.min(n, i+r+1), y1 = Math.min(ny, j+r+1);
  return I[y1*(n+1)+x1] - I[y0*(n+1)+x1] - I[y1*(n+1)+x0] + I[y0*(n+1)+x0]; };
 function* _presGen(unites, contacts, t_min, opts){
  const o = opts || {}, D = _D(o), PR = D.presence, n = G.n, N = _N(), cell = G.cell;
  const Q = new Float32Array(N), par = {}, aux = [];
  for (let iu = 0; iu < (unites || []).length; iu++) {
-  const u = unites[iu], k = u.classe; if (!ARMS.includes(k)) continue;
+  const u = unites[iu], k = u.classe; if (!_K().includes(k)) continue;
   const mode = _mode(u, o), frac = ME.vitesseFrac(k, mode, D), mouv = u.en_mouvement !== false;
   let cs = (contacts || []).filter(c => c.unite === u.id).map(c => ({c, h:_hc(c), cell:_praticable(_cell(c), k, D)}))
    .filter(x => x.cell >= 0 && x.h != null).map(x => Object.assign(x, {e:_ecart(t_min, x.h)})).filter(x => x.e >= 0);
@@ -496,16 +540,16 @@ function* _presGen(unites, contacts, t_min, opts){
  }
  let total = 0; for (let c = 0; c < N; c++) total += Q[c];
  // zones à survoler : boîtes de rayon zones_a_survoler.rayon_m les plus chargées, espacées
- const Z = D.zones_a_survoler, rn = Math.max(1, Math.round(Z.rayon_m/cell)), I = _integrale(Q, n), used = new Uint8Array(N), zones = [];
+ const ny = _ny(), Z = D.zones_a_survoler, rn = Math.max(1, Math.round(Z.rayon_m/cell)), I = _integrale(Q, n, ny), used = new Uint8Array(N), zones = [];
  yield ["Zones à survoler", 0];
- const Iu = aux.map(x => _integrale(par[x.u.id].Q, n)), pts = (contacts || []).map(_ll).filter(Boolean);
+ const Iu = aux.map(x => _integrale(par[x.u.id].Q, n, ny)), pts = (contacts || []).map(_ll).filter(Boolean);
  for (let z = 0; z < Z.nb && total > 0; z++) {
   yield ["Zones à survoler", z/Z.nb];
   let best = -1, bs = 0;
-  for (let c = 0; c < N; c++) { if (used[c]) continue; const sm = _boite(I, n, c % n, (c/n) | 0, rn); if (sm > bs) { bs = sm; best = c; } }
+  for (let c = 0; c < N; c++) { if (used[c]) continue; const sm = _boite(I, n, ny, c % n, (c/n) | 0, rn); if (sm > bs) { bs = sm; best = c; } }
   if (best < 0 || bs < Z.masse_min) break;
   const i0 = best % n, j0 = (best/n) | 0, ll = cellLL(best), why = [];
-  const us = aux.map((x, q) => ({id:x.u.id, k:x.k, m:_boite(Iu[q], n, i0, j0, rn), x})).filter(y => y.m > 0).sort((a, b) => b.m - a.m), dom = us[0];
+  const us = aux.map((x, q) => ({id:x.u.id, k:x.k, m:_boite(Iu[q], n, ny, i0, j0, rn), x})).filter(y => y.m > 0).sort((a, b) => b.m - a.m), dom = us[0];
   if (dom && dom.x.axF && dom.x.axF[best] >= Z.seuil_raison_axe) why.push("sur un axe prévu en planification");
   if (dom && G.corr[dom.k] && G.corr[dom.k][best]) why.push("couloir de mobilité");
   if (G.L.foret[best] >= Z.seuil_raison_couvert) why.push("forêt (couvert)");
@@ -515,7 +559,7 @@ function* _presGen(unites, contacts, t_min, opts){
   zones.push({rang:zones.length + 1, lonlat:ll, rayon_m:Z.rayon_m, niveau:ME.niveau(bs/total*100, D), part_pct:bs/total*100, elements_attendus:bs,
    distance_contact_km:pts.length ? Math.min(...pts.map(p => distM(p, ll)/1000)) : null, delai_min:delais.length ? Math.min(...delais) : null,
    pourquoi:why, a_chercher:dom ? D.a_chercher[dom.k] : "", unites:us.map(y => ({id:y.id, elements_attendus:y.m}))});
-  for (let j = Math.max(0, j0 - Z.espacement_rayons*rn); j <= Math.min(n - 1, j0 + Z.espacement_rayons*rn); j++)
+  for (let j = Math.max(0, j0 - Z.espacement_rayons*rn); j <= Math.min(ny - 1, j0 + Z.espacement_rayons*rn); j++)
    for (let i = Math.max(0, i0 - Z.espacement_rayons*rn); i <= Math.min(n - 1, i0 + Z.espacement_rayons*rn); i++) used[j*n + i] = 1;
  }
  return {Q, total, par_unite:par, zones, heure_min:t_min};
@@ -527,7 +571,7 @@ ME.presenceEtapes = (unites, contacts, t_min, opts) => _presGen(unites, contacts
 function* _regGen(unite, opts){
  const o = opts || {}, D = _D(o), mode = _mode(unite, o), R = D.regroupement, X = D.exposition, k = unite.classe, res = [];
  const obj = _ll(o.objectif || (unite.objectifs || [])[0]);
- if (!ARMS.includes(k)) { res.manque = "classe inconnue « " + k + " »"; return res; }
+ if (!_K().includes(k)) { res.manque = "classe inconnue « " + k + " »"; return res; }
  if (!obj || _cell(obj) < 0) { res.manque = "Objectif non posé ou hors du terrain."; return res; }
  let axe = o.axe;
  if (!axe) { const ax = yield* _axesGen(unite, o); axe = ax.find(a => a.plausibilite === "forte") || ax[0];
@@ -535,7 +579,7 @@ function* _regGen(unite, opts){
  yield ["Regroupement : mailles candidates", 0.5];
  const n = G.n, N = _N(), cell = G.cell, ex = yield* _expo(o.amis, D), am = new Uint8Array(N);
  (axe.noeuds ? axe.noeuds.map(_nCell) : (axe.coords || axe.trace || []).map(_cell)).forEach(c => { if (c >= 0) am[c] = 1; });
- const dA = yield* chamferEtapes(am, n, "Regroupement : distances à l'axe"), oc = _cell(obj), io = oc % n, jo = (oc/n) | 0, mask = new Uint8Array(N), L = G.L;
+ const dA = yield* chamferEtapes(am, n, "Regroupement : distances à l'axe", _ny()), oc = _cell(obj), io = oc % n, jo = (oc/n) | 0, mask = new Uint8Array(N), L = G.L;
  for (let c = 0; c < N; c++) {
   if (R.hors_vue && ex.cnt[c] > 0) continue;
   if (Math.min(1, L.foret[c] + L.bati[c]) < R.couvert_min) continue;
@@ -563,27 +607,65 @@ ME.zonesRegroupement = (unite, opts) => finir(_regGen(unite, opts));
 ME.zonesRegroupementEtapes = (unite, opts) => _regGen(unite, opts);
 
 /* ---------- scénario à plusieurs unités ---------- */
-// unité planifiée complétée par le scénario (mode d'action, heure de départ)
-ME.unitePlanifiee = (u, scen) => Object.assign({}, u, {mode:u.mode || u.mode_action || (scen && scen.mode_action) || "attaque",
- heure_depart_min:u.heure_depart_min != null ? +u.heure_depart_min : u.heure_depart != null ? _mins(u.heure_depart) : scen ? (scen.heure_depart_min != null ? +scen.heure_depart_min : _mins(scen.heure_depart)) : null});
+// vague d'une unité (doctrine.echelonnement, Division) : {id, lbl, decalage_min} ; null si la doctrine n'a pas d'échelonnement (GTIA)
+ME.vagueDe = (u, doctrine) => { const E = _doc(doctrine).echelonnement; if (!E || !Array.isArray(E.vagues)) return null;
+ return E.vagues.find(v => v.id === (u && u.vague)) || E.vagues.find(v => v.id === E.vague_par_defaut) || E.vagues[0] || null; };
+// unité planifiée complétée par le scénario (mode d'action, heure de départ) ; doctrine avec échelonnement (Division) :
+// sans heure propre, l'unité part à l'heure du scénario + décalage de sa vague (u.vague, défaut : vague_par_defaut)
+ME.unitePlanifiee = (u, scen, doctrine) => {
+ const propre = u.heure_depart_min != null || u.heure_depart != null, h0 = scen ? (scen.heure_depart_min != null ? +scen.heure_depart_min : _mins(scen.heure_depart)) : null;
+ const r = Object.assign({}, u, {mode:u.mode || u.mode_action || (scen && scen.mode_action) || "attaque",
+  heure_depart_min:u.heure_depart_min != null ? +u.heure_depart_min : u.heure_depart != null ? _mins(u.heure_depart) : h0});
+ const v = ME.vagueDe(u, doctrine);
+ if (v) { r.vague = v.id; if (!propre && h0 != null) r.heure_depart_min = h0 + v.decalage_min; }
+ return r;
+};
+// tracés des axes choisis des unités précédentes de la même vague (écart recherché entre unités, Division)
+const _autresDeVague = (D, u, faits) => !(D.axes.separation_unites && D.echelonnement) ? [] : faits.filter(x => x.vague === u.vague && x.coords).map(x => x.coords);
 function* _scenGen(scen, opts){
- const o = opts || {}, D = _D(o), par = {}, us = scen.unites || [];
+ const o = opts || {}, D = _D(o), par = {}, us = scen.unites || [], faits = [];
  for (let i = 0; i < us.length; i++) {
-  const u = ME.unitePlanifiee(us[i], scen), uo = Object.assign({}, o, {mode:u.mode});
+  const u = ME.unitePlanifiee(us[i], scen, D), autres = _autresDeVague(D, u, faits), uo = Object.assign({}, o, {mode:u.mode}, autres.length ? {autres_axes:autres} : {});
   yield ["Unité " + (u.nom || u.id), i/us.length];
   const axes = yield* _axesGen(u, uo), g = scen.axe_choisi && scen.axe_choisi[u.id], choisi = axes.find(a => a.genre === g) || axes.find(a => a.plausibilite === "forte") || axes[0] || null;
   const MA = D.modes_action[u.mode], reg = choisi && MA.regroupe ? yield* _regGen(u, Object.assign({}, uo, {axe:choisi})) : [];
   const hor = choisi ? yield* _horairesGen(choisi, u, Object.assign({}, uo, {regroupement:reg[0] || null})) : {jalons:[], troncons:[], arrets:[]};
   par[u.id] = {unite:u, axes, manque:axes.manque || null, axe_choisi:choisi ? choisi.genre : null, horaires:hor, regroupements:reg};
+  faits.push({vague:u.vague, coords:choisi ? choisi.coords : null});
  }
- return {par_unite:par};
+ const r = {par_unite:par};
+ if (D.echelonnement) r.echelonnement = ME.echelonnement(Object.values(par).map(p => ({unite:p.unite, horaires:p.horaires, axe:p.axes.find(a => a.genre === p.axe_choisi) || null})), D);
+ return r;
 }
+/* Échelonnement (Division) : vagues de la manœuvre, dans l'ordre de la doctrine, avec pour chaque unité le départ, l'arrivée de
+   la tête à l'objectif (horaires, arrêts compris) et l'arrivée de la queue (tête + profondeur de l'unité à la vitesse moyenne de
+   son axe) ; pour la vague : premier départ, première arrivée de tête, dernière arrivée de queue ; écart entre deux vagues
+   successives = arrivée de la première tête de la suivante − dernière queue de la précédente (négatif : chevauchement).
+   liste : [{unite (ME.unitePlanifiee), horaires (ME.horaires), axe (axe choisi)}]. Renvoie {vagues, ecarts} ({vagues:[]} sans échelonnement). */
+ME.echelonnement = (liste, doctrine) => {
+ const D = _doc(doctrine), E = D.echelonnement; if (!E || !Array.isArray(E.vagues)) return {vagues:[], ecarts:[]};
+ const parV = new Map(E.vagues.map(v => [v.id, {id:v.id, lbl:v.lbl, decalage_min:v.decalage_min, unites:[], depart_min:null, arrivee_min:null, fin_min:null}]));
+ for (const x of liste || []) { const u = x && x.unite; if (!u) continue; const v = ME.vagueDe(u, D), V = v && parV.get(v.id); if (!V) continue;
+  const h = x.horaires && x.horaires.jalons && x.horaires.jalons.length ? x.horaires : null, a = x.axe;
+  const vit = a && a.temps_min > 0 && a.longueur_km > 0 ? a.longueur_km/a.temps_min : null;   // km/min, arrêts non compris
+  const arr = h ? h.arrivee_min : null, queue = arr != null && vit ? arr + (+u.prof_km || 0)/vit : arr;
+  V.unites.push({id:u.id, nom:u.nom, depart_min:u.heure_depart_min, arrivee_min:arr, arrivee_queue_min:queue, incertitude_min:h ? h.incertitude_min : null}); }
+ const vagues = [...parV.values()].filter(V => V.unites.length);
+ for (const V of vagues) { const d = V.unites.map(x => x.depart_min).filter(x => x != null), a = V.unites.map(x => x.arrivee_min).filter(x => x != null), q = V.unites.map(x => x.arrivee_queue_min).filter(x => x != null);
+  V.depart_min = d.length ? Math.min(...d) : null; V.arrivee_min = a.length ? Math.min(...a) : null; V.fin_min = q.length ? Math.max(...q) : null; }
+ const ecarts = []; for (let i = 1; i < vagues.length; i++) { const p = vagues[i-1], s = vagues[i];
+  ecarts.push({de:p.id, a:s.id, ecart_min:p.fin_min != null && s.arrivee_min != null ? s.arrivee_min - p.fin_min : null}); }
+ return {vagues, ecarts};
+};
 ME.scenario = (scen, opts) => finir(_scenGen(scen, opts));
 ME.scenarioEtapes = (scen, opts) => _scenGen(scen, opts);
 
 /* ---------- 6. export, import, migration ---------- */
 const _mg = ll => typeof CG !== "undefined" && CG.mgrs && ll ? CG.mgrs(ll[0], ll[1]) : undefined;
-const CHAMPS_UNITE = ["id", "nom", "unite_type", "classe", "echelon", "elements", "front_km", "prof_km", "dispersion_min"];
+const CHAMPS_UNITE = ["id", "nom", "unite_type", "classe", "echelon", "elements", "front_km", "prof_km", "dispersion_min", "vague"];   // vague : Division seulement
+// échelon de la zone : terrain ouvert, sinon document ennemi (champ echelon ou référence au terrain)
+const _echDoc = doc => doc && (doc.echelon === "DIV" || (doc.terrain && doc.terrain.echelon === "DIV")) ? "DIV" : undefined;
+const _echG = () => typeof G !== "undefined" && G && G.echelon === "DIV" ? "DIV" : undefined;
 const _pick = (u, champs) => { const r = {}; for (const f of champs) if (u[f] !== undefined) r[f] = u[f]; return r; };
 ME.verifierReference = ref => {
  if (!ref || !ref.id) return {ok:false, terrain_ouvert:!!G, raison:"absente", message:"Référence au terrain absente du fichier."};
@@ -595,9 +677,10 @@ ME.verifierReference = ref => {
  return {ok:true, terrain_ouvert:true, raison:null, message:""};
 };
 ME.exporter = (etat, opts) => {
- const o = opts || {}, e = etat || {}, D = e.doctrine_surcharge ? completerDoctrine(e.doctrine_surcharge) : _doc();
+ const o = opts || {}, e = etat || {}, ech = _echG(), D = e.doctrine_surcharge ? completerDoctrine(e.doctrine_surcharge, ech) : _doc();
  const out = {format:"ennemi-gtia", version:3, nom:e.nom || (G && G.nom) || "Travail ennemi", date:o.date || new Date().toLocaleString("fr-FR"), t:Date.now(),
   terrain:ME.referenceTerrain(), doctrine_version:D.version};
+ if (ech) out.echelon = ech;   // zone Division : doctrine divisionnaire (DOCTRINE_DIV), unités avec leur vague
  if (e.doctrine_surcharge && Object.keys(e.doctrine_surcharge).length) out.doctrine_surcharge = _clone(e.doctrine_surcharge);
  out.nos_positions = (e.nos_positions || []).map((a, i) => ({id:a.id || "p" + (i + 1), nom:a.nom || "Nous " + (i + 1), lonlat:_ll(a), mgrs:_mg(_ll(a))}));
  out.planification = {scenarios:((e.planification || {}).scenarios || []).map((s, i) => ({id:s.id || "s" + (i + 1), nom:s.nom || "Scénario " + (i + 1),
@@ -622,7 +705,10 @@ function* _resGen(etat, opts){
   for (const id in x.par_unite) { const p = x.par_unite[id];
    r.axes[s.id][id] = p.axes.map(a => ({genre:a.genre, nom:a.nom, plausibilite:a.plausibilite, longueur_km:a.longueur_km, temps_min:a.temps_min, ouvrages:a.ouvrages, goulets:a.goulets, trace:a.coords}));
    r.horaires[s.id][id] = {axe:p.axe_choisi, jalons:p.horaires.jalons.map(j => ({nom:j.nom, id_ouvrage:j.id_ouvrage, lonlat:j.lonlat, distance_km:j.distance_km, heure:_hm(j.heure_min), incertitude_min:j.incertitude_min}))};
-   r.zones_regroupement[s.id][id] = p.regroupements.map(z => ({centre:z.centre, surface_km2:z.surface_km2, couvert:z.couvert, distance_objectif_km:z.distance_objectif_km, duree_min:z.duree_min, niveau:z.niveau})); } }
+   r.zones_regroupement[s.id][id] = p.regroupements.map(z => ({centre:z.centre, surface_km2:z.surface_km2, couvert:z.couvert, distance_objectif_km:z.distance_objectif_km, duree_min:z.duree_min, niveau:z.niveau}));
+   if (p.unite.vague) r.horaires[s.id][id].vague = p.unite.vague; }
+  if (x.echelonnement) (r.echelonnement = r.echelonnement || {})[s.id] = {vagues:x.echelonnement.vagues.map(V => ({id:V.id, lbl:V.lbl, depart:_hm(V.depart_min), arrivee_tete:_hm(V.arrivee_min), fin:_hm(V.fin_min),
+   unites:V.unites.map(u => ({id:u.id, nom:u.nom, depart:_hm(u.depart_min), arrivee_tete:_hm(u.arrivee_min), arrivee_queue:_hm(u.arrivee_queue_min)}))})), ecarts:x.echelonnement.ecarts}; }
  const C = etat.conduite || {}, h = C.heure_min != null ? C.heure_min : _mins(C.heure);
  if ((C.contacts || []).length && h != null) r.zones_a_survoler = (yield* _presGen(C.unites || [], C.contacts, h, {doctrine:D, amis})).zones.map(z => Object.assign({}, z, {unites:undefined}));
  return r;
@@ -631,7 +717,8 @@ ME.resultats = (etat, opts) => finir(_resGen(etat, opts));
 ME.resultatsEtapes = (etat, opts) => _resGen(etat, opts);
 // document v3 → état interne (heures en minutes : heure_depart_min, heure_min)
 function _etatDepuis(doc, av){
- const cl = (u, ou) => { if (ARMS.includes(u.classe)) return u.classe; const c = classeDepuisAncienType(u.classe || u.type); if (!c) av.push(ou + " : classe inconnue « " + (u.classe || u.type) + " », chenille retenue"); return c || "chenille"; };
+ const K = typeof classesDoctrine === "function" ? classesDoctrine(_echDoc(doc)) : ARMS;   // Division : pas de fantassin
+ const cl = (u, ou) => { if (K.includes(u.classe)) return u.classe; const c0 = classeDepuisAncienType(u.classe || u.type), c = K.includes(c0) ? c0 : null; if (!c) av.push(ou + " : classe inconnue « " + (u.classe || u.type) + " », chenille retenue"); return c || "chenille"; };
  const sc = ((doc.planification || {}).scenarios || []).map(s => ({id:s.id, nom:s.nom, mode_action:DOCTRINE_MODES.includes(s.mode_action) ? s.mode_action : "attaque",
   heure_depart_min:_mins(s.heure_depart), axe_choisi:Object.assign({}, s.axe_choisi || {}),
   unites:(s.unites || []).map(u => { const r = Object.assign(_pick(u, CHAMPS_UNITE), {classe:cl(u, "unité « " + (u.nom || u.id) + " »"), depart:u.depart || null, objectifs:(u.objectifs || []).slice()});
@@ -651,7 +738,7 @@ ME.importer = (o, opts) => {
  const v = +doc.version || 0;
  if (v > 3) throw new Error(`fichier ennemi de version ${v}, plus récente que cet outil (version 3) : mettez l'outil à jour`);
  if (v < 3) throw new Error("fichier ennemi-gtia de version " + (doc.version || "?") + " : seule la version 3 est lue (et les anciens ennemi-prepa-gtia / ennemi-conduite-gtia v1)");
- if (doc.doctrine_surcharge) { const d = validerDoctrine(doc.doctrine_surcharge); if (!d.ok) { av.push("doctrine du fichier invalide, doctrine par défaut employée : " + d.erreurs.join(" ; ")); doc.doctrine_surcharge = null; } }
+ if (doc.doctrine_surcharge) { const d = validerDoctrine(doc.doctrine_surcharge, _echDoc(doc)); if (!d.ok) { av.push("doctrine du fichier invalide, doctrine par défaut employée : " + d.erreurs.join(" ; ")); doc.doctrine_surcharge = null; } }
  const ver = ME.verifierReference(doc.terrain);
  // refus clair : terrain ouvert différent (autre zone, ou même zone modifiée) ; un ancien fichier qui inclut son terrain n'est
  // pas refusé (l'interface ouvre le terrain inclus) ; opts.forcer : importer quand même, avec avertissement

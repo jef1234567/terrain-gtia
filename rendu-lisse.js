@@ -2,8 +2,10 @@
 /* rendu-lisse.js – noyau du RENDU LISSÉ commun aux outils Terrain (index.html, par rendu-terrain.js) et Ennemi (ennemi.html,
    par rendu-ennemi.js). Purement visuel : le calcul reste à la maille. Une seule globale : RT (aucun autre nom ajouté à la page),
    ce qui permet de le charger par un simple <script> dans n'importe quelle page, sans conflit de noms ni fetch.
-   RT.COL (couleurs des classes), RT.ALPHA_GO, RT.ALPHA_PLEIN, RT.tailleLisse(n), RT.adoucir(a, n), RT.poids(n, C),
-   RT.plusFort(champs, n, C, mini, debut), RT.champsDe(lab, n, K, doux), RT.contours(mask, n, b).
+   RT.COL (couleurs des classes), RT.ALPHA_GO, RT.ALPHA_PLEIN, RT.tailleLisse(n), RT.adoucir(a, n, ny), RT.poids(n, C),
+   RT.plusFort(champs, n, C, mini, debut, ny, Cy), RT.champsDe(lab, n, K, doux, ny), RT.contours(mask, n, b, ny).
+   Grille rectangulaire (échelon Division, nx × ny mailles) : ny (lignes) et Cy (hauteur de l'image) sont facultatifs et placés en dernier ;
+   absents, ils valent n et C (grille carrée) : mêmes opérations, mêmes résultats qu'avant pour l'outil Ennemi et l'échelon GTIA.
    rendu-terrain.js reprend ces fonctions sous leurs noms habituels (globales de index.html, inchangées). */
 const RT = (() => {
 // couleurs : NO-GO rouge, SLOW-GO orange, GO vert, eau bleue — teintes franches, bien séparées entre elles et des fonds de carte
@@ -15,10 +17,11 @@ const ALPHA_GO = 170, ALPHA_PLEIN = 255;
 /* Rendu lissé : chaque classe devient un champ 0/1, adouci (1-4-1), puis rééchantillonné en bilinéaire sur une image plus fine ;
    chaque pixel prend la classe la plus forte. Une ligne d'une seule maille de large reste continue. */
 const tailleLisse = n => n * Math.max(2, Math.min(8, Math.floor(2400 / n)));   // 10 km → 800 px, 50 km → 2000 px
-function adoucir(a, n){
- const t = new Float32Array(n*n), o = new Float32Array(n*n);
- for (let j = 0; j < n; j++) { const r = j*n; for (let i = 0; i < n; i++) t[r+i] = (a[r + (i ? i-1 : 0)] + 4*a[r+i] + a[r + (i < n-1 ? i+1 : i)]) / 6; }
- for (let j = 0; j < n; j++) { const r = j*n, u = (j ? j-1 : 0)*n, d = (j < n-1 ? j+1 : j)*n; for (let i = 0; i < n; i++) o[r+i] = (t[u+i] + 4*t[r+i] + t[d+i]) / 6; }
+function adoucir(a, n, ny){
+ ny = ny || n;
+ const t = new Float32Array(n*ny), o = new Float32Array(n*ny);
+ for (let j = 0; j < ny; j++) { const r = j*n; for (let i = 0; i < n; i++) t[r+i] = (a[r + (i ? i-1 : 0)] + 4*a[r+i] + a[r + (i < n-1 ? i+1 : i)]) / 6; }
+ for (let j = 0; j < ny; j++) { const r = j*n, u = (j ? j-1 : 0)*n, d = (j < ny-1 ? j+1 : j)*n; for (let i = 0; i < n; i++) o[r+i] = (t[u+i] + 4*t[r+i] + t[d+i]) / 6; }
  return o;
 }
 // indices et poids bilinéaires d'une grille n×n vue sur C pixels
@@ -27,27 +30,31 @@ function poids(n, C){
  for (let p = 0; p < C; p++) { let f = (p + 0.5) / F - 0.5; if (f < 0) f = 0; else if (f > n - 1) f = n - 1; const i = Math.min(n - 2, Math.floor(f)); ix[p] = i; tx[p] = f - i; }
  return {ix, tx};
 }
-// champs[k] (n×n) → étiquette du champ le plus fort par pixel (255 si aucun ne dépasse `mini`) ; `debut` = premier champ candidat
-function plusFort(champs, n, C, mini, debut){
- const {ix, tx} = poids(n, C), out = new Uint8Array(C*C), K = champs.length;
- for (let y = 0; y < C; y++) { const j = ix[y]*n, v = tx[y], v1 = 1 - v;
+// champs[k] (n×ny) → étiquette du champ le plus fort par pixel (255 si aucun ne dépasse `mini`) ; `debut` = premier champ candidat ;
+// image de C × Cy pixels (Cy = C et ny = n par défaut : grille carrée)
+function plusFort(champs, n, C, mini, debut, ny, Cy){
+ ny = ny || n; Cy = Cy || C;
+ const {ix, tx} = poids(n, C), py = ny === n && Cy === C ? {ix, tx} : poids(ny, Cy), out = new Uint8Array(C*Cy), K = champs.length;
+ for (let y = 0; y < Cy; y++) { const j = py.ix[y]*n, v = py.tx[y], v1 = 1 - v;
   for (let x = 0; x < C; x++) { const k0 = j + ix[x], u = tx[x], u1 = 1 - u; let b = 255, bv = mini;
    for (let k = debut; k < K; k++) { const a = champs[k], s = (a[k0]*u1 + a[k0+1]*u)*v1 + (a[k0+n]*u1 + a[k0+n+1]*u)*v; if (s > bv) { bv = s; b = k; } }
    out[y*C + x] = b; } }
  return out;
 }
-const champsDe = (lab, n, K, doux) => Array.from({length:K}, (_, k) => { const a = new Float32Array(n*n); for (let c = 0; c < n*n; c++) if (lab[c] === k) a[c] = 1; return doux ? adoucir(a, n) : a; });
+const champsDe = (lab, n, K, doux, ny) => { ny = ny || n; const N = n*ny;
+ return Array.from({length:K}, (_, k) => { const a = new Float32Array(N); for (let c = 0; c < N; c++) if (lab[c] === k) a[c] = 1; return doux ? adoucir(a, n, ny) : a; }); };
 /* ---------- contours en lignes vectorielles (rendu lissé) ----------
    Le masque de mailles est adouci, puis l'isoligne 0,5 est tracée (carrés marchants) : trait net à tous les zooms,
    et pas de faux contour le long du cadre de la zone (la ligne s'arrête au bord). */
-function contours(mask, n, b){
- const a = new Float32Array(n*n); let any = false; for (let c = 0; c < n*n; c++) if (mask[c]) { a[c] = 1; any = true; }
+function contours(mask, n, b, ny){
+ ny = ny || n;
+ const a = new Float32Array(n*ny); let any = false; for (let c = 0; c < n*ny; c++) if (mask[c]) { a[c] = 1; any = true; }
  if (!any) return [];
- const f = adoucir(a, n), T = 0.5, segs = [], pts = new Map();
- const X = i => b.w + (i + 0.5)/n*(b.e - b.w), Y = j => b.n - (j + 0.5)/n*(b.n - b.s);
+ const f = adoucir(a, n, ny), T = 0.5, segs = [], pts = new Map();
+ const X = i => b.w + (i + 0.5)/n*(b.e - b.w), Y = j => b.n - (j + 0.5)/ny*(b.n - b.s);
  // point sur l'arête : « h i j » entre (i,j) et (i+1,j), « v i j » entre (i,j) et (i,j+1)
  const pt = (k, i0, j0, i1, j1) => { if (!pts.has(k)) { const v0 = f[j0*n + i0], v1 = f[j1*n + i1], t = (T - v0)/(v1 - v0); pts.set(k, [X(i0 + (i1 - i0)*t), Y(j0 + (j1 - j0)*t)]); } return k; };
- for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+ for (let j = 0; j < ny - 1; j++) for (let i = 0; i < n - 1; i++) {
   const v00 = f[j*n + i] >= T, v10 = f[j*n + i + 1] >= T, v11 = f[(j + 1)*n + i + 1] >= T, v01 = f[(j + 1)*n + i] >= T;
   const cas = v00 | v10 << 1 | v11 << 2 | v01 << 3; if (cas === 0 || cas === 15) continue;
   const H = () => pt("h" + i + "," + j, i, j, i + 1, j), B = () => pt("h" + i + "," + (j + 1), i, j + 1, i + 1, j + 1),
