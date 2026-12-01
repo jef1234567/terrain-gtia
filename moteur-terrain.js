@@ -972,6 +972,20 @@ function* computeEtapes(){
  computeVue(); computeObs(); computeVus();
 }
 function compute(){ for (const _ of computeEtapes()); }
+// couloirs de mobilité d'une classe à une largeur et une surface minimale données (même définition que ceux du calcul ci-dessus : mailles GO
+// sans eau, ouverture morphologique par un disque, zones d'au moins surfMinKm2) ; masque de N mailles, rien n'est gardé dans G.
+// Sert à l'outil Ennemi en Division (doctrine.axes.couloirs ; moteur-ennemi.js, ME.couloirsDiv) : jamais affiché dans l'outil Terrain.
+function couloirsMobilite(k, largeurM, surfMinKm2){
+ dimsG(); const n = G.n, ny = G.ny, N = n*ny, cl = G.cls[k], L = G.L, go = new Uint8Array(N), notGo = new Uint8Array(N);
+ for (let c = 0; c < N; c++) { go[c] = cl[c] === 3 && L.eau[c] < 0.02; notGo[c] = !go[c]; }
+ const r = largeurM/2/G.cell, D = chamfer(notGo, n, ny), ctr = new Uint8Array(N);
+ for (let c = 0; c < N; c++) ctr[c] = D[c] >= r;
+ const D2 = chamfer(ctr, n, ny), corr = new Uint8Array(N);
+ for (let c = 0; c < N; c++) corr[c] = go[c] && D2[c] <= r;
+ const mask = new Uint8Array(N);
+ for (const cells of labelMask(corr).comps) if (cells.length*G.cell*G.cell/1e6 >= surfMinKm2) for (const c of cells) mask[c] = 1;
+ return mask;
+}
 function computeVue(){
  const {n, cell, L, el} = G, ny = G.ny || n, N = n*ny, V = P.vue, H = surfaceHeights();
  // points hauts : mailles découvertes qui dominent le plus leur voisinage (1 km), espacées

@@ -32,7 +32,8 @@ function legend(){
  majQPO();
  const m = $("mode").value, sw = (c, t) => `<span><span class="sw" style="background:${c}"></span>${t}</span>`;
  let h;
- if (m === "arme") h = sw(rgb(COL.go), "GO") + sw(rgb(COL.slow), "SLOW-GO") + sw(rgb(COL.no), "NO-GO");
+ const div = typeof G !== "undefined" && G && G.echelon === "DIV", go = div ? `rgba(${COL.go.join(",")},${ALPHA_GO_DIV/255})` : rgb(COL.go);
+ if (m === "arme") h = sw(go, div ? "GO (presque transparent)" : "GO") + sw(rgb(COL.slow), "SLOW-GO") + sw(rgb(COL.no), "NO-GO");
  else if (m === "qpo") h = QPO.map(q => sw(rgb(q.c), q.t)).join("") + `<span>Sans couleur : personne en GO</span>`;
  else h = `<span><span class="sw" style="width:40px;background:linear-gradient(90deg,${rgb(colScore(0))},${rgb(colScore(0.5))},${rgb(colScore(1))})"></span>lent → rapide</span>`;
  $("leg").innerHTML = h + sw(rgb(COL.eau), "Eau");
@@ -49,6 +50,10 @@ function setImage(id, canvas, opacity, before){
 }
 // canevas de w × h pixels (h = w par défaut : zone carrée) ; zone Division : h = w × ny / nx
 function canvasImg(w, h){ h = h || w; const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); return {c, g, im:g.createImageData(w, h)}; }
+/* Fond de mobilité à l'échelon Division (zone de 120 km, presque toute en GO) : un aplat vert uniforme n'apprend rien et masque le fond de
+   carte. GO (et « tous passent ») y est presque transparent, SLOW-GO et NO-GO restent pleins : l'œil va aux zones difficiles. GTIA inchangé. */
+const ALPHA_GO_DIV = 40;
+const alphaGO = () => typeof G !== "undefined" && G && G.echelon === "DIV" ? ALPHA_GO_DIV : ALPHA_GO;
 const qpoMask = c => armes().reduce((m, k) => m | (G.cls[k][c] === 3 ? ARM_BIT[k] : 0), 0);
 const qpoEntry = m => QPO.find(q => q.m === m) || QPO[QPO.length-1];
 
@@ -145,6 +150,7 @@ function majEauV(){   // cours d'eau en vraies lignes : rivières et canaux (lar
  const f = [];
  const b = G.b, dans = p => p[0] >= b.w && p[0] <= b.e && p[1] >= b.s && p[1] <= b.n;
  const ajoute = (g, properties) => {   // seulement les tronçons qui touchent la zone (les tracés OSM débordent du cadre)
+  if (G.echelon === "DIV") { for (const r of AD.couperAuCadre(g, b)) f.push({type:"Feature", properties, geometry:{type:"LineString", coordinates:r}}); return; }   // Division : coupés au bord
   let run = [];
   const fin = () => { if (run.length > 1) f.push({type:"Feature", properties, geometry:{type:"LineString", coordinates:run}}); run = []; };
   for (let q = 1; q < g.length; q++) { if (dans(g[q-1]) || dans(g[q])) { if (!run.length) run.push(g[q-1]); run.push(g[q]); } else fin(); }
@@ -204,7 +210,7 @@ function majLegCarte(){
   const m = OBS_PRESENTS[1];
   [[2, "#1e96e6", "Ruisseau"], [4, "#141414", "Autoroute"], [8, "#7a4f1e", "Voie ferrée (obstacle)"], [32, "#1e7d1e", "Haie"]].forEach(([b, c, t]) => { if (m & b) lig.push(trait(c, t)); });
  }
- const div = G.echelon === "DIV";   // échelon Division : couloirs et axes de la rubrique « Analyse divisionnaire » (legendeDiv)
+ const div = G.echelon === "DIV";   // échelon Division : ni couloirs ni axes (déductions tactiques) ; faits de terrain : legendeDiv
  if (!div && coche("lay-corr") && G.corr[cls].some(v => v)) lig.push(trait("#1446c8", "Couloir de mobilité"));
  if (!div && coche("lay-axe") && G.axm[cls].some(v => v)) lig.push(trait("#c45500", "Axe d'approche", true));
  if (coche("lay-cov") && G.cov[cls].some(v => v)) lig.push(sw("background:repeating-linear-gradient(45deg,#005a46 0 2px,transparent 2px 4px)", "Couvert accessible"));
@@ -263,7 +269,7 @@ function ajouterIcones(){   // à appeler quand le style de la carte est prêt
 }
 function renderOv(){
  if (!G || !mapReady || BUSY) return;
- majQPO();
+ majQPO(); legend();
  const n = G.n, ny = G.ny || n, N = n*ny, mode = $("mode").value, cl = G.cls[cls], rel = G.rel[cls];
  majLegCarte();
  if (!lisse()) {
@@ -274,13 +280,13 @@ function renderOv(){
    else if (mode === "arme") col = cl[c] === 3 ? COL.go : cl[c] === 2 ? COL.slow : COL.no;
    else if (mode === "qpo") { const m = qpoMask(c); if (m) col = qpoEntry(m).c; }
    else col = colScore(Math.min(1, rel[c]));
-   if (col) { d[c*4] = col[0]; d[c*4+1] = col[1]; d[c*4+2] = col[2]; d[c*4+3] = (col === COL.go || col === QPO[0].c) ? ALPHA_GO : ALPHA_PLEIN; }
+   if (col) { d[c*4] = col[0]; d[c*4+1] = col[1]; d[c*4+2] = col[2]; d[c*4+3] = (col === COL.go || col === QPO[0].c) ? alphaGO() : ALPHA_PLEIN; }
   }
   A.g.putImageData(A.im, 0, 0); setImage("ov", A.c, +$("op").value, "roads-casing");
   VUEZ.ov = null; cacherZ("ov"); visibility(); return;
  }
  // image de C × Cy pixels (Cy = C sur une zone carrée ; zone Division : même nombre de pixels par maille dans les deux sens)
- const C = tailleLisse(n), Cy = C/n*ny, A = canvasImg(C, Cy), d = A.im.data, lab = new Uint8Array(N);
+ const C = tailleLisse(n), Cy = C/n*ny, A = canvasImg(C, Cy), d = A.im.data, lab = new Uint8Array(N), aGO = alphaGO();
  let pal;   // étiquette 0 = eau ; en vue « qui passe où », 1 = personne en GO (sans couleur)
  if (mode === "qpo") { pal = [COL.eau, null, ...QPO.map(q => q.c)]; for (let c = 0; c < N; c++) { if (cl[c] === 0) continue; const m = qpoMask(c); lab[c] = m ? 2 + QPO.indexOf(qpoEntry(m)) : 1; } }
  else { pal = [COL.eau, COL.no, COL.slow, COL.go]; for (let c = 0; c < N; c++) lab[c] = cl[c] === 0 ? 0 : cl[c] === 3 ? 3 : cl[c] === 2 ? 2 : 1; }
@@ -292,10 +298,10 @@ function renderOv(){
    return (r[k0]*(1-u) + r[k0+1]*u)*(1-v) + (r[k0+n]*(1-u) + r[k0+n+1]*u)*v; }; }
  VUEZ.ov = {n, ny, lab, K:pal.length, mini:0, debut:0, C, prep:(ch, mw, mh) => { for (let k = 0; k < ch.length; k++) if (ch[k]) ch[k] = adoucir(ch[k], mw, mh); },
   coul:(k, gx, gy) => { const col = scG && k !== 0 ? colScore(scG(gx, gy)) : pal[k]; if (!col) return null;
-   return [col[0], col[1], col[2], (!scG && (col === COL.go || col === QPO[0].c)) ? ALPHA_GO : ALPHA_PLEIN]; }};
+   return [col[0], col[1], col[2], (!scG && (col === COL.go || col === QPO[0].c)) ? aGO : ALPHA_PLEIN]; }};
  for (let y = 0; y < Cy; y++) for (let x = 0; x < C; x++) { const p = y*C + x, k = up[p]; let col = pal[k];
   if (sc && k !== 0) col = colScore(sc(x, y));
-  if (col) { d[p*4] = col[0]; d[p*4+1] = col[1]; d[p*4+2] = col[2]; d[p*4+3] = (!sc && (col === COL.go || col === QPO[0].c)) ? ALPHA_GO : ALPHA_PLEIN; } }
+  if (col) { d[p*4] = col[0]; d[p*4+1] = col[1]; d[p*4+2] = col[2]; d[p*4+3] = (!sc && (col === COL.go || col === QPO[0].c)) ? aGO : ALPHA_PLEIN; } }
  A.g.putImageData(A.im, 0, 0); setImage("ov", A.c, +$("op").value, "roads-casing");
  vueZ("ov"); visibility();
 }
@@ -365,7 +371,7 @@ function renderCtr(){
  if ($("lay-cov").checked) draw(G.cov[cls], null, [0,90,70,210], p1);
  if ($("lay-iso").checked && G.iso && G.isoPct[cls] > 0) draw(G.iso[cls], {c:[213,0,0,255], k:"iso"}, [213,0,0,150], p2);
  if ($("lay-cl").checked) for (const c of G.cl) if (c.ok) draw(c.m, {c:[106,27,154,255], k:"cl"}, [106,27,154,70]);
- // échelon Division : couloirs et axes remplacés par ceux de l'analyse divisionnaire (brigade, division ; renderDiv)
+ // échelon Division : couloirs et axes du moteur (déductions tactiques) jamais affichés : faits de terrain seulement (renderDiv)
  if ($("lay-axe").checked && G.echelon !== "DIV") draw(G.axm[cls], {c:[196,85,0,255], dash:true, k:"axe"});
  if ($("lay-corr").checked && G.echelon !== "DIV") draw(G.corr[cls], {c:[20,70,200,255], k:"corr"});
  B.g.putImageData(B.im, 0, 0); setImage("ctr", B.c, 1, "roads-casing");
@@ -405,32 +411,34 @@ function renderAll(){
  const id = G.id; setTimeout(() => { if (G && G.id === id && !BUSY) { renderObs(); renderCtr(); renderDiv(); visibility(); } }, 0);   // surcouches plus coûteuses juste après
 }
 
-/* ---------- échelon Division : produits d'analyse divisionnaire (analyse-division.js, G.div) ----------
-   Aplats et hachures dans une image (couche « divr », sous les routes), traits vectoriels (couche « divv » : couloirs, obstacles,
-   compartiments, limites de fuseau, axes d'approche, MSR) et étiquettes dessinées sur canevas (couche « divp » : zones clés K, compartiments T,
-   fuseaux Bde, têtes de flèche des axes) : pas de serveur de polices. Couches à cocher dans la rubrique « Analyse divisionnaire ». */
-const DIVC = {cb:"#2f80ed", cd:"#0b3d91", aa:"#e65100", msr:"#7b1fa2", fz:"#111111", ct:"#c2185b", massif:"#1b5e20", agglo:"#37474f", crete:"#8d4e1a", coupure:"#00acc1", zc:"#c62828", plan:"#0d47a1"};
+/* ---------- échelon Division : faits de terrain (analyse-division.js, G.div) ----------
+   Aplats et hachures dans une image (couche « divr », sous les routes), traits vectoriels (couche « divv » : coupures humides, contours des
+   obstacles et des compartiments) et étiquettes dessinées sur canevas (couche « divp » : points hauts PH, compartiments T) : pas de serveur de
+   polices. Étiquettes masquées par collision (MapLibre : une étiquette qui en recouvre une plus prioritaire n'est pas dessinée ; elle
+   réapparaît au zoom). Couches à cocher dans la rubrique « Faits de terrain (Division) ». Aucune déduction tactique (décision du 01/12/2026). */
+const DIVC = {ct:"#c2185b", massif:"#1b5e20", agglo:"#37474f", crete:"#8d4e1a", coupure:"#00acc1", plan:"#0d47a1", ph:"#5d4037"};
 const estDiv = () => !!G && G.echelon === "DIV";
 const divOn = id => estDiv() && !!G.div && !!$(id) && $(id).checked;
-// étiquette (texte blanc sur fond coloré) ou tête de flèche, dessinée sur canevas et ajoutée à la carte une seule fois
+// étiquette (texte blanc sur fond coloré), dessinée sur canevas et ajoutée à la carte une seule fois ; « sommet » : triangle en tête
 function etiquetteDiv(txt, fond, forme){
  const id = "dl-" + forme + "-" + fond + "-" + txt; if (map.hasImage(id)) return id;
  const r = 2, g0 = document.createElement("canvas").getContext("2d"); g0.font = "700 12px system-ui, sans-serif";
- const w = forme === "fleche" ? 22 : Math.ceil(g0.measureText(txt).width) + (forme === "losange" ? 26 : 14), h = forme === "fleche" ? 22 : forme === "losange" ? 24 : 20;
+ const tri = forme === "sommet" ? 12 : 0, w = Math.ceil(g0.measureText(txt).width) + 14 + tri, h = 20;
  const c = document.createElement("canvas"); c.width = w*r; c.height = h*r; const g = c.getContext("2d"); g.scale(r, r);
  g.fillStyle = fond; g.strokeStyle = "#fff"; g.lineWidth = 2; g.beginPath();
- if (forme === "fleche") { g.moveTo(11, 2); g.lineTo(20, 20); g.lineTo(11, 15); g.lineTo(2, 20); g.closePath(); g.fill(); g.stroke(); }
- else { if (forme === "losange") { g.moveTo(0.5*w, 1); g.lineTo(w - 1, h/2); g.lineTo(0.5*w, h - 1); g.lineTo(1, h/2); g.closePath(); }
-  else { const q = 5; g.moveTo(q, 1); g.arcTo(w - 1, 1, w - 1, h - 1, q); g.arcTo(w - 1, h - 1, 1, h - 1, q); g.arcTo(1, h - 1, 1, 1, q); g.arcTo(1, 1, w - 1, 1, q); g.closePath(); }
-  g.fill(); g.stroke(); g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 12px system-ui, sans-serif"; g.fillText(txt, w/2, h/2 + 0.5); }
+ const q = 5; g.moveTo(q, 1); g.arcTo(w - 1, 1, w - 1, h - 1, q); g.arcTo(w - 1, h - 1, 1, h - 1, q); g.arcTo(1, h - 1, 1, 1, q); g.arcTo(1, 1, w - 1, 1, q); g.closePath();
+ g.fill(); g.stroke(); g.fillStyle = "#fff";
+ if (tri) { g.beginPath(); g.moveTo(7, 5); g.lineTo(12.5, 15); g.lineTo(1.5, 15); g.closePath(); g.fill(); }
+ g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 12px system-ui, sans-serif"; g.fillText(txt, (w + tri)/2, h/2 + 0.5);
  map.addImage(id, g.getImageData(0, 0, c.width, c.height), {pixelRatio:r});
  return id;
 }
 function ajouterCouchesDiv(){   // à appeler quand le style de la carte est prêt, avant les couches de points de franchissement
  map.addSource("divv", {type:"geojson", data:FC([])});
  const larg = ["interpolate", ["linear"], ["zoom"], 7, ["*", ["get", "w"], 0.75], 10, ["get", "w"], 13, ["*", ["get", "w"], 1.6]];
+ // coupures humides : liseré clair de part et d'autre du cours d'eau (largeur modérée : un delta reste lisible), sous les routes
  map.addLayer({id:"divv-coupure", type:"line", source:"divv", filter:["==", ["get", "k"], "coupure"], layout:{"line-join":"round", "line-cap":"round"},
-  paint:{"line-color":DIVC.coupure, "line-opacity":["get", "o"], "line-width":["interpolate", ["linear"], ["zoom"], 7, 7, 10, 11, 13, 18]}}, "roads-casing");
+  paint:{"line-color":DIVC.coupure, "line-opacity":["get", "o"], "line-width":["interpolate", ["linear"], ["zoom"], 7, 4, 10, 7, 13, 12]}}, "roads-casing");
  map.addLayer({id:"divv-halo", type:"line", source:"divv", filter:["==", ["get", "halo"], 1], layout:{"line-join":"round", "line-cap":"round"},
   paint:{"line-color":"#fff", "line-opacity":0.9, "line-width":["interpolate", ["linear"], ["zoom"], 7, ["+", ["*", ["get", "w"], 0.75], 2.5], 10, ["+", ["get", "w"], 3], 13, ["+", ["*", ["get", "w"], 1.6], 4]]}});
  map.addLayer({id:"divv", type:"line", source:"divv", filter:["all", ["!=", ["get", "k"], "coupure"], ["!=", ["get", "tir"], 1]], layout:{"line-join":"round", "line-cap":"round"},
@@ -438,56 +446,39 @@ function ajouterCouchesDiv(){   // à appeler quand le style de la carte est pr�
  map.addLayer({id:"divv-tir", type:"line", source:"divv", filter:["all", ["!=", ["get", "k"], "coupure"], ["==", ["get", "tir"], 1]], layout:{"line-join":"round"},
   paint:{"line-color":["get", "c"], "line-opacity":["get", "o"], "line-width":larg, "line-dasharray":[2.2, 1.4]}});
  map.addSource("divp", {type:"geojson", data:FC([])});
- map.addLayer({id:"divp", type:"symbol", source:"divp", layout:{"icon-image":["get", "ic"], "icon-rotate":["get", "rot"], "icon-rotation-alignment":"map",
-  "icon-anchor":["get", "anc"], "icon-allow-overlap":true, "icon-ignore-placement":true, "symbol-sort-key":["get", "ordre"]}});
- for (const l of ["divp", "divv"]) { map.on("mouseenter", l, () => { if (tool === "info") map.getCanvas().style.cursor = "pointer"; }); map.on("mouseleave", l, () => map.getCanvas().style.cursor = ""); }
+ // étiquettes : masquage par collision (pas de recouvrement ; priorité par « ordre », la plus petite valeur d'abord)
+ map.addLayer({id:"divp", type:"symbol", source:"divp", layout:{"icon-image":["get", "ic"], "icon-anchor":["get", "anc"],
+  "icon-allow-overlap":false, "icon-ignore-placement":false, "icon-padding":3, "symbol-sort-key":["get", "ordre"]}});
+ for (const l of ["divp"]) { map.on("mouseenter", l, () => { if (tool === "info") map.getCanvas().style.cursor = "pointer"; }); map.on("mouseleave", l, () => map.getCanvas().style.cursor = ""); }
 }
 function renderDiv(){
  if (!mapReady || !map.getSource("divv")) return;
  const vis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none"); };
  if (!estDiv() || !G.div) { map.getSource("divv").setData(FC([])); map.getSource("divp").setData(FC([])); vis("divr", false); return; }
- const D = G.div, n = G.n, ny = G.ny, A = D.parArme[cls] || D.parArme.chenille, L = [], Pts = [];
+ const D = G.div, n = G.n, ny = G.ny, L = [], Pts = [];
  const ligne = (coords, props) => L.push({type:"Feature", properties:Object.assign({w:2, o:1, c:"#000", halo:0, tir:0}, props), geometry:{type:"LineString", coordinates:coords}});
- const point = (ll, props) => Pts.push(ptFeat(ll, Object.assign({rot:0, anc:"center", ordre:0}, props)));
+ const point = (ll, props) => Pts.push(ptFeat(ll, Object.assign({anc:"center", ordre:0}, props)));
  const contour = (mask, props) => { for (const l of contours(mask, n, G.b, ny)) ligne(l, props); };
- // aplats et hachures (image de la zone, même résolution que le fond de mobilité)
- const C = tailleLisse(n), Cy = C/n*ny, I = canvasImg(C, Cy), d = I.im.data; let rien = true;
- const remplir = (mask, col, pat) => { const up = masqueLisse(mask, n, C, ny, Cy); for (let y = 0; y < Cy; y++) for (let x = 0; x < C; x++) { const p = y*C + x; if (up[p] || (pat && !pat(x, y))) continue;
-  d[p*4] = col[0]; d[p*4+1] = col[1]; d[p*4+2] = col[2]; d[p*4+3] = col[3]; rien = false; } };
- const hach = (pas, sens) => (x, y) => ((sens > 0 ? x + y : x + C - y) % pas) < 2;
- // étiquettes en bulle (T, Bde, MSR, AA) : toutes affichées ; chacune prend la première position candidate qui ne tombe pas sur une étiquette
- // déjà posée (zones clés et flèches d'axe d'abord), boîte d'environ 5 × 2,5 km (taille d'une bulle sur la vue d'ensemble de la zone)
- const kmx = 111.32*Math.cos((G.b.n + G.b.s)/2*Math.PI/180), occ = [];
- const libre = ll => occ.every(o => Math.abs(o[0] - ll[0])*kmx >= 5 || Math.abs(o[1] - ll[1])*111.32 >= 2.5);
- const bulle = (cands, props) => { const ll = cands.find(libre) || cands[0]; occ.push(ll); point(ll, props); };
- if (divOn("div-zc")) D.zonesCles.forEach(z => occ.push([z.lon, z.lat]));
- if (divOn("div-aa")) A.axes.forEach(a => occ.push(a.coords[a.coords.length - 1]));
- const surLigne = (c, fr) => fr.map(f => c[Math.min(c.length - 1, Math.floor((c.length - 1)*f))]);
+ // aplats et hachures (image de la zone, même résolution que le fond de mobilité). L'image de 120 km est réduite d'environ moitié à l'écran
+ // sur la vue d'ensemble : traits de hachure de 4 pixels tous les 16 (≈ 2 pixels d'écran tous les 8) sur un aplat léger de la même couleur.
+ const C = tailleLisse(n), Cy = C/n*ny, I = canvasImg(C, Cy), d = I.im.data, k = Math.max(1, C/1920); let rien = true;
+ const remplir = (mask, fond, trait, pat) => { const up = masqueLisse(mask, n, C, ny, Cy); for (let y = 0; y < Cy; y++) for (let x = 0; x < C; x++) { const p = y*C + x; if (up[p]) continue;
+  const col = pat && pat(x, y) ? trait : fond; if (!col) continue; d[p*4] = col[0]; d[p*4+1] = col[1]; d[p*4+2] = col[2]; d[p*4+3] = col[3]; rien = false; } };
+ const hach = (pas, sens, larg) => (x, y) => ((sens > 0 ? x + y : x + C - y) % Math.round(pas*k)) < larg*k;
+ const croise = (pas, larg) => (x, y) => hach(pas, 1, larg)(x, y) || hach(pas, -1, larg)(x, y);
  const N = n*ny, masque = f => { const m = new Uint8Array(N); for (let c = 0; c < N; c++) if (f(c)) m[c] = 1; return m; };
- if (divOn("div-cb")) { remplir(A.cb.mask, [47,128,237,46]); contour(A.cb.mask, {k:"cb", c:DIVC.cb, w:1.6, o:0.9}); }
- if (divOn("div-cd")) contour(A.cd.mask, {k:"cd", c:DIVC.cd, w:3.2, halo:1});
  if (divOn("div-ob")) { const O = D.obstacles, M = O.mask;
   const mm = masque(c => M[c] === AD.OBS.massif), ma = masque(c => M[c] === AD.OBS.agglomeration), mc = masque(c => M[c] === AD.OBS.crete);
-  remplir(mm, [27,94,32,150], hach(9, 1)); contour(mm, {k:"massif", c:DIVC.massif, w:2});
-  remplir(ma, [55,71,79,170], hach(6, -1)); contour(ma, {k:"agglo", c:DIVC.agglo, w:1.6});
-  remplir(mc, [141,78,26,120]); contour(mc, {k:"crete", c:DIVC.crete, w:2.4, halo:1});
+  remplir(mm, [27,94,32,60], [27,94,32,235], hach(16, 1, 4)); contour(mm, {k:"massif", c:DIVC.massif, w:2.4});
+  remplir(ma, [55,71,79,80], [38,50,56,235], croise(14, 3)); contour(ma, {k:"agglo", c:DIVC.agglo, w:2});
+  remplir(mc, [141,78,26,90], [141,78,26,210], hach(10, -1, 3)); contour(mc, {k:"crete", c:DIVC.crete, w:2.4, halo:1});
   const mp = masque(c => M[c] === AD.OBS.plan_eau); remplir(mp, [13,71,161,150]); contour(mp, {k:"plan", c:DIVC.plan, w:2});   // plans d'eau majeurs
-  for (const cp of O.coupures) for (const ri of cp.troncons) ligne(G.rivs[ri].g, {k:"coupure", o:cp.majeure ? 0.55 : 0.3}); }
+  for (const cp of O.coupures) for (const ri of cp.troncons) for (const g of AD.couperAuCadre(G.rivs[ri].g, G.b)) ligne(g, {k:"coupure", o:cp.majeure ? 0.45 : 0.25}); }
  if (divOn("div-ct")) { const lab = D.compartiments.lab;
-  D.compartiments.liste.forEach((t, i) => { contour(masque(c => lab[c] === i + 1), {k:"ct", c:DIVC.ct, w:1.8, tir:1, o:0.95}); bulle([[0, 0], [0, 3], [0, -3], [6, 0], [-6, 0]].map(([dx, dy]) => [t.lon + dx/kmx, t.lat + dy/111.32]).filter(ll => cellAt({lng:ll[0], lat:ll[1]}) >= 0 && lab[cellAt({lng:ll[0], lat:ll[1]})] === i + 1).concat([[t.lon, t.lat]]), {k:"ct", i, ic:etiquetteDiv(t.nom, DIVC.ct, "bulle"), ordre:1}); }); }
- if (divOn("div-fz")) { const F = D.fuseaux;
-  F.limites.forEach(l => ligne(l, {k:"fz", c:DIVC.fz, w:2.8, halo:1}));
-  F.liste.forEach((f, i) => { const av = D.R.sens_effort === "N-S" ? ny - 3 : 2, ar = ny - 1 - av;   // près du bord avant, sinon plus en profondeur
-   const cands = [av, Math.round(av + (ar - av)*0.12), Math.round(av + (ar - av)*0.25), ar, Math.round((av + ar)/2)].map(j => { let s = 0, q = 0;
-    for (let x = 0; x < n; x++) if (F.lab[j*n + x] === f.f) { s += x; q++; }
-    return q ? [G.b.w + (s/q + 0.5)/n*(G.b.e - G.b.w), G.b.n - (j + 0.5)/ny*(G.b.n - G.b.s)] : null; }).filter(Boolean);
-   if (cands.length) bulle(cands, {k:"fz", i, ic:etiquetteDiv("Bde " + f.f, "#1d2430", "bulle"), ordre:2}); }); }
- if (divOn("div-msr")) D.msr.forEach((m, i) => { if (!m.ok) return; ligne(m.coords, {k:"msr", i, c:DIVC.msr, w:4, halo:1});
-  bulle(surLigne(m.coords, [0.35, 0.5, 0.2, 0.65, 0.8]), {k:"msr", i, ic:etiquetteDiv(m.nom, DIVC.msr, "bulle"), ordre:3}); });
- if (divOn("div-aa")) A.axes.forEach((a, i) => { const c = a.coords, z = c.length - 1; ligne(c, {k:"aa", i, c:DIVC.aa, w:a.niveau === "division" ? 4.2 : a.niveau === "brigade" ? 3.2 : 2.4, tir:1});
-  const q = Math.max(0, z - 3), kx = Math.cos(c[z][1]*Math.PI/180), rot = (Math.atan2((c[z][0] - c[q][0])*kx, c[z][1] - c[q][1])*180/Math.PI + 360) % 360;
-  point(c[z], {k:"aa", i, ic:etiquetteDiv("", DIVC.aa, "fleche"), rot, ordre:4}); bulle(surLigne(c, [0.6, 0.45, 0.3, 0.75, 0.2, 0.85]), {k:"aa", i, ic:etiquetteDiv(a.nom, DIVC.aa, "bulle"), ordre:4}); });
- if (divOn("div-zc")) D.zonesCles.forEach((z, i) => point([z.lon, z.lat], {k:"zc", i, ic:etiquetteDiv(z.nom, DIVC.zc, "losange"), anc:z.type === "pont" ? "bottom-left" : "center", ordre:5}));
+  D.compartiments.liste.forEach((t, i) => { contour(masque(c => lab[c] === i + 1), {k:"ct", c:DIVC.ct, w:1.8, tir:1, o:0.95}); point([t.lon, t.lat], {k:"ct", i, ic:etiquetteDiv(t.nom, DIVC.ct, "bulle"), ordre:20 + i}); }); }
+ // points hauts : étiquette au-dessus du point (triangle, nom et altitude), les plus proéminents d'abord en cas de collision
+ if (divOn("div-ph")) D.pointsHauts.map((h, i) => [h, i]).sort((a, b) => (b[0].proeminence_m || 0) - (a[0].proeminence_m || 0) || b[0].alt - a[0].alt).forEach(([h, i], r) => {
+  point([h.lon, h.lat], {k:"ph", i, ic:etiquetteDiv(`${h.nom} ${Math.round(h.alt)} m`, DIVC.ph, "sommet"), anc:"bottom", ordre:r}); });
  map.getSource("divv").setData(FC(L)); map.getSource("divp").setData(FC(Pts));
  if (rien) vis("divr", false); else { I.g.putImageData(I.im, 0, 0); setImage("divr", I.c, 1, "roads-casing"); vis("divr", true); }
  majLegCarte();
@@ -496,15 +487,10 @@ function renderDiv(){
 function legendeDiv(sw, trait){
  if (!estDiv() || !G.div) return [];
  const out = [], on = id => $(id) && $(id).checked;
- if (on("div-cd")) out.push(trait(DIVC.cd, "Couloir de division"));
- if (on("div-cb")) out.push(sw(`background:rgba(47,128,237,.3);border:1px solid ${DIVC.cb}`, "Couloir de brigade"));
- if (on("div-aa")) out.push(trait(DIVC.aa, "Axe d'approche (AA)", true));
- if (on("div-ob")) out.push(sw(`background:${DIVC.coupure};opacity:.7`, "Coupure humide"), sw(`background:repeating-linear-gradient(45deg,${DIVC.massif} 0 2px,transparent 2px 5px);border:1px solid ${DIVC.massif}`, "Massif"),
-  sw(`background:repeating-linear-gradient(-45deg,${DIVC.agglo} 0 2px,transparent 2px 4px);border:1px solid ${DIVC.agglo}`, "Agglomération"), sw(`background:rgba(141,78,26,.5);border:1px solid ${DIVC.crete}`, "Ligne de hauteurs"),
-  sw(`background:rgba(13,71,161,.6);border:1px solid ${DIVC.plan}`, "Plan d'eau majeur"));
- if (on("div-ct")) out.push(trait(DIVC.ct, "Compartiment (T)", true));
- if (on("div-zc")) out.push(sw(`background:${DIVC.zc};transform:rotate(45deg) scale(.8)`, "Zone clé candidate (K)"));
- if (on("div-msr")) out.push(trait(DIVC.msr, "MSR candidat"));
- if (on("div-fz")) out.push(trait(DIVC.fz, "Limite de fuseau (Bde)"));
+ if (on("div-ob")) out.push(sw(`background:${DIVC.coupure};opacity:.6`, "Coupure humide"), sw(`background:repeating-linear-gradient(45deg,${DIVC.massif} 0 2px,rgba(27,94,32,.25) 2px 7px);border:1px solid ${DIVC.massif}`, "Massif"),
+  sw(`background:repeating-linear-gradient(45deg,#263238 0 2px,transparent 2px 6px),repeating-linear-gradient(-45deg,#263238 0 2px,rgba(55,71,79,.3) 2px 6px);border:1px solid ${DIVC.agglo}`, "Agglomération"),
+  sw(`background:repeating-linear-gradient(-45deg,${DIVC.crete} 0 2px,rgba(141,78,26,.35) 2px 5px);border:1px solid ${DIVC.crete}`, "Ligne de hauteurs"), sw(`background:rgba(13,71,161,.6);border:1px solid ${DIVC.plan}`, "Plan d'eau majeur"));
+ if (on("div-ph")) out.push(sw(`background:${DIVC.ph}`, "Point haut (PH, altitude)"));
+ if (on("div-ct")) out.push(trait(DIVC.ct, "Compartiment de terrain (T)", true));
  return out;
 }

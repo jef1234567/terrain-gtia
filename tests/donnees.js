@@ -413,6 +413,69 @@ test("échelon Division : sélecteur, rectangle 120 × 40 km, profil structurant
  T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | "));
  await ctx.close(); });
 
+/* ---------- échelon Division : nom automatique de la zone (défaut constaté sur une vraie zone, mer d'Azov) ----------
+   Constaté le 01/12/2026 : une zone Division analysée vers 47,26° N 38,5° E s'appelait « Zone 47,260N 0,077O – 20 km » (nom d'une ancienne zone
+   GTIA de 20 km). Cause : le champ « Nom » affiche le nom de la zone ouverte (pour la renommer) et « Analyser la zone » le reprenait comme nom
+   de la nouvelle zone. Le nom automatique d'une zone Division est « Division <MGRS au km> – 120 × 40 km ». Jeu synthétique côtier : côte au sud
+   (terre au nord), delta de bras de rivière qui sortent du cadre, lagunes ; capture tests/out/division-azov.png (PC 1600 × 900). */
+test("échelon Division : nom automatique MGRS après une zone GTIA ouverte, cours d'eau coupés au cadre (côte de la mer d'Azov)", async T => {
+ const D = require("./fabriquer-demo-div.js"), c = {lng:38.5, lat:47.26};
+ const dLat = 20000/110574, dLon = 60000/(111320*Math.cos(c.lat*Math.PI/180)), b = {w:c.lng - dLon, e:c.lng + dLon, s:c.lat - dLat, n:c.lat + dLat};   // = bboxDivision
+ const lon = x => +(b.w + x/120*(b.e - b.w)).toFixed(7), lat = y => +(b.s + y/40*(b.n - b.s)).toFixed(7), P_ = ([x, y]) => ({lat:lat(y), lon:lon(x)});
+ const cote = x => 5 + 0.8*Math.sin(x/9);   // trait de côte (km du bord sud)
+ const els = D.osmDemo(b); let id = 9000000;
+ const way = (tags, pts) => els.push({type:"way", id:id++, tags, nodes:pts.map(() => id++), geometry:pts.map(P_)});
+ { const g = []; for (let x = -3; x <= 123; x += 0.5) g.push([x, cote(x)]); for (let q = 0; q < g.length - 1; q += 60) way({natural:"coastline"}, g.slice(q, q + 61)); }
+ // delta : bras de la rivière vers la mer, prolongés au-delà du bord sud de la zone (tracés OSM qui débordent du cadre)
+ for (const [x0, dx, nm] of [[12, -4, "Bras du delta 1"], [16, -1, "Bras du delta 2"], [20, 2, "Bras du delta 3"], [24, 5, undefined], [28, 8, "Bras du delta 5"]]) {
+  const y0 = D.yr(x0), pts = []; for (let k = 0; k <= 20; k++) { const t = k/20; pts.push([x0 + dx*t + 0.6*Math.sin(t*9), y0 - (y0 + 3)*t]); }
+  way(Object.assign({waterway:"river", width:"40"}, nm ? {name:nm} : {}), pts); }
+ // rivière venue du nord, hors du cadre
+ way({waterway:"river", name:"Rivière du nord", width:"30"}, Array.from({length:21}, (_, k) => [104 + Math.sin(k/3), 46 - k*(46 - D.yr(104))/20]));
+ // lagunes côtières
+ for (let q = 0; q < 14; q++) { const cx = 4 + q*2.3, cy = cote(cx) + 1 + (q % 3)*0.6, r = 0.35 + (q % 4)*0.15;
+  way({natural:"water"}, Array.from({length:13}, (_, k) => [cx + r*1.6*Math.cos(k/12*2*Math.PI), cy + r*Math.sin(k/12*2*Math.PI)])); }
+ const relief = eval(D.RELIEF_SRC)(b), elev = (lo, la) => { const y = (la - b.s)/(b.n - b.s)*40, x = (lo - b.w)/(b.e - b.w)*120; return y < cote(x) ? -2 : Math.max(1, relief(lo, la) - 100); };
+ const ctx = await T.b.newContext({viewport:{width:1600, height:900}});
+ await ctx.route(/geopf\.fr|tile\.openstreetmap\.org|arcgisonline|opentopomap/, r => r.fulfill({status:200, contentType:"image/png", body:PIXEL}));
+ await H.brancherRelief(ctx, reliefCotier(elev));
+ const journal = []; await brancherOverpass(ctx, els, () => "jeu", journal);
+ const p = await ouvrir(T, ctx);
+ // 1. une ancienne zone GTIA de 20 km est ouverte (nom d'une ancienne version, en degrés décimaux)
+ const ANCIEN = "Zone 47,260N 0,077O – 20 km";
+ await p.evaluate(async nom => { const o = await (await fetch("terrain-demo.json")).json(); o.nom = nom; await importerDocument(o); }, ANCIEN);
+ T.ok(await p.evaluate(nom => G && G.nom === nom && $("nom").value === nom && G.echelon !== "DIV", ANCIEN), "zone GTIA « " + ANCIEN + " » ouverte, son nom affiché dans le champ « Nom »");
+ // 2. échelon Division choisi, carte centrée vers 47,26° N 38,5° E, analyse sans toucher au champ « Nom »
+ await p.evaluate(([lo, la]) => map.jumpTo({center:[lo, la]}), [c.lng, c.lat]);
+ await p.selectOption("#echelon", "DIV");
+ const avant = await p.evaluate(() => ({titre:document.title, marque:document.querySelector("#navOutils .no-marque-t").textContent, intro:getComputedStyle($("introDiv")).display, fiche:$("ficheBtn").textContent}));
+ T.ok(avant.titre === "Analyse terrain Division" && avant.marque === "Terrain Division" && avant.intro !== "none" && /faits/.test(avant.fiche), "échelon Division choisi : titre de la page, bandeau, aide et fiche le disent (" + JSON.stringify(avant) + ")");
+ await p.click("#go");
+ const st = await fin(p);
+ T.ok(/Terminé et enregistré/.test(st) && /Division/.test(st), "analyse Division terminée (" + st.slice(0, 120) + ")");
+ const z = await p.evaluate(() => ({nom:G.nom, ech:G.echelon, champ:$("nom").value, nav:document.querySelector("#navOutils .no-zone b").textContent, badge:!!document.querySelector("#navOutils .no-div"),
+  attendu:"Division " + CG.mgrs((G.b.w + G.b.e)/2, (G.b.s + G.b.n)/2, 2) + " – 120 × 40 km", mgrs:CG.mgrs(38.5, 47.26, 2), titre:document.title, marque:document.querySelector("#navOutils .no-marque-t").textContent}));
+ T.ok(z.ech === "DIV" && z.nom === z.attendu && /^Division 37T [A-Z]{2} \d{2} \d{2} – 120 × 40 km$/.test(z.nom), "nom automatique de la zone Division, en MGRS (zone 37T) : « " + z.nom + " »");
+ T.ok(!/0,077|47,260|20 km/.test(z.nom) && z.nav === z.nom && z.champ === z.nom && z.badge, "ni le nom de l'ancienne zone GTIA, ni sa taille : bandeau « " + z.nav + " » avec la mention Division");
+ T.ok(z.titre === "Analyse terrain Division" && z.marque === "Terrain Division", "titre de la page et bandeau : « Terrain Division »");
+ const noms = await p.evaluate(() => idbDo("readonly", s => s.getAll()).then(a => a.map(x => x.nom).sort()));
+ T.ok(noms.length === 2 && new Set(noms).size === 2 && noms.includes(ANCIEN) && noms.includes(z.nom), "ancienne zone GTIA inchangée, nouvelle zone Division enregistrée sous son propre nom");
+ // nom saisi par l'utilisateur : toujours repris
+ T.ok(await p.evaluate(() => { $("nom").value = "Ma zone"; return nomPourAnalyse() === "Ma zone"; }), "nom saisi par l'utilisateur pour la prochaine analyse : repris");
+ await p.evaluate(nom => { $("nom").value = nom; }, z.nom);
+ // 3. cours d'eau coupés au cadre de la zone (lignes d'eau et coupures humides)
+ await p.waitForTimeout(800);
+ const hors = await p.evaluate(() => { const b = G.b, e = 1e-9, dehors = f => f.geometry.coordinates.some(q => q[0] < b.w - e || q[0] > b.e + e || q[1] < b.s - e || q[1] > b.n + e);
+  const ev = map.getSource("eauv")._data.features, dv = map.getSource("divv")._data.features.filter(f => f.properties.k === "coupure");
+  const rivDehors = G.rivs.some(r => r.g.some(q => q[1] < b.s || q[1] > b.n));
+  return {ev:ev.length, evH:ev.filter(dehors).length, dv:dv.length, dvH:dv.filter(dehors).length, rivDehors}; });
+ T.ok(hors.rivDehors && hors.ev > 0 && hors.evH === 0, `cours d'eau OSM qui débordent du cadre : ${hors.ev} tracés affichés, ${hors.evH} hors de la zone`);
+ T.ok(hors.dv > 0 && hors.dvH === 0, `coupures humides : ${hors.dv} tracés, ${hors.dvH} hors de la zone`);
+ await p.evaluate(() => { const lg = $("mapLeg"); if (lg) lg.classList.add("ferme"); }); await p.waitForTimeout(1500);
+ await p.screenshot({path:path.join(OUT, "division-azov.png")});
+ T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | "));
+ await ctx.close(); });
+
 /* ---------- lancement ---------- */
 if (require.main === module) (async () => {
  const filtre = process.argv[2], {server, base} = await H.serveur(), b = await H.navigateur(); let n = 0;

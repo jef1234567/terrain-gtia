@@ -162,7 +162,10 @@ const DOCTRINE = {
    - echelonnement : vagues successives d'une même manœuvre ; une unité planifiée appartient à une vague et part
      decalage_min après l'heure du scénario (sauf heure propre) ;
    - axes.facteur_hors_couloir : multiplicateur de temps, pour le choix du chemin seulement, hors des couloirs de mobilité
-     de la zone (G.corr de l'outil Terrain) ; 1 = aucun effet ;
+     de la zone ; 1 = aucun effet ;
+   - axes.couloirs : définition de ces couloirs de mobilité, calculés par l'outil Ennemi lui-même (moteur-ennemi.js, ME.couloirsDiv ;
+     l'outil Terrain Division ne donne que des faits, décision du 01/12/2026) : zones GO d'au moins largeur_m de large et
+     surface_min_km2 de surface (valeurs reprises de l'ancienne analyse divisionnaire : axes inchangés) ;
    - axes.separation_unites : deux unités de la même vague cherchent des axes distincts ; près de l'axe déjà choisi d'une
      autre unité de la vague (à moins de ecart_m, hors des abords du départ et de l'objectif), temps multiplié par penalite,
      pour le choix du chemin seulement.
@@ -176,7 +179,7 @@ const DOCTRINE_DIV = {
  note: "Doctrine ennemie de niveau division inventée pour le démonstrateur, à vérifier et à remplacer par la doctrine réelle. Aucune valeur n'est issue d'un document de référence.",
  _sources: {
   echelon_division: "Aucune source : valeurs inventées pour le démonstrateur (01/12/2026), à vérifier par un doctrinaire. Aucun texte de doctrine n'a été consulté.",
-  a_verifier: "Vitesses de marche et d'attaque, haltes, gabarits des brigades et des régiments (front, profondeur, véhicules), délais entre vagues, écart entre les axes de deux unités, distances et durées de regroupement, rayon des zones à survoler, délais des isochrones."
+  a_verifier: "Vitesses de marche et d'attaque, haltes, gabarits des brigades et des régiments (front, profondeur, véhicules), délais entre vagues, écart entre les axes de deux unités, largeur et surface minimale des couloirs de mobilité suivis par les axes, distances et durées de regroupement, rayon des zones à survoler, délais des isochrones."
  },
  vitesses_pct: {
   chenille:   {attaque:40, reco:45, repli:60, marche:70},
@@ -192,7 +195,7 @@ const DOCTRINE_DIV = {
  surete: {poids_max:6, facteur_hors_route:1.5},
  vitesse_min_pct: 5,
  axes: {nb_max:3, rayon_objectif_m:1500, zone_libre_extremites_m:5000, recouvrement_max_sur_pct:80, recouvrement_max_variante_pct:70, surete_preferee_des_pct:50,
-        facteur_hors_couloir:1.3, separation_unites:{ecart_m:6000, penalite:2}},
+        facteur_hors_couloir:1.3, couloirs:{largeur_m:3000, surface_min_km2:20}, separation_unites:{ecart_m:6000, penalite:2}},
  exposition: {observateurs_pour_plein:2, attenuation_foret:0.8, attenuation_bati:0.5, seuil_expose:0.5, seuil_couvert:0.5},
  conduite: {rayon_praticable_m:2000},
  echelons: {
@@ -314,6 +317,7 @@ function validerDoctrine(surcharge, echelon){
  pos(d.zones_a_survoler.rayon_m, "zones_a_survoler.rayon_m"); pos(d.zones_a_survoler.nb, "zones_a_survoler.nb"); pos(d.presence.observation.duree_effet_min, "presence.observation.duree_effet_min");
  // rubriques propres à la Division (présentes seulement dans DOCTRINE_DIV)
  if (d.axes.facteur_hors_couloir !== undefined && !(d.axes.facteur_hors_couloir >= 1)) E.push("axes.facteur_hors_couloir : au moins 1");
+ if (d.axes.couloirs) { pos(d.axes.couloirs.largeur_m, "axes.couloirs.largeur_m"); pos(d.axes.couloirs.surface_min_km2, "axes.couloirs.surface_min_km2"); }
  if (d.axes.separation_unites) { pos(d.axes.separation_unites.ecart_m, "axes.separation_unites.ecart_m"); if (!(d.axes.separation_unites.penalite >= 1)) E.push("axes.separation_unites.penalite : au moins 1"); }
  if (d.echelonnement) { const V = d.echelonnement.vagues, vu = new Set();
   if (!Array.isArray(V) || !V.length) E.push("echelonnement.vagues : liste de vagues attendue");
