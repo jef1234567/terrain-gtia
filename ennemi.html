@@ -13,7 +13,11 @@
      réactive, une barre de progression et un bouton « Arrêter » s'affichent pendant les calculs longs.
      Lecture et écriture des fichiers par ME.importer / ME.exporter (ennemi-gtia v3, migration des v1 par le moteur).
      L'outil ne coupe ni ne rétablit aucun ouvrage (outil Terrain seulement) : il affiche les coupures du terrain ouvert.
-     Coordonnées en MGRS seul, aucune coordonnée décimale affichée, pas de GPS. -->
+     Coordonnées en MGRS seul, aucune coordonnée décimale affichée, pas de GPS.
+     Échelon Division (01/12/2026) : sur une zone Division de l'outil Terrain (120 × 40 km, maille de 500 m), l'outil prend la
+     doctrine divisionnaire FICTIVE (DOCTRINE_DIV, surcharge enregistrée à part), les classes de la zone (pas de fantassin),
+     les unités de niveau brigade et régiment, les vagues (échelonnement), et affiche le tableau d'échelonnement. Usage sur
+     ordinateur. Une zone GTIA garde exactement le comportement d'avant. -->
 <link rel="stylesheet" href="lib/maplibre-gl.css">
 <link rel="stylesheet" href="theme.css">
 <script src="navigation.js"></script>
@@ -199,7 +203,7 @@ body.sheet{--sh:40vh}
   <div class="row"><select id="zoneSel" style="flex:1;min-width:0" aria-label="Zones de l'outil Terrain"></select><button class="btn main" id="zoneOpen">Ouvrir</button></div>
   <div class="small">Zones analysées dans l'outil Terrain sur ce navigateur.</div>
   <div class="row"><button class="btn" id="impBtn" title="Fichier exporté par l'outil Terrain, ou travail ennemi (.json, y compris les anciens fichiers prépa mission et conduite)">Un fichier .json…</button><input type="file" id="imp" accept=".json,application/json" hidden>
-   <button class="btn" id="demoBtn">Terrain de démonstration</button></div>
+   <button class="btn" id="demoBtn">Terrain de démonstration</button><button class="btn" id="demoDivBtn" title="Zone Division synthétique de 120 × 40 km, maille de 500 m (terrain-div-demo.json)">Démonstration Division</button></div>
   <div id="refWarn"></div>
   <div id="terrInfo" class="small"></div>
   <h2>Coupures du terrain</h2>
@@ -315,6 +319,13 @@ const clone = o => JSON.parse(JSON.stringify(o));
 let G = null, P = null, TERR = null, KEY = null, mapReady = false, CHARGE = false, MODE = "planification", D = null, SURCH = null, ZONES = [];
 const status = (t, err) => { $("status").textContent = t; $("status").className = err ? "err" : ""; };
 const CLS_LBL = {chenille:"chenillé", roue:"roue", logistique:"logistique", fantassin:"fantassin"};
+// échelon de la zone ouverte : "DIV" (zone Division de l'outil Terrain) ou undefined (GTIA) ; classes et doctrine de référence de cet échelon
+const ECH = () => G && G.echelon === "DIV" ? "DIV" : undefined;
+const DIV = () => ECH() === "DIV";
+const CLASSES = () => classesDoctrine(ECH());
+const REF = () => doctrineReference(ECH());
+// taille de la zone en texte : « 20 km » de côté (GTIA) ou « 120 × 40 km » (Division, rectangle)
+const tailleZone = () => G.ny && G.ny !== G.n ? num(G.n*G.cell/1000) + " × " + num(G.ny*G.cell/1000) + " km" : num(G.n*G.cell/1000) + " km";
 const GENRE_LBL = {rapide:"le plus rapide", sur:"le plus discret", variante:"variante"};
 
 /* ---------- glossaire (valeurs de doctrine lues dans D au moment de l'ouverture : jamais recopiées ici) ---------- */
@@ -341,7 +352,9 @@ const GLOSS = () => ({
  "Zone à survoler": `Cercle de ${num(D.zones_a_survoler.rayon_m, 0)} m de rayon à faire reconnaître (drone), classé par priorité, avec ce qu'on y cherche.`,
  "MGRS": "Système de coordonnées militaire (carroyage UTM). Seul format affiché par l'outil.",
  "Empreinte du terrain": "Code calculé sur le terrain (emprise, maille, paramètres, coupures, saisies d'eau). Si elle change entre l'enregistrement et la réouverture, le terrain a été modifié dans l'outil Terrain.",
- "Doctrine fictive": "Toutes les valeurs (vitesses, unités types, seuils) sont inventées pour le démonstrateur, à remplacer par la doctrine réelle."
+ "Doctrine fictive": "Toutes les valeurs (vitesses, unités types, seuils) sont inventées pour le démonstrateur, à remplacer par la doctrine réelle.",
+ "Échelon Division": `Zone Division de l'outil Terrain (front de ${num(ECHELONS.DIV.front_km)} km sur ${num(ECHELONS.DIV.profondeur_km)} km de profondeur, maille de ${num(ECHELONS.DIV.maille_m)} m, sur ordinateur) : doctrine ennemie de niveau division, elle aussi fictive, unités de niveau brigade et régiment, classes chenillé, roue et logistique (pas de fantassin).`,
+ "Échelonnement (vague)": D.echelonnement ? "Vagues successives de la manœuvre ennemie : " + D.echelonnement.vagues.map(v => v.lbl + " (départ à H" + (v.decalage_min ? " + " + CE.duree(v.decalage_min) : "") + ")").join(", ") + ". Le tableau d'échelonnement donne pour chaque vague le premier départ, l'arrivée de la première tête et celle de la dernière queue à l'objectif. Doctrine fictive." : "Échelon Division seulement : vagues successives de la manœuvre ennemie (premier échelon, second échelon, réserve)."
 });
 function dessinerGlossaire(){ $("gloss").innerHTML = Object.entries(GLOSS()).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join(""); }
 $("glossBtn").onclick = e => { e.preventDefault(); dessinerGlossaire(); $("modal").classList.add("on"); };
@@ -350,17 +363,23 @@ $("modal").onclick = e => { if (e.target === $("modal")) $("modal").classList.re
 document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("abbr[title]"); if (a && CE.PHONE()) { e.preventDefault(); CE.toast(a.title); } });
 
 /* ---------- doctrine : référence + surcharge enregistrée dans le navigateur ---------- */
-const DK = "ennemi-gtia-doctrine-surcharge";
+// une surcharge par échelon : la doctrine GTIA (clé d'origine) et la doctrine Division (DOCTRINE_DIV) ne se mélangent pas
+const DK0 = "ennemi-gtia-doctrine-surcharge", DKDIV = "ennemi-div-doctrine-surcharge";
+const DK = () => DIV() ? DKDIV : DK0;
 function appliquerDoctrine(surch, enregistrer){
- const v = validerDoctrine(surch || {});
+ const v = validerDoctrine(surch || {}, ECH());
  if (!v.ok) return v;
- D = v.doctrine; SURCH = CE.diffDoctrine(D, DOCTRINE); DH = JSON.stringify(D).length + ":" + JSON.stringify(SURCH || {});
- if (enregistrer) { try { if (SURCH) localStorage.setItem(DK, JSON.stringify(SURCH)); else localStorage.removeItem(DK); } catch(e) {} }
+ D = v.doctrine; SURCH = CE.diffDoctrine(D, REF()); DH = JSON.stringify(D).length + ":" + JSON.stringify(SURCH || {});
+ if (enregistrer) { try { if (SURCH) localStorage.setItem(DK(), JSON.stringify(SURCH)); else localStorage.removeItem(DK()); } catch(e) {} }
  CACHE.clear(); return v;
 }
 let DH = "", CACHE = new Map();
-{ let s = null; try { s = JSON.parse(localStorage.getItem(DK) || "null"); } catch(e) {}
-  const v = appliquerDoctrine(s, false); if (!v.ok) { appliquerDoctrine(null, true); setTimeout(() => status("Doctrine enregistrée invalide, doctrine de référence reprise : " + v.erreurs.join(" ; "), true), 0); } }
+// doctrine de l'échelon de la zone ouverte : référence + surcharge enregistrée pour cet échelon (au démarrage et à chaque ouverture)
+function doctrineDeLEchelon(){
+ let s = null; try { s = JSON.parse(localStorage.getItem(DK()) || "null"); } catch(e) {}
+ const v = appliquerDoctrine(s, false); if (!v.ok) { appliquerDoctrine(null, true); setTimeout(() => status("Doctrine enregistrée invalide, doctrine de référence reprise : " + v.erreurs.join(" ; "), true), 0); }
+}
+doctrineDeLEchelon();
 
 /* ---------- état du travail (forme du fichier ennemi-gtia v3 : heures « hh:mm », positions lonlat) ---------- */
 let SEQ = 1; const nid = p => p + (SEQ++);
@@ -383,10 +402,10 @@ function normaliser(e){
  e.nom = e.nom || "Travail ennemi"; e.nos_positions = Array.isArray(e.nos_positions) ? e.nos_positions : [];
  e.planification = e.planification || {}; e.planification.scenarios = Array.isArray(e.planification.scenarios) ? e.planification.scenarios : [];
  e.planification.scenarios.forEach(s => { s.unites = Array.isArray(s.unites) ? s.unites : []; s.axe_choisi = s.axe_choisi || {}; s.mode_action = DOCTRINE_MODES.includes(s.mode_action) ? s.mode_action : "attaque"; s.heure_depart = s.heure_depart || "06:00";
-  s.unites.forEach(u => { u.objectifs = Array.isArray(u.objectifs) ? u.objectifs : []; u.depart = u.depart || null; if (!DOCTRINE_CLASSES.includes(u.classe)) u.classe = "chenille"; }); });
+  s.unites.forEach(u => { u.objectifs = Array.isArray(u.objectifs) ? u.objectifs : []; u.depart = u.depart || null; if (!CLASSES().includes(u.classe)) u.classe = "chenille"; }); });
  e.conduite = e.conduite || {}; e.conduite.heure = e.conduite.heure || "06:00";
  e.conduite.unites = Array.isArray(e.conduite.unites) ? e.conduite.unites : []; e.conduite.contacts = Array.isArray(e.conduite.contacts) ? e.conduite.contacts : [];
- e.conduite.unites.forEach(u => { if (!DOCTRINE_CLASSES.includes(u.classe)) u.classe = "chenille"; if (u.en_mouvement == null) u.en_mouvement = true; u.mode_action = u.mode_action || "attaque"; u.scenario_ref = u.scenario_ref || null; });
+ e.conduite.unites.forEach(u => { if (!CLASSES().includes(u.classe)) u.classe = "chenille"; if (u.en_mouvement == null) u.en_mouvement = true; u.mode_action = u.mode_action || "attaque"; u.scenario_ref = u.scenario_ref || null; });
  e.conduite.contacts = e.conduite.contacts.filter(c => c && Array.isArray(c.lonlat));
  delete e.doctrine_surcharge;
  return e;
@@ -505,7 +524,8 @@ function dessinerTerrain(){
 function dessinerInfosTerrain(){
  if (!G) { $("terrInfo").textContent = ""; $("lstCoupures").innerHTML = ""; return; }
  const ref = ME.referenceTerrain();
- $("terrInfo").innerHTML = `Terrain ouvert : <b>${esc(G.nom)}</b>, ${num(G.n*G.cell/1000)} km de côté, maille ${G.cell} m, ${G.feats.length} ouvrages. Empreinte <code>${esc(ref.empreinte)}</code>.`;
+ $("terrInfo").innerHTML = DIV() ? `Zone <b>Division</b> ouverte : <b>${esc(G.nom)}</b>, ${tailleZone()}, maille ${G.cell} m, ${G.feats.length} ouvrages. Doctrine divisionnaire (fictive). Empreinte <code>${esc(ref.empreinte)}</code>.`
+  : `Terrain ouvert : <b>${esc(G.nom)}</b>, ${num(G.n*G.cell/1000)} km de côté, maille ${G.cell} m, ${G.feats.length} ouvrages. Empreinte <code>${esc(ref.empreinte)}</code>.`;
  const C = (G.coupures || []);
  $("lstCoupures").innerHTML = C.length ? C.map((x, j) => `<div class="item"><div data-cp="${j}"><b>${esc(ETAT_LBL[x.etat] || x.etat)}</b> : ${esc(x.i >= 0 ? nomOuvrage(G.feats[x.i].id) : (x.nm || x.type || "ouvrage"))}<div class="small">${esc(pos([x.lon, x.lat]))}${x.i < 0 ? " · ouvrage introuvable sur ce terrain" : ""}</div></div></div>`).join("")
   : `<div class="empty">Aucune coupure sur ce terrain.</div>`;
@@ -620,7 +640,7 @@ function ficheContact(ct, ll){
  const fm = document.createElement("div"); fm.className = "pf";
  fm.innerHTML = `<b>${nouveau ? "Nouveau contact" : "Contact"}</b><div class="small">${pos(ll)}</div>
   <div class="row">Unité <select data-u style="flex:1;min-width:0">${us.map(u => `<option value="${esc(u.id)}" ${u.id === cu ? "selected" : ""}>${esc(u.nom)}</option>`).join("")}
-   ${DOCTRINE_CLASSES.map(k => `<option value="+${k}" ${!us.length && k === $("cClasse").value ? "selected" : ""}>nouvelle unité inconnue (${CLS_LBL[k]})</option>`).join("")}</select></div>
+   ${CLASSES().map(k => `<option value="+${k}" ${!us.length && k === $("cClasse").value ? "selected" : ""}>nouvelle unité inconnue (${CLS_LBL[k]})</option>`).join("")}</select></div>
   <div class="row">Heure <input type="time" data-h value="${esc(ct ? ct.heure : ET.conduite.heure)}"> Éléments vus <input type="number" data-v min="0" value="${ct ? ct.elements_vus : 1}"></div>
   <div class="row">Note <input type="text" data-n value="${esc(ct && ct.note || "")}" style="flex:1;min-width:0" placeholder="ce qui a été vu"></div>
   <div class="row"><button class="btn main" data-ok>${nouveau ? "Poser" : "OK"}</button>${nouveau ? `<button class="btn" data-x>Annuler</button>` : `<button class="btn" data-del>Supprimer</button>`}</div>`;
@@ -646,8 +666,11 @@ function toutRedessiner(){ if (!G) return; dessinerOutils(); dessinerCouches(); 
 /* ---------- panneau : planification ---------- */
 const optModes = (v, herite) => (herite ? `<option value="">comme le scénario (${esc(D.modes_action[herite].lbl)})</option>` : "") + DOCTRINE_MODES.map(m => `<option value="${m}" ${v === m ? "selected" : ""}>${esc(D.modes_action[m].lbl)}</option>`).join("");
 const optTypes = v => D.unites_types.map(t => `<option value="${esc(t.id)}" ${v === t.id ? "selected" : ""}>${esc(t.nom)} – ${esc(t.echelon)}, ${esc(CLS_LBL[t.classe] || t.classe)}, ${t.elements}</option>`).join("");
-const optClasses = v => DOCTRINE_CLASSES.map(k => `<option value="${k}" ${v === k ? "selected" : ""}>${esc(ARM_LBL[k])}</option>`).join("");
+const optClasses = v => CLASSES().map(k => `<option value="${k}" ${v === k ? "selected" : ""}>${esc(ARM_LBL[k])}</option>`).join("");
 const composition = u => (u.composition || []).map(c => c.nombre + " " + c.designation).join(", ");
+// Division : vagues de la doctrine (échelonnement) ; GTIA : aucune
+const vagueLbl = u => { const v = ME.vagueDe(u, D); return v ? v.lbl : ""; };
+const optVagues = u => { const v = ME.vagueDe(u, D); return D.echelonnement.vagues.map(x => `<option value="${esc(x.id)}" ${v && v.id === x.id ? "selected" : ""}>${esc(x.lbl)}${x.decalage_min ? " (H + " + esc(CE.duree(x.decalage_min)) + ")" : " (H)"}</option>`).join(""); };
 function dessinerPanneau(){
  $("saiVide").style.display = G ? "none" : ""; $("saiCorps").style.display = G ? "" : "none"; if (!G) return;
  // planification
@@ -658,7 +681,7 @@ function dessinerPanneau(){
  $("uAddType").innerHTML = optTypes(typeParDefaut());
  const u = curU(); if (u) UI.u = u.id;
  $("lstUnites").innerHTML = s.unites.length ? s.unites.map(x => `<div class="card ${x === u ? "sel" : ""}" data-u="${esc(x.id)}"><button class="x" data-del="${esc(x.id)}" title="Supprimer cette unité">×</button><button class="x" data-dup="${esc(x.id)}" title="Copier cette unité">⧉</button>
-   <div class="t">${esc(x.nom)}</div><div class="small">${esc(CLS_LBL[x.classe])} · ${x.elements} élément(s) · ${esc(D.modes_action[x.mode_action || s.mode_action].lbl)} · départ ${esc(x.heure_depart || s.heure_depart)}<br>
+   <div class="t">${esc(x.nom)}</div><div class="small">${esc(CLS_LBL[x.classe])} · ${x.elements} élément(s) · ${esc(D.modes_action[x.mode_action || s.mode_action].lbl)} · ${D.echelonnement ? esc(vagueLbl(x)) + " · " : ""}départ ${esc(hm(uniteME(x, s).heure_depart_min))}<br>
    ${x.depart ? "départ posé" : "<b>départ à poser</b>"} · ${x.objectifs.length ? x.objectifs.length + " objectif(s)" : "<b>objectif à poser</b>"}</div></div>`).join("")
   : `<div class="empty">Aucune unité : ajoutez-en une.</div>`;
  $("lstUnites").querySelectorAll(".card").forEach(c => c.onclick = e => { if (e.target.closest("button")) return; UI.u = c.dataset.u; dessinerPanneau(); dessinerTerrain(); dessinerSaisies(); dessinerResultats(); dessinerResultatsCarte(); });
@@ -671,7 +694,8 @@ function dessinerPanneau(){
    <span>Éléments</span><span><input type="number" class="num" id="uElem" min="1" value="${u.elements}"> <span class="small">${esc(u.echelon || "")}</span></span>
    <span>Front, profondeur</span><span><input type="number" class="num" id="uFront" min="0.1" step="0.1" value="${u.front_km}"> km × <input type="number" class="num" id="uProf" min="0.1" step="0.1" value="${u.prof_km}"> km</span>
    <span>Mode d'action</span><select id="uMode">${optModes(u.mode_action || "", s.mode_action)}</select>
-   <span>Heure de départ</span><span><input type="time" id="uH" value="${esc(u.heure_depart || "")}"> <span class="small">vide = ${esc(s.heure_depart)}</span></span>
+   ${D.echelonnement ? `<span>Vague</span><select id="uVague">${optVagues(u)}</select>` : ""}
+   <span>Heure de départ</span><span><input type="time" id="uH" value="${esc(u.heure_depart || "")}"> <span class="small">vide = ${esc(hm(uniteME(Object.assign({}, u, {heure_depart:undefined}), s).heure_depart_min))}${D.echelonnement ? " (heure du scénario et vague)" : ""}</span></span>
    <span>Départ</span><span>${u.depart ? esc(pos(u.depart)) : "–"} <button class="btn" id="uPoseDep">Poser</button></span>
    <span>Objectifs</span><span id="uObjs">${u.objectifs.map((o, i) => `<div class="item"><div data-o="${i}">${i + 1}. ${esc(pos(o))}</div><button class="btn" data-od="${i}" title="Supprimer">×</button></div>`).join("")}<button class="btn" id="uPoseObj">+ Poser</button></span></div>
    <div class="small">Composition : ${esc(composition(u) || "–")}</div>` : "";
@@ -685,6 +709,7 @@ function dessinerPanneau(){
   champ("uFront", v => u.front_km = Math.max(0.1, +v || 0.1)); champ("uProf", v => u.prof_km = Math.max(0.1, +v || 0.1));
   champ("uMode", v => { if (v) u.mode_action = v; else delete u.mode_action; });
   champ("uH", v => { if (v) u.heure_depart = v; else delete u.heure_depart; });
+  if (D.echelonnement) champ("uVague", v => { u.vague = v; s.unites.forEach(x => delete s.axe_choisi[x.id]); });   // Division : la vague change l'heure et les axes voisins
   $("uPoseDep").onclick = () => { UI.tool = "dep"; dessinerOutils(); if (window.closeSheet) closeSheet(); };
   $("uPoseObj").onclick = () => { UI.tool = "obj"; dessinerOutils(); if (window.closeSheet) closeSheet(); };
   $("uObjs").querySelectorAll("[data-o]").forEach(d => d.onclick = () => flyTo(u.objectifs[+d.dataset.o]));
@@ -694,7 +719,7 @@ function dessinerPanneau(){
  const cu = curCU(); if (cu) UI.cu = cu.id;
  $("cHeure").value = ET.conduite.heure;
  $("cRepere").innerHTML = `<option value="">aucun</option>` + ET.planification.scenarios.map(x => `<option value="${esc(x.id)}" ${UI.repere === x.id ? "selected" : ""}>${esc(x.nom)}</option>`).join("");
- if (!$("cClasse").options.length) $("cClasse").innerHTML = optClasses("chenille");
+ { const k = $("cClasse").value; if (!$("cClasse").options.length || $("cClasse").options.length !== CLASSES().length) $("cClasse").innerHTML = optClasses(CLASSES().includes(k) ? k : "chenille"); }   // classes de l'échelon de la zone
  const refs = []; ET.planification.scenarios.forEach(x => x.unites.forEach(y => refs.push({s:x, u:y})));
  $("cRef").innerHTML = refs.length ? refs.map(r => `<option value="${esc(r.s.id + "|" + r.u.id)}">${esc(r.s.nom)} – ${esc(r.u.nom)}</option>`).join("") : `<option value="">aucune unité planifiée</option>`;
  $("cAddCon").disabled = !refs.length;
@@ -755,7 +780,8 @@ $("cAddCon").onclick = () => { const [sid, uid] = $("cRef").value.split("|"); co
    calcul à la fois (file EXCLUSIVE), arrêt propre par gen.return() (vitesses restaurées). Un nouveau calcul arrête le précédent. */
 const amis = () => ET.nos_positions.map(a => a.lonlat);
 // unité planifiée → unité du moteur (mode, heure_depart_min) : ME.unitePlanifiee, comme ME.scenario
-const uniteME = (u, s) => ME.unitePlanifiee(clone(u), s);
+// (Division : doctrine avec échelonnement, l'heure de départ tient compte de la vague de l'unité)
+const uniteME = (u, s) => ME.unitePlanifiee(clone(u), s, D);
 const sur = (f, def) => { try { const r = f(); return r == null ? def : r; } catch(e) { console.error(e); ERREURS.push(e.message); return def; } };
 let ERREURS = [];
 const ARRETE = new Error("calcul arrêté");
@@ -781,12 +807,13 @@ function arreterTout(){ ARRET++; JETON++; return FILE; }
 $("calcStop").onclick = async () => { await arreterTout(); finProgression(); status("Calcul arrêté : résultats incomplets. Modifiez une saisie (ou rechargez la situation) pour relancer.", true); };
 
 // une unité planifiée : axes (cache), puis pour l'axe choisi zones de regroupement et horaires (comme ME.scenario)
-async function calculUnite(s, u, j){
- const ue = uniteME(u, s);
+// autres : tracés des axes choisis des unités précédentes de la même vague (Division, écart entre unités ; [] en GTIA)
+async function calculUnite(s, u, j, autres){
+ const ue = uniteME(u, s), ax = autres && autres.length ? autres : null;
  if (!u.depart || !u.objectifs.length) return {manque:!u.depart && !u.objectifs.length ? "Posez le départ et l'objectif de cette unité." : !u.depart ? "Posez le départ de cette unité." : "Posez l'objectif de cette unité.", saisie:true, axes:[], hor:null, reg:[], ue, choisi:null};
- const cle = JSON.stringify([EMP, DH, Object.assign({}, ue, {nom:null}), amis()]);
+ const cle = JSON.stringify(ax ? [EMP, DH, Object.assign({}, ue, {nom:null}), amis(), ax] : [EMP, DH, Object.assign({}, ue, {nom:null}), amis()]);
  let r = CACHE.get(cle);
- if (!r) { const axes = await executer(ME.axesEtapes(ue, {doctrine:D, mode:ue.mode, amis:amis()}), j, u.nom);
+ if (!r) { const axes = await executer(ME.axesEtapes(ue, Object.assign({doctrine:D, mode:ue.mode, amis:amis()}, ax ? {autres_axes:ax} : {})), j, u.nom);
   r = {axes, manque:axes.manque || null, ue, parGenre:{}};
   CACHE.set(cle, r); if (CACHE.size > 200) CACHE.delete(CACHE.keys().next().value); }
  const voulu = (s.axe_choisi || {})[u.id], choisi = r.axes.find(a => a.genre === voulu) || r.axes[0] || null;   // axes triés forte → faible
@@ -797,6 +824,15 @@ async function calculUnite(s, u, j){
  const pg = choisi ? r.parGenre[choisi.genre] : {reg:[], hor:null};
  return Object.assign({}, r, {choisi, hor:pg.hor, reg:pg.reg});
 }
+// toutes les unités d'un scénario, dans l'ordre (comme ME.scenario) : en Division, chaque unité reçoit les axes choisis des
+// unités précédentes de sa vague (doctrine.axes.separation_unites) ; en GTIA, calculs indépendants comme avant
+async function calculScenario(s, j){
+ const r = {}, faits = [], sep = !!(D.axes.separation_unites && D.echelonnement);
+ for (const u of s.unites) { const v = sep ? ME.vagueDe(u, D) : null, autres = sep ? faits.filter(x => x.v === (v && v.id)).map(x => x.coords) : [];
+  r[u.id] = await calculUnite(s, u, j, autres);
+  if (sep && r[u.id].choisi) faits.push({v:v && v.id, coords:r[u.id].choisi.coords}); }
+ return r;
+}
 let RP = null, RC = null, EMP = "";
 let ATTENTE = false, ACTIFS = 0;
 function calculer(){ if (!G || CHARGE) return; clearTimeout(calcT); ATTENTE = true; calcT = setTimeout(lancer, 10); }
@@ -806,8 +842,7 @@ async function lancer(){
  ATTENTE = false; if (!G || CHARGE) return;
  const j = ++JETON; ERREURS = []; const t0 = performance.now(); EMP = ME.empreinteTerrain(G); ACTIFS++;
  try {
-  if (MODE === "planification") { const s = curSc(), r = {sc:s.id, unites:{}};
-   for (const u of s.unites) r.unites[u.id] = await calculUnite(s, u, j);
+  if (MODE === "planification") { const s = curSc(), r = {sc:s.id, unites:await calculScenario(s, j)};
    if (j !== JETON) return; RP = r; bornerHorloge(); }
   else { const r = await calculConduite(j); if (j !== JETON) return; RC = r; }
   dessinerResultats(); dessinerResultatsCarte(); dessinerSaisies();
@@ -823,7 +858,7 @@ async function calculConduite(j){
  const unites = C.unites.map(u => Object.assign(clone(u), {mode:u.mode_action || "attaque"}));
  const contacts = C.contacts.filter(c => unites.some(u => u.id === c.unite)).map(c => ({id:c.id, unite:c.unite, lonlat:c.lonlat, heure_min:mins(c.heure), elements_vus:+c.elements_vus || 0}));
  const r = {t, unites, contacts, iso:null, pres:null, repere:[]};
- const planif = async (sid, uid) => { const s = ET.planification.scenarios.find(x => x.id === sid), u = s && s.unites.find(x => x.id === uid); return s && u ? calculUnite(s, u, j) : null; };
+ const planif = async (sid, uid) => { const s = ET.planification.scenarios.find(x => x.id === sid), u = s && s.unites.find(x => x.id === uid); return !s || !u ? null : D.echelonnement ? (await calculScenario(s, j))[uid] : calculUnite(s, u, j); };   // Division : axes dépendant des unités de la vague
  const rep = UI.repere ? ET.planification.scenarios.find(x => x.id === UI.repere) : null;
  if (rep) for (const u of rep.unites) { const x = await planif(rep.id, u.id); if (x && x.choisi) r.repere.push(Object.assign({}, x.choisi, {unite:u.id})); }
  if (!contacts.length) return r;
@@ -845,7 +880,8 @@ function bornerHorloge(){
   $("clockLbl").textContent = "Où est l'ennemi à"; $("clock").classList.add("on");
  } else {
   if (!RC || !RC.contacts.length) { $("clock").classList.remove("on"); return; }
-  r.min = 0; r.max = 180; r.step = 5; r.value = UI.tx || 0; $("clockLbl").textContent = "Situation + "; $("clock").classList.add("on");
+  const iso = D.isochrones_min.conduite, tmax = Math.max(180, iso[iso.length - 1]);   // Division : délais plus longs, curseur plus long et plus grossier
+  r.min = 0; r.max = tmax; r.step = tmax > 180 ? 15 : 5; r.value = UI.tx || 0; $("clockLbl").textContent = "Situation + "; $("clock").classList.add("on");
  }
  majHorloge();
 }
@@ -887,6 +923,7 @@ function dessinerResultatsPlan(){
  if (!s.unites.length) { $("resPlan").innerHTML = `<div class="empty">Ajoutez une unité au scénario, puis posez son départ et son objectif.</div>`; return; }
  if (!RP || RP.sc !== s.id) { $("resPlan").innerHTML = `<div class="empty">Calcul en cours…</div>`; return; }
  H.push(`<div class="small">${esc(s.nom)} · ${esc(D.modes_action[s.mode_action].lbl)} · départ ${esc(s.heure_depart)}. Cliquez un axe pour le choisir ; une ligne d'horaire pour la voir sur la carte.</div>`);
+ if (D.echelonnement) H.push(tableauEchelonnement(s));
  for (const u of s.unites) { const r = RP.unites[u.id]; if (!r) continue;
   H.push(`<h2>${esc(u.nom)} <span class="small" style="text-transform:none">${esc(CLS_LBL[u.classe])}, ${esc(D.modes_action[r.ue.mode].lbl)}</span></h2>`);
   if (r.saisie) { H.push(`<div class="empty">${esc(r.manque)} (outils au-dessus de la carte)</div>`); continue; }
@@ -912,6 +949,18 @@ function dessinerResultatsPlan(){
  $("resPlan").querySelectorAll("[data-j]").forEach(tr => tr.onclick = () => { const [uid, i] = tr.dataset.j.split("|"), jl = RP.unites[uid].hor.jalons[+i]; flyTo(jl.lonlat, 13);
   UI.tPlan = Math.round(jl.heure_min); bornerHorloge(); });
  $("resPlan").querySelectorAll("[data-reg]").forEach(c => c.onclick = () => { const [uid, i] = c.dataset.reg.split("|"); flyTo(RP.unites[uid].reg[+i].centre, 13); });
+}
+// Division : tableau d'échelonnement du scénario (ME.echelonnement sur les axes choisis et leurs horaires)
+function echelonnementScenario(s){
+ if (!D.echelonnement || !RP || RP.sc !== s.id) return null;
+ return ME.echelonnement(s.unites.map(u => RP.unites[u.id]).filter(r => r && r.choisi).map(r => ({unite:Object.assign({}, r.ue, {nom:(s.unites.find(u => u.id === r.ue.id) || {}).nom}), horaires:r.hor, axe:r.choisi})), D);
+}
+function tableauEchelonnement(s){
+ const E = echelonnementScenario(s); if (!E || !E.vagues.length) return "";
+ const ec = id => { const x = E.ecarts.find(e => e.a === id); return !x || x.ecart_min == null ? "" : x.ecart_min >= 0 ? `<div class="small">${CE.duree(x.ecart_min)} après la queue précédente</div>` : `<div class="small"><b>chevauche</b> la vague précédente (${CE.duree(-x.ecart_min)})</div>`; };
+ return `<h2>Échelonnement <span class="fictif">FICTIF</span></h2><div class="small">Vagues de la manœuvre : premier départ, arrivée de la première tête et de la dernière queue à l'objectif (arrêts compris).</div>
+  <table class="hor" id="tabEch"><tr><th>Vague</th><th>Départ</th><th>Tête</th><th>Queue</th></tr>${E.vagues.map(V => `<tr><td><b>${esc(V.lbl)}</b><div class="small">${V.unites.map(u => esc(u.nom || u.id)).join(", ")}</div>${ec(V.id)}</td>
+   <td class="h">${V.depart_min != null ? hmj(V.depart_min) : "–"}</td><td class="h">${V.arrivee_min != null ? hmj(V.arrivee_min) : "–"}</td><td class="h">${V.fin_min != null ? hmj(V.fin_min) : "–"}</td></tr>`).join("")}</table>`;
 }
 function texteZones(){
  const z = RC && RC.pres && RC.pres.zones || []; if (!z.length) return "";
@@ -939,9 +988,11 @@ function dessinerResultatsCond(){
 }
 
 /* ---------- résultats : carte (RE) ---------- */
+// Division : sur la carte, chaque unité porte sa vague et son heure de départ réelle (heure du scénario + décalage de la vague)
+const scenarioAffiche = s => !D.echelonnement ? s : Object.assign({}, s, {unites:s.unites.map(u => Object.assign({}, u, {nom:u.nom + " (" + vagueLbl(u) + ")", heure_depart:hm(uniteME(u, s).heure_depart_min)}))});
 function etatAffiche(){
  return {nom:ET.nom, mode:MODE, nos_positions:ET.nos_positions,
-  planification:{scenarios:MODE === "planification" ? [curSc()] : []}, conduite:MODE === "conduite" ? ET.conduite : {heure:ET.conduite.heure, unites:[], contacts:[]},
+  planification:{scenarios:MODE === "planification" ? [scenarioAffiche(curSc())] : []}, conduite:MODE === "conduite" ? ET.conduite : {heure:ET.conduite.heure, unites:[], contacts:[]},
   selection:{scenario:UI.sc, unite:MODE === "planification" ? (curU() || {}).id : (curCU() || {}).id}};
 }
 function dessinerSaisies(){
@@ -978,8 +1029,10 @@ function dessinerResultatsCarte(){
 $("copyH").onclick = async () => {
  const s = curSc(); if (!RP || RP.sc !== s.id) return status("Ouvrez d'abord un terrain (ou attendez la fin du calcul).", true);
  const L = [`${s.nom} – ${D.modes_action[s.mode_action].lbl}, départ ${s.heure_depart} (doctrine fictive)`];
+ const E = echelonnementScenario(s);   // Division : une ligne par vague
+ if (E && E.vagues.length) E.vagues.forEach(V => L.push(`${V.lbl} : ${V.unites.map(u => u.nom || u.id).join(", ")} | départ ${V.depart_min != null ? hmj(V.depart_min) : "?"} | tête à l'objectif ${V.arrivee_min != null ? hmj(V.arrivee_min) : "?"} | queue ${V.fin_min != null ? hmj(V.fin_min) : "?"}`));
  for (const u of s.unites) { const r = RP.unites[u.id]; if (!r || !r.choisi) continue; const a = r.choisi;
-  L.push("", `${u.nom} (${CLS_LBL[u.classe]}, ${u.elements} élément(s)) : ${a.nom || GENRE_LBL[a.genre]} (plausibilité ${a.plausibilite || "?"}), ${CE.duree(a.temps_min)}, ${num(a.longueur_km)} km, arrivée vers ${hmj(r.ue.heure_depart_min + (+a.temps_min || 0))}`);
+  L.push("", `${u.nom} (${CLS_LBL[u.classe]}, ${u.elements} élément(s)${D.echelonnement ? ", " + vagueLbl(u) + ", départ " + hmj(r.ue.heure_depart_min) : ""}) : ${a.nom || GENRE_LBL[a.genre]} (plausibilité ${a.plausibilite || "?"}), ${CE.duree(a.temps_min)}, ${num(a.longueur_km)} km, arrivée vers ${hmj(r.ue.heure_depart_min + (+a.temps_min || 0))}`);
   (r.hor ? r.hor.jalons : []).forEach(j => L.push(`${hmj(j.heure_min)} (± ${num(j.incertitude_min, 0)} min) | ${j.id_ouvrage ? nomOuvrage(j.id_ouvrage) : j.nom} | ${pos(j.lonlat)} | km ${num(j.distance_km)}${j.gue ? " | gué sans pont, franchissement " + CE.duree(j.franchissement_min) : ""}${j.goulet ? " | goulet" : ""}`)); }
  if (L.length < 3) return status("Aucun horaire à copier : posez départ et objectif, puis choisissez un axe.", true);
  const t = L.join("\n"); window.__dernierTexte = t;
@@ -993,8 +1046,8 @@ function etatExport(){ return Object.assign(clone(ET), SURCH ? {doctrine_surchar
 // tous les scénarios (axes, axe choisi, horaires, regroupements par unité) et la conduite : pour le KML
 async function resultatsTous(){
  const axes = {}, choisi = {}, horaires = {}, regroupements = {};
- for (const s of ET.planification.scenarios) for (const u of s.unites) { const r = await calculUnite(s, u, null); if (!r.axes.length) continue;
-  axes[u.id] = r.axes; if (r.choisi) { choisi[u.id] = r.choisi.genre; if (r.hor) horaires[u.id] = r.hor; if ((r.reg || []).length) regroupements[u.id] = r.reg; } }
+ for (const s of ET.planification.scenarios) { const rs = await calculScenario(s, null); for (const u of s.unites) { const r = rs[u.id]; if (!r.axes.length) continue;
+  axes[u.id] = r.axes; if (r.choisi) { choisi[u.id] = r.choisi.genre; if (r.hor) horaires[u.id] = r.hor; if ((r.reg || []).length) regroupements[u.id] = r.reg; } } }
  const c = ET.conduite.contacts.length ? (RC && MODE === "conduite" ? RC : await calculConduite(null)) : null;
  return {axes, choisi, horaires, regroupements, isochrones:c && c.iso ? Object.assign({}, c.iso, {t0:c.t}) : null, presence:c && c.pres ? c.pres : null};
 }
@@ -1022,9 +1075,10 @@ $("exp").onclick = exporterJSON; $("exp2").onclick = exporterJSON; $("kmlBtn").o
 
 /* ---------- doctrine : tiroir (formulaire + JSON avancé) ---------- */
 function dessinerDoctrine(){
- $("dSource").innerHTML = `<b>FICTIF</b> – ${esc(DOCTRINE.source)}. ${esc(DOCTRINE.note)}`;
- $("dEtat").innerHTML = SURCH ? `<div class="ok">Doctrine modifiée dans ce navigateur (${Object.keys(SURCH).length} rubrique(s) : ${esc(Object.keys(SURCH).join(", "))}).</div>` : `<div class="small">Doctrine de référence (doctrine.js, version ${D.version}), sans modification.</div>`;
- $("dVit").innerHTML = `<table class="dv"><tr><th></th>${DOCTRINE_MODES.map(m => `<th>${esc(D.modes_action[m].lbl.split(" ")[0])}</th>`).join("")}</tr>${DOCTRINE_CLASSES.map(k => `<tr><td>${esc(CLS_LBL[k])}</td>${DOCTRINE_MODES.map(m => `<td><input type="number" min="1" max="100" data-d="vitesses_pct.${k}.${m}" value="${D.vitesses_pct[k][m]}"></td>`).join("")}</tr>`).join("")}</table>`;
+ const R0 = REF();   // doctrine de référence de l'échelon de la zone (Division : DOCTRINE_DIV)
+ $("dSource").innerHTML = `<b>FICTIF</b> – ${esc(R0.source)}. ${esc(R0.note)}` + (R0._sources ? `<div class="small" style="margin-top:4px"><b>Échelon Division, sources</b> : ${esc(R0._sources.echelon_division)} À vérifier : ${esc(R0._sources.a_verifier)}</div>` : "");
+ $("dEtat").innerHTML = SURCH ? `<div class="ok">Doctrine modifiée dans ce navigateur (${Object.keys(SURCH).length} rubrique(s) : ${esc(Object.keys(SURCH).join(", "))}).</div>` : `<div class="small">Doctrine de référence${DIV() ? " de niveau division" : ""} (doctrine.js, version ${D.version}), sans modification.</div>`;
+ $("dVit").innerHTML = `<table class="dv"><tr><th></th>${DOCTRINE_MODES.map(m => `<th>${esc(D.modes_action[m].lbl.split(" ")[0])}</th>`).join("")}</tr>${CLASSES().map(k => `<tr><td>${esc(CLS_LBL[k])}</td>${DOCTRINE_MODES.map(m => `<td><input type="number" min="1" max="100" data-d="vitesses_pct.${k}.${m}" value="${D.vitesses_pct[k][m]}"></td>`).join("")}</tr>`).join("")}</table>`;
  $("dModes").innerHTML = `<table class="dv"><tr>${DOCTRINE_MODES.map(m => `<th>${esc(D.modes_action[m].lbl.split(" ")[0])}</th>`).join("")}</tr><tr>${DOCTRINE_MODES.map(m => `<td><input type="number" min="0" max="100" data-d="modes_action.${m}.poids_surete_pct" value="${D.modes_action[m].poids_surete_pct}"></td>`).join("")}</tr></table><div class="small">0 = l'axe le plus rapide, 100 = le plus discret.</div>`;
  $("dSeuils").innerHTML = `<div class="row">forte ≥ <input type="number" class="num" min="0" max="100" data-d="seuils.forte_pct" value="${D.seuils.forte_pct}"> % · moyenne ≥ <input type="number" class="num" min="0" max="100" data-d="seuils.moyenne_pct" value="${D.seuils.moyenne_pct}"> %</div>`;
  $("dDelais").innerHTML = `<div class="fld"><span>Isochrones conduite (min)</span><input type="text" data-l="isochrones_min.conduite" value="${D.isochrones_min.conduite.join(", ")}">
@@ -1038,9 +1092,9 @@ function dessinerDoctrine(){
  $("drawer").querySelectorAll("[data-l]").forEach(i => i.onchange = () => changerDoctrine(essai(i.dataset.l, i.value.split(/[;,\s]+/).filter(Boolean).map(Number))));
 }
 function changerDoctrine(d){
- const v = validerDoctrine(CE.diffDoctrine(d, DOCTRINE) || {});
+ const v = validerDoctrine(CE.diffDoctrine(d, REF()) || {}, ECH());
  if (!v.ok) { status("Doctrine refusée : " + v.erreurs.join(" ; "), true); dessinerDoctrine(); return false; }
- appliquerDoctrine(CE.diffDoctrine(d, DOCTRINE), true); dessinerDoctrine(); if (G) toutRedessiner(); status("Doctrine modifiée (enregistrée dans ce navigateur). Valeurs FICTIVES."); return true;
+ appliquerDoctrine(CE.diffDoctrine(d, REF()), true); dessinerDoctrine(); if (G) toutRedessiner(); status("Doctrine modifiée (enregistrée dans ce navigateur). Valeurs FICTIVES."); return true;
 }
 $("dApply").onclick = () => { let d; try { d = JSON.parse($("dJson").value); } catch(e) { return status("JSON illisible : " + e.message, true); } changerDoctrine(d); };
 $("dReset").onclick = () => { appliquerDoctrine(null, true); dessinerDoctrine(); if (G) toutRedessiner(); status("Doctrine de référence reprise (doctrine.js)."); };
@@ -1056,6 +1110,7 @@ async function ouvrir(o, opts){
  try {
   await CE.ouvrirTerrain(o, (t, f) => { pr.value = Math.round(f*100); status("Calcul du terrain : " + String(t).toLowerCase() + " (" + Math.round(f*100) + " %)…"); });
   TERR = o; CACHE.clear(); UNDO.length = 0; REDO.length = 0; majUndo(); RP = RC = null;
+  if ((D.echelon === "DIV" ? "DIV" : undefined) !== ECH()) doctrineDeLEchelon();   // zone Division ↔ GTIA : doctrine de l'échelon (et sa surcharge)
   const enZone = o.id && ZONES.some(z => z.id === o.id); KEY = (enZone ? "zone:" : "fichier:") + (o.id || CG.nomFichier(o.nom));
   if (enZone) { CE.memoriserZoneCourante(o.id, o.nom || G.nom); $("zoneSel").value = o.id; }
   else { CE.travPut({id:"terrain:" + KEY, terrain:o}).catch(e => console.error(e));   // terrain venu d'un fichier : gardé pour la reprise
@@ -1068,7 +1123,7 @@ async function ouvrir(o, opts){
   if (map.fitBounds) map.fitBounds([[G.b.w, G.b.s], [G.b.e, G.b.n]], {padding:padCarte(), duration:0});
   if (mapReady) toutRedessiner(); else { dessinerPanneau(); dessinerInfosTerrain(); }
   const ref = ME.referenceTerrain();
-  status((opts.message ? opts.message + " " : rec ? "Travail repris (" + rec.date + "). " : "") + `Terrain « ${G.nom} » : ${num(G.n*G.cell/1000)} km, maille ${G.cell} m, ${G.feats.length} ouvrages, ${(G.coupures || []).length} coupure(s) (empreinte ${ref.empreinte}). ` + CG.fondPourZone(G.b, $("base")));
+  status((opts.message ? opts.message + " " : rec ? "Travail repris (" + rec.date + "). " : "") + `${DIV() ? "Zone Division" : "Terrain"} « ${G.nom} » : ${tailleZone()}, maille ${G.cell} m, ${G.feats.length} ouvrages, ${(G.coupures || []).length} coupure(s) (empreinte ${ref.empreinte}). ` + CG.fondPourZone(G.b, $("base")));
   if (!opts.etat) $("refWarn").innerHTML = "";
   sauver();
   if (!CE.PHONE()) onglet("sai");
@@ -1085,6 +1140,10 @@ $("zoneOpen").onclick = () => { const z = ZONES.find(x => x.id === $("zoneSel").
 $("demoBtn").onclick = async e => { e.preventDefault(); status("Chargement du terrain de démonstration…");
  try { const r = await fetch("terrain-demo.json"); if (!r.ok) throw new Error("fichier absent"); await ouvrir(await r.json()); }
  catch(err) { status("Terrain de démonstration indisponible (" + err.message + ") : ouvrez l'outil depuis la page en ligne.", true); } };
+// démonstration Division : zone synthétique de l'outil Terrain (terrain-div-demo.json, contrat v4), doctrine divisionnaire
+$("demoDivBtn").onclick = async e => { e.preventDefault(); status("Chargement de la démonstration Division…");
+ try { const r = await fetch("terrain-div-demo.json"); if (!r.ok) throw new Error("fichier absent"); await ouvrir(await r.json()); }
+ catch(err) { status("Démonstration Division indisponible (" + err.message + ") : ouvrez l'outil depuis la page en ligne.", true); } };
 
 /* ---------- import : terrain, travail ennemi v3, anciens fichiers v1 (ME.importer, migration ME.migrer) ---------- */
 $("impBtn").onclick = e => { e.preventDefault(); $("imp").click(); };

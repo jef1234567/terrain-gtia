@@ -61,7 +61,13 @@
    + RE.replierLegende(map, oui) : repli forcé (true), dépli forcé (false), placement automatique (null).
    + RE.couleurUnite(id) → couleur (rouge / magenta) stable de l'unité.
    + RE.symboleURL(o) → image (data URL) du symbole {camp:"ennemi"|"ami", classe, echelon, unite_type}.
-   + RE.pret() → Promise (rendu lissé disponible). */
+   + RE.pret() → Promise (rendu lissé disponible).
+
+   ÉCHELON DIVISION (01/12/2026, lot « Ennemi DIV ») : la zone peut être rectangulaire (G.n = nx colonnes, G.ny lignes ;
+   zone Division 240 × 80 mailles de 500 m). rendu-lisse.js (lot Terrain) ne connaît que la grille carrée : les rendus du
+   fond de mobilité, de la présence probable, des isochrones et des regroupements passent ici par des versions
+   rectangulaires (_adoucirR, _plusFortR, _contoursR) ; sur une zone carrée, ce sont les fonctions de RT, appelées comme
+   avant (rendu GTIA identique au pixel près). Symboles d'échelon ajoutés : régiment (III), brigade (X). */
 "use strict";
 const RE = {};
 // couleurs du terrain : dérivées de RT.COL (rendu-lisse.js, palette partagée avec l'outil Terrain) ; valeurs de repli identiques
@@ -86,7 +92,7 @@ const _mg = ll => (typeof CG !== "undefined" && ll) ? CG.mgrs(ll[0], ll[1]) : ""
 const _G = o => (o && o.G) || (typeof G !== "undefined" ? G : null);
 const _num = (x, d = 1) => Number(x).toLocaleString("fr-FR", {maximumFractionDigits:d});
 RE.OUV_LBL = {pont:"Pont", gue:"Gué", deniv:"Passage dénivelé", tunnel:"Tunnel", echangeur:"Échangeur", fer:"Passage voie ferrée"};
-RE.ECH_LBL = {section:"section", compagnie:"compagnie", bataillon:"bataillon"};
+RE.ECH_LBL = {section:"section", compagnie:"compagnie", bataillon:"bataillon", regiment:"régiment", brigade:"brigade"};
 RE.CLS_LBL = {chenille:"chenillé", roue:"roue", logistique:"logistique", fantassin:"à pied"};
 RE.PLAUS_LBL = {forte:"plausibilité forte", moyenne:"plausibilité moyenne", faible:"plausibilité faible"};
 RE.GENRE_LBL = {rapide:"axe le plus rapide", sur:"axe le plus discret", variante:"variante"};   // même terme que le moteur (« le plus discret »)
@@ -101,6 +107,52 @@ if (typeof RT === "undefined" || typeof RT.contours !== "function") throw new Er
 const _RT = RT;
 RE.pret = () => Promise.resolve(_RT);   // compatibilité : le rendu lissé est disponible dès le chargement
 const _avecRT = f => f();
+
+/* ---------- grille rectangulaire (zone Division) : versions nx × ny du noyau lissé ----------
+   Mêmes calculs que RT.adoucir, RT.plusFort et RT.contours, ligne par ligne sur ny lignes de nx mailles. Sur une grille
+   carrée, les fonctions de RT sont appelées telles quelles. */
+const _nyDe = g => g.ny || g.n;
+function _adoucirR(a, nx, ny){
+ if (nx === ny) return _RT.adoucir(a, nx);
+ const t = new Float32Array(nx*ny), o = new Float32Array(nx*ny);
+ for (let j = 0; j < ny; j++) { const r = j*nx; for (let i = 0; i < nx; i++) t[r+i] = (a[r + (i ? i-1 : 0)] + 4*a[r+i] + a[r + (i < nx-1 ? i+1 : i)]) / 6; }
+ for (let j = 0; j < ny; j++) { const r = j*nx, u = (j ? j-1 : 0)*nx, d = (j < ny-1 ? j+1 : j)*nx; for (let i = 0; i < nx; i++) o[r+i] = (t[u+i] + 4*t[r+i] + t[d+i]) / 6; }
+ return o;
+}
+// étiquette du champ le plus fort par pixel d'une image Cx × Cy (255 si aucun ne dépasse mini), comme RT.plusFort
+function _plusFortR(champs, nx, ny, Cx, Cy, mini, debut){
+ const px = _RT.poids(nx, Cx), py = _RT.poids(ny, Cy), out = new Uint8Array(Cx*Cy), K = champs.length;
+ for (let y = 0; y < Cy; y++) { const j = py.ix[y]*nx, v = py.tx[y], v1 = 1 - v;
+  for (let x = 0; x < Cx; x++) { const k0 = j + px.ix[x], u = px.tx[x], u1 = 1 - u; let b = 255, bv = mini;
+   for (let k = debut; k < K; k++) { const a = champs[k], s = (a[k0]*u1 + a[k0+1]*u)*v1 + (a[k0+nx]*u1 + a[k0+nx+1]*u)*v; if (s > bv) { bv = s; b = k; } }
+   out[y*Cx + x] = b; } }
+ return out;
+}
+// morceaux d'une ligne compris dans le rectangle [x0, x1] × [y0, y1] (point de coupe interpolé sur le bord)
+function _decoupe(l, x0, x1, y0, y1){
+ const e = 1e-12, dans = p => p[0] >= x0 - e && p[0] <= x1 + e && p[1] >= y0 - e && p[1] <= y1 + e, out = []; let cur = [];
+ const bord = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1]; let t = 1;   // a dedans, b dehors
+  if (b[0] > x1 && dx > 0) t = Math.min(t, (x1 - a[0])/dx); if (b[0] < x0 && dx < 0) t = Math.min(t, (x0 - a[0])/dx);
+  if (b[1] > y1 && dy > 0) t = Math.min(t, (y1 - a[1])/dy); if (b[1] < y0 && dy < 0) t = Math.min(t, (y0 - a[1])/dy);
+  return [a[0] + dx*t, a[1] + dy*t]; };
+ for (let q = 0; q < l.length; q++) { const p = l[q];
+  if (dans(p)) { if (!cur.length && q > 0) cur.push(bord(p, l[q-1])); cur.push(p); }
+  else if (cur.length) { cur.push(bord(l[q-1], p)); out.push(cur); cur = []; } }
+ if (cur.length) out.push(cur);
+ return out.filter(x => x.length > 1);
+}
+/* contours lissés d'un masque nx × ny posé sur l'emprise g.b. Grille rectangulaire : le masque est complété en carré
+   (côté max(nx, ny)) en répétant la dernière ligne ou colonne, ce qui donne exactement le même champ adouci sur la zone
+   (RT.adoucir répète aussi le bord), puis les lignes sont coupées au dernier centre de maille de la zone (pas de faux
+   contour le long du cadre, comme sur une zone carrée). */
+function _contoursR(mask, g){
+ const n = g.n, ny = _nyDe(g), b = g.b; if (ny === n) return _RT.contours(mask, n, b);
+ const m = Math.max(n, ny), pad = new Uint8Array(m*m);
+ for (let j = 0; j < m; j++) { const r = Math.min(j, ny - 1)*n; for (let i = 0; i < m; i++) pad[j*m + i] = mask[r + Math.min(i, n - 1)]; }
+ const pb = {w:b.w, e:b.w + (b.e - b.w)*m/n, n:b.n, s:b.n - (b.n - b.s)*m/ny};
+ const X = i => b.w + (i + 0.5)/n*(b.e - b.w), Y = j => b.n - (j + 0.5)/ny*(b.n - b.s);
+ return _RT.contours(pad, m, pb).flatMap(l => _decoupe(l, X(0), X(n - 1), Y(ny - 1), Y(0)));
+}
 
 /* ---------- images (symboles, étiquettes) dessinées sur canevas : pas de serveur de polices ---------- */
 const _PR = 2;
@@ -138,6 +190,8 @@ function _symbole(o){
  const e = o.echelon; if (e === "section") for (const dx of [-5, 0, 5]) { g.beginPath(); g.arc(cx + dx, 4, 1.6, 0, 2*Math.PI); g.fill(); }
  else if (e === "compagnie") { g.beginPath(); g.moveTo(cx, 1); g.lineTo(cx, 7); g.stroke(); }
  else if (e === "bataillon") { g.beginPath(); g.moveTo(cx - 2.5, 1); g.lineTo(cx - 2.5, 7); g.moveTo(cx + 2.5, 1); g.lineTo(cx + 2.5, 7); g.stroke(); }
+ else if (e === "regiment") { g.beginPath(); for (const dx of [-4.5, 0, 4.5]) { g.moveTo(cx + dx, 1); g.lineTo(cx + dx, 7); } g.stroke(); }   // Division : III
+ else if (e === "brigade") { g.beginPath(); g.moveTo(cx - 3, 1); g.lineTo(cx + 3, 7); g.moveTo(cx + 3, 1); g.lineTo(cx - 3, 7); g.stroke(); }   // Division : X
  return c;
 }
 const _symId = o => ["re-sym", o.camp || "ennemi", o.classe || "", o.echelon || "", /char/i.test(o.unite_type || "") ? "char" : "", o.couleur || ""].join(":");
@@ -249,7 +303,7 @@ function _anneaux(mailles, g){
  let i0 = n, i1 = -1, j0 = n, j1 = -1; for (const c of mailles) { const i = c % n, j = (c/n) | 0; if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j; }
  const m = Math.max(i1 - i0, j1 - j0) + 1 + 6, a = i0 - 3, c0 = j0 - 3, mask = new Uint8Array(m*m);
  for (const c of mailles) mask[((c/n | 0) - c0)*m + (c % n) - a] = 1;
- const dx = (b.e - b.w)/n, dy = (b.n - b.s)/n, sb = {w:b.w + a*dx, e:b.w + (a + m)*dx, n:b.n - c0*dy, s:b.n - (c0 + m)*dy};
+ const dx = (b.e - b.w)/n, dy = (b.n - b.s)/_nyDe(g), sb = {w:b.w + a*dx, e:b.w + (a + m)*dx, n:b.n - c0*dy, s:b.n - (c0 + m)*dy};
  return _RT.contours(mask, m, sb).filter(l => l.length > 3).map(l => { const r = l.slice(); const p = r[0], q = r[r.length - 1]; if (p[0] !== q[0] || p[1] !== q[1]) r.push(p); return r; });
 }
 const _kx = lat => 111320*Math.cos(lat*Math.PI/180);
@@ -286,7 +340,7 @@ function _majVisT(map){
 const _mercY = lat => Math.log(Math.tan(Math.PI/4 + lat*Math.PI/360));
 function _terrainZ(map){
  const e = _TZ.e; if (!e || !_RT || !_TZ.vis || !map.getSource("en-terrain-z")) { _TZ.on = null; _majVisT(map); return false; }
- const g = e.g, b = g.b, n = g.n, z = map.getZoom(), cl = Math.cos((b.n + b.s)/2*Math.PI/180);
+ const g = e.g, b = g.b, n = g.n, ny = _nyDe(g), z = map.getZoom(), cl = Math.cos((b.n + b.s)/2*Math.PI/180);
  if (!((n*g.cell/e.C)/(78271.517*cl/2**z) > 3)) { _TZ.on = null; _majVisT(map); return false; }
  const vb = map.getBounds(), mx = (vb.getEast() - vb.getWest())*0.2, my = (vb.getNorth() - vb.getSouth())*0.2;
  const w = Math.max(b.w, vb.getWest() - mx), ea = Math.min(b.e, vb.getEast() + mx), s = Math.max(b.s, vb.getSouth() - my), no = Math.min(b.n, vb.getNorth() + my);
@@ -294,21 +348,22 @@ function _terrainZ(map){
  const mppE = 2*78271.517*cl/2**z, kx = 111320*cl;
  let cw = (ea - w)*kx/mppE, ch = (_mercY(no) - _mercY(s))*6378137*cl/mppE;
  const r = Math.min(1, Math.sqrt(2e6/(cw*ch))); cw = Math.max(2, Math.round(cw*r)); ch = Math.max(2, Math.round(ch*r));
- const yN = _mercY(b.n), yS = _mercY(b.s), y0 = _mercY(no), y1 = _mercY(s), cl0 = f => f < 0 ? 0 : f > n - 1 ? n - 1 : f;
+ const yN = _mercY(b.n), yS = _mercY(b.s), y0 = _mercY(no), y1 = _mercY(s), cl0 = f => f < 0 ? 0 : f > n - 1 ? n - 1 : f, cl0y = f => f < 0 ? 0 : f > ny - 1 ? ny - 1 : f;
  const gxs = new Float32Array(cw), gys = new Float32Array(ch);
  for (let p = 0; p < cw; p++) gxs[p] = cl0((w + (p + 0.5)/cw*(ea - w) - b.w)/(b.e - b.w)*n - 0.5);
- for (let q = 0; q < ch; q++) gys[q] = cl0(((y0 + (q + 0.5)/ch*(y1 - y0)) - yN)/(yS - yN)*n - 0.5);
- const m = Math.min(n, Math.max(Math.ceil(gxs[cw-1]) - Math.floor(gxs[0]), Math.ceil(gys[ch-1]) - Math.floor(gys[0])) + 7);
- const i0 = Math.max(0, Math.min(n - m, Math.floor(gxs[0]) - 3)), j0 = Math.max(0, Math.min(n - m, Math.floor(gys[0]) - 3));
+ for (let q = 0; q < ch; q++) gys[q] = cl0y(((y0 + (q + 0.5)/ch*(y1 - y0)) - yN)/(yS - yN)*ny - 0.5);
+ // fenêtre de mailles autour de la vue : wx colonnes × wy lignes (carrée sur une zone carrée, comme avant)
+ const mm = Math.max(Math.ceil(gxs[cw-1]) - Math.floor(gxs[0]), Math.ceil(gys[ch-1]) - Math.floor(gys[0])) + 7, wx = Math.min(n, mm), wy = Math.min(ny, mm);
+ const i0 = Math.max(0, Math.min(n - wx, Math.floor(gxs[0]) - 3)), j0 = Math.max(0, Math.min(ny - wy, Math.floor(gys[0]) - 3));
  const champs = [null, null, null, null];
- for (let j = 0; j < m; j++) { const rr = (j0 + j)*n + i0; for (let i = 0; i < m; i++) { const k = e.lab[rr + i]; (champs[k] || (champs[k] = new Float32Array(m*m)))[j*m + i] = 1; } }
- for (let k = 0; k < 4; k++) if (champs[k]) champs[k] = _RT.adoucir(champs[k], m);
+ for (let j = 0; j < wy; j++) { const rr = (j0 + j)*n + i0; for (let i = 0; i < wx; i++) { const k = e.lab[rr + i]; (champs[k] || (champs[k] = new Float32Array(wx*wy)))[j*wx + i] = 1; } }
+ for (let k = 0; k < 4; k++) if (champs[k]) champs[k] = _adoucirR(champs[k], wx, wy);
  const ix = new Int32Array(cw), tx = new Float32Array(cw);
- for (let p = 0; p < cw; p++) { const f = gxs[p] - i0, i = Math.max(0, Math.min(m - 2, Math.floor(f))); ix[p] = i; tx[p] = f - i; }
+ for (let p = 0; p < cw; p++) { const f = gxs[p] - i0, i = Math.max(0, Math.min(wx - 2, Math.floor(f))); ix[p] = i; tx[p] = f - i; }
  const im = new ImageData(cw, ch), d = im.data, pal = _pal();
- for (let q = 0; q < ch; q++) { const fy = gys[q] - j0, jj = Math.max(0, Math.min(m - 2, Math.floor(fy))), v = fy - jj, v1 = 1 - v, rj = jj*m;
+ for (let q = 0; q < ch; q++) { const fy = gys[q] - j0, jj = Math.max(0, Math.min(wy - 2, Math.floor(fy))), v = fy - jj, v1 = 1 - v, rj = jj*wx;
   for (let p = 0; p < cw; p++) { const k0 = rj + ix[p], u = tx[p], u1 = 1 - u; let bk = -1, bv = 0;
-   for (let k = 0; k < 4; k++) { const a = champs[k]; if (!a) continue; const sv = (a[k0]*u1 + a[k0+1]*u)*v1 + (a[k0+m]*u1 + a[k0+m+1]*u)*v; if (sv > bv) { bv = sv; bk = k; } }
+   for (let k = 0; k < 4; k++) { const a = champs[k]; if (!a) continue; const sv = (a[k0]*u1 + a[k0+1]*u)*v1 + (a[k0+wx]*u1 + a[k0+wx+1]*u)*v; if (sv > bv) { bv = sv; bk = k; } }
    if (bk < 0) continue; const c = pal[bk], o = (q*cw + p)*4; d[o] = c[0]; d[o+1] = c[1]; d[o+2] = c[2]; d[o+3] = c[3]; } }
  _majCanevas(map, "en-terrain-z", im, {w, e:ea, s, n:no}, true);
  _TZ.on = {w, e:ea, s, n:no, z}; _majVisT(map);
@@ -331,13 +386,16 @@ RE.terrain = (map, g, classe, opts) => {
  if (o.opacite != null) for (const id of ["en-terrain", "en-terrain-z"]) if (map.getLayer(id)) map.setPaintProperty(id, "raster-opacity", +o.opacite);
  let ms = 0;
  _avecRT(() => {
-  const t0 = performance.now(), n = g.n, cl = g.cls[classe], R = _RT, C = R.tailleLisse(n);
-  const lab = new Uint8Array(n*n); for (let c = 0; c < n*n; c++) lab[c] = cl[c] > 3 ? 3 : cl[c];
+  const t0 = performance.now(), n = g.n, ny = _nyDe(g), cl = g.cls[classe], R = _RT, C = R.tailleLisse(n), Cy = ny === n ? C : Math.round(C*ny/n);
+  const lab = new Uint8Array(n*ny); for (let c = 0; c < n*ny; c++) lab[c] = cl[c] > 3 ? 3 : cl[c];
   let im = _TCACHE.get(cl);
   if (!im) {
-   const up = R.plusFort(R.champsDe(lab, n, 4, true), n, C, 0, 0), pal = _pal();
-   im = new ImageData(C, C); const d = im.data;
-   for (let p = 0, q = 0; p < C*C; p++, q += 4) { const k = up[p]; if (k === 255) continue; const col = pal[k]; d[q] = col[0]; d[q+1] = col[1]; d[q+2] = col[2]; d[q+3] = col[3]; }
+   // zone carrée : noyau RT tel quel ; zone rectangulaire (Division) : mêmes calculs en nx × ny, image C × Cy (même finesse)
+   const up = ny === n ? R.plusFort(R.champsDe(lab, n, 4, true), n, C, 0, 0)
+    : _plusFortR(Array.from({length:4}, (_, k) => { const a = new Float32Array(n*ny); for (let c = 0; c < n*ny; c++) if (lab[c] === k) a[c] = 1; return _adoucirR(a, n, ny); }), n, ny, C, Cy, 0, 0);
+   const pal = _pal();
+   im = new ImageData(C, Cy); const d = im.data;
+   for (let p = 0, q = 0; p < C*Cy; p++, q += 4) { const k = up[p]; if (k === 255) continue; const col = pal[k]; d[q] = col[0]; d[q+1] = col[1]; d[q+2] = col[2]; d[q+3] = col[3]; }
    _TCACHE.set(cl, im);
   }
   _majCanevas(map, "en-terrain", im, g.b, true);
@@ -407,12 +465,12 @@ RE.isochrones = (map, iso, g, opts) => {
  const o = opts || {};
  if (!iso || !iso.arrivee_min || !g) { _maj(map, "en-iso"); _maj(map, "en-iso-et"); _dessine("en-iso", null); return; }
  _avecRT(() => {
-  const A = iso.arrivee_min, N = g.n*g.n, delais = (o.delais || iso.delais || []).slice().sort((a, b) => a - b);
+  const A = iso.arrivee_min, N = g.n*_nyDe(g), delais = (o.delais || iso.delais || []).slice().sort((a, b) => a - b);
   let t0 = o.t0; if (t0 == null) { t0 = Infinity; for (let c = 0; c < N; c++) if (A[c] < t0) t0 = A[c]; }
   const L = [], E = [], faits = []; let ctr = null;
   delais.forEach((d, k) => { const m = new Uint8Array(N); let any = 0; for (let c = 0; c < N; c++) if (A[c] <= t0 + d) { m[c] = 1; any = 1; }
    if (!any) return;
-   const coul = RE.ISO_COUL[Math.min(k, RE.ISO_COUL.length - 1)], lignes = _RT.contours(m, g.n, g.b); if (!lignes.length) return;
+   const coul = RE.ISO_COUL[Math.min(k, RE.ISO_COUL.length - 1)], lignes = _contoursR(m, g); if (!lignes.length) return;
    faits.push({d, coul});
    for (const l of lignes) L.push(_li(l, {d, couleur:coul}));
    if (!ctr) ctr = _origineIso(A, N, g, t0);
@@ -433,7 +491,7 @@ RE.isochrones = (map, iso, g, opts) => {
 function _origineIso(A, N, g, t0){ let x = 0, y = 0, m = 0, mn = Infinity; for (let c = 0; c < N; c++) if (A[c] < mn) mn = A[c];
  for (let c = 0; c < N; c++) if (A[c] <= mn + 1e-6) { x += c % g.n; y += (c/g.n) | 0; m++; }
  if (!m) return [(g.b.w + g.b.e)/2, (g.b.s + g.b.n)/2];
- return [g.b.w + (x/m + 0.5)/g.n*(g.b.e - g.b.w), g.b.n - (y/m + 0.5)/g.n*(g.b.n - g.b.s)]; }
+ return [g.b.w + (x/m + 0.5)/g.n*(g.b.e - g.b.w), g.b.n - (y/m + 0.5)/_nyDe(g)*(g.b.n - g.b.s)]; }
 
 /* ---------- présence probable et zones à survoler ---------- */
 RE.presence = (map, presence, g, opts) => {
@@ -449,12 +507,13 @@ RE.presence = (map, presence, g, opts) => {
  const info = {zones:zones.length, carte:false};
  if (!presence || !presence.Q || !g) { if (map.getLayer("en-presence")) map.setLayoutProperty("en-presence", "visibility", "none"); _dessine("en-presence", zones.length ? info : null); return; }
  _avecRT(() => {
-  const R = _RT, n = g.n, Q = presence.Q; let mx = 0; for (let c = 0; c < n*n; c++) if (Q[c] > mx) mx = Q[c];
+  const R = _RT, n = g.n, ny = _nyDe(g), N = n*ny, Q = presence.Q; let mx = 0; for (let c = 0; c < N; c++) if (Q[c] > mx) mx = Q[c];
   if (!(mx > 0)) { map.setLayoutProperty("en-presence", "visibility", "none"); _dessine("en-presence", zones.length ? info : null); return; }
-  const a = new Float32Array(n*n); for (let c = 0; c < n*n; c++) a[c] = Q[c]/mx;
-  const f = R.adoucir(a, n), C = Math.max(n, Math.round(R.tailleLisse(n)/2)), {ix, tx} = R.poids(n, C);
-  const im = new ImageData(C, C), d = im.data;
-  for (let y = 0; y < C; y++) { const j = ix[y]*n, v = tx[y], v1 = 1 - v;
+  const a = new Float32Array(N); for (let c = 0; c < N; c++) a[c] = Q[c]/mx;
+  // zone rectangulaire (Division) : image C × Cy à la même finesse ; zone carrée : comme avant
+  const f = _adoucirR(a, n, ny), C = Math.max(n, Math.round(R.tailleLisse(n)/2)), Cy = ny === n ? C : Math.max(ny, Math.round(C*ny/n)), {ix, tx} = R.poids(n, C), py = ny === n ? {ix, tx} : R.poids(ny, Cy);
+  const im = new ImageData(C, Cy), d = im.data;
+  for (let y = 0; y < Cy; y++) { const j = py.ix[y]*n, v = py.tx[y], v1 = 1 - v;
    for (let x = 0; x < C; x++) { const k0 = j + ix[x], u = tx[x], u1 = 1 - u, s = (f[k0]*u1 + f[k0+1]*u)*v1 + (f[k0+n]*u1 + f[k0+n+1]*u)*v;
     if (s < 0.08) continue; const q = (y*C + x)*4, t = Math.min(1, (s - 0.08)/0.92);
     d[q] = 110 + 100*t; d[q+1] = 40*(1 - t); d[q+2] = 200 - 90*t; d[q+3] = Math.round(45 + 200*Math.pow(t, 0.6)); } }
@@ -706,10 +765,10 @@ RE.kml = (etat, resultats, opts) => {
  dos.push({nom:"Jalons et horaires", items:J});
  // isochrones
  const I = [], iso = r.isochrones;
- if (iso && iso.arrivee_min && g && _RT) { const A = iso.arrivee_min, N = g.n*g.n; let t0 = iso.t0;
+ if (iso && iso.arrivee_min && g && _RT) { const A = iso.arrivee_min, N = g.n*_nyDe(g); let t0 = iso.t0;
   if (t0 == null) { t0 = Infinity; for (let c = 0; c < N; c++) if (A[c] < t0) t0 = A[c]; }
   (iso.delais || []).slice().sort((a, b) => a - b).forEach((d, k) => { const m = new Uint8Array(N); for (let c = 0; c < N; c++) if (A[c] <= t0 + d) m[c] = 1;
-   _RT.contours(m, g.n, g.b).forEach((l, q) => I.push(it(`T+${d} min (${_hm(t0 + d)})${q ? " – " + (q + 1) : ""}`, `Limite atteinte au plus tôt ${d} min après ${_hm(t0)}.`, {ligne:l}, {couleur:RE.ISO_COUL[Math.min(k, 4)], epaisseur:2}))); }); }
+   _contoursR(m, g).forEach((l, q) => I.push(it(`T+${d} min (${_hm(t0 + d)})${q ? " – " + (q + 1) : ""}`, `Limite atteinte au plus tôt ${d} min après ${_hm(t0)}.`, {ligne:l}, {couleur:RE.ISO_COUL[Math.min(k, 4)], epaisseur:2}))); }); }
  dos.push({nom:"Isochrones", items:I});
  // regroupements
  const RG = [], parR = _parUnite(r.regroupements, "u");

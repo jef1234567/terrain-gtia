@@ -10,7 +10,16 @@
 
    Script classique (pas de module ES) : définit les globales DOCTRINE, DOCTRINE_CLASSES, DOCTRINE_MODES,
    DOCTRINE_ECHELONS, DOCTRINE_ANCIENS_TYPES, doctrineParDefaut(), completerDoctrine(), validerDoctrine(),
-   classeDepuisAncienType(). Sous Node : require("./doctrine.js") renvoie les mêmes noms. */
+   classeDepuisAncienType(). Sous Node : require("./doctrine.js") renvoie les mêmes noms.
+
+   ÉCHELON DIVISION (01/12/2026) : seconde doctrine, DOCTRINE_DIV, employée sur une zone Division de l'outil Terrain
+   (120 × 40 km, maille de 500 m, classes chenillé, roue, logistique, sans fantassin). Elle a la même forme que DOCTRINE
+   (le moteur ennemi s'en sert sans changement) et ajoute l'échelonnement en vagues (premier échelon, second échelon,
+   réserve), la préférence pour les couloirs de mobilité et l'écart entre les axes de deux unités d'une même vague.
+   Elle est TOUT AUSSI FICTIVE : aucune valeur n'est tirée d'un texte de doctrine (voir DOCTRINE_DIV._sources).
+   Ajouts : DOCTRINE_DIV, DOCTRINE_CLASSES_DIV, DOCTRINE_ECHELONS_DIV, doctrineReference(echelon),
+   classesDoctrine(echelon), echelonsDoctrine(echelon) ; doctrineParDefaut, completerDoctrine et validerDoctrine prennent
+   un échelon facultatif en dernier paramètre ("DIV" ; absent = GTIA, comportement inchangé). */
 "use strict";
 
 const DOCTRINE_CLASSES = ["chenille", "roue", "logistique", "fantassin"];   // = ARMS de moteur-terrain.js
@@ -142,16 +151,119 @@ const DOCTRINE = {
               fantassin:"groupes à pied, mouvements, traces, lueurs ou fumées"}
 };
 
+/* ====================================================================================================================
+   DOCTRINE ENNEMIE DE NIVEAU DIVISION – TOUT EST FICTIF, À VÉRIFIER ET À REMPLACER.
+   Même forme que DOCTRINE (mêmes rubriques, mêmes sens), valeurs à l'échelle d'une division ennemie qui engage des
+   brigades et des régiments sur un front de 120 km, à la maille de 500 m. Aucune valeur n'est issue d'un document :
+   ni les vitesses de marche, ni les haltes, ni les gabarits (front, profondeur, nombre de véhicules), ni les délais
+   d'échelonnement, ni les distances de regroupement, ni les rayons des zones à survoler. Un doctrinaire doit les
+   vérifier et les remplacer ; la rubrique _sources le rappelle.
+   Rubriques propres à la Division (absentes de DOCTRINE : sans effet sur l'échelon GTIA) :
+   - echelonnement : vagues successives d'une même manœuvre ; une unité planifiée appartient à une vague et part
+     decalage_min après l'heure du scénario (sauf heure propre) ;
+   - axes.facteur_hors_couloir : multiplicateur de temps, pour le choix du chemin seulement, hors des couloirs de mobilité
+     de la zone (G.corr de l'outil Terrain) ; 1 = aucun effet ;
+   - axes.separation_unites : deux unités de la même vague cherchent des axes distincts ; près de l'axe déjà choisi d'une
+     autre unité de la vague (à moins de ecart_m, hors des abords du départ et de l'objectif), temps multiplié par penalite,
+     pour le choix du chemin seulement.
+   ==================================================================================================================== */
+const DOCTRINE_CLASSES_DIV = ["chenille", "roue", "logistique"];   // = ARMS_DIV de moteur-terrain.js (pas de fantassin)
+const DOCTRINE_ECHELONS_DIV = ["bataillon", "regiment", "brigade"];
+const DOCTRINE_DIV = {
+ version: 1,
+ echelon: "DIV",
+ source: "FICTIF – à remplacer",
+ note: "Doctrine ennemie de niveau division inventée pour le démonstrateur, à vérifier et à remplacer par la doctrine réelle. Aucune valeur n'est issue d'un document de référence.",
+ _sources: {
+  echelon_division: "Aucune source : valeurs inventées pour le démonstrateur (01/12/2026), à vérifier par un doctrinaire. Aucun texte de doctrine n'a été consulté.",
+  a_verifier: "Vitesses de marche et d'attaque, haltes, gabarits des brigades et des régiments (front, profondeur, véhicules), délais entre vagues, écart entre les axes de deux unités, distances et durées de regroupement, rayon des zones à survoler, délais des isochrones."
+ },
+ vitesses_pct: {
+  chenille:   {attaque:40, reco:45, repli:60, marche:70},
+  roue:       {attaque:50, reco:55, repli:65, marche:75},
+  logistique: {attaque:45, reco:45, repli:60, marche:70}
+ },
+ modes_action: {
+  attaque: {lbl:"attaque",           poids_surete_pct:50, ecart_axes_m:4000, penalite_axe_deja_pris:3, suit_routes:false, regroupe:true},
+  reco:    {lbl:"reconnaissance",    poids_surete_pct:80, ecart_axes_m:3000, penalite_axe_deja_pris:3, suit_routes:false, regroupe:false},
+  repli:   {lbl:"repli",             poids_surete_pct:30, ecart_axes_m:5000, penalite_axe_deja_pris:2, suit_routes:true,  regroupe:true},
+  marche:  {lbl:"marche (déplacement)", poids_surete_pct:0, ecart_axes_m:6000, penalite_axe_deja_pris:2, suit_routes:true, regroupe:false}
+ },
+ surete: {poids_max:6, facteur_hors_route:1.5},
+ vitesse_min_pct: 5,
+ axes: {nb_max:3, rayon_objectif_m:1500, zone_libre_extremites_m:5000, recouvrement_max_sur_pct:80, recouvrement_max_variante_pct:70, surete_preferee_des_pct:50,
+        facteur_hors_couloir:1.3, separation_unites:{ecart_m:6000, penalite:2}},
+ exposition: {observateurs_pour_plein:2, attenuation_foret:0.8, attenuation_bati:0.5, seuil_expose:0.5, seuil_couvert:0.5},
+ conduite: {rayon_praticable_m:2000},
+ echelons: {
+  bataillon: {lbl:"bataillon", sous_unite:"compagnie", sous_unites:3, vehicules:45,  front_km:4,  prof_km:6,  dispersion_min:30},
+  regiment:  {lbl:"régiment",  sous_unite:"bataillon", sous_unites:3, vehicules:150, front_km:8,  prof_km:15, dispersion_min:60},
+  brigade:   {lbl:"brigade",   sous_unite:"bataillon", sous_unites:4, vehicules:450, front_km:12, prof_km:30, dispersion_min:120}
+ },
+ unites_types: [
+  {id:"bde-meca",  nom:"Brigade mécanisée",   echelon:"brigade",   classe:"chenille",   element:"véhicule", elements:450, front_km:12, prof_km:30, dispersion_min:120,
+   composition:[{designation:"véhicule de combat d'infanterie", nombre:300, classe:"chenille"}, {designation:"char de combat", nombre:100, classe:"chenille"}, {designation:"véhicule de commandement et d'appui", nombre:50, classe:"roue"}]},
+  {id:"bde-chars", nom:"Brigade blindée",     echelon:"brigade",   classe:"chenille",   element:"véhicule", elements:400, front_km:12, prof_km:28, dispersion_min:120,
+   composition:[{designation:"char de combat", nombre:280, classe:"chenille"}, {designation:"véhicule de combat d'infanterie", nombre:90, classe:"chenille"}, {designation:"véhicule de commandement et d'appui", nombre:30, classe:"roue"}]},
+  {id:"rgt-meca",  nom:"Régiment mécanisé",   echelon:"regiment",  classe:"chenille",   element:"véhicule", elements:150, front_km:8,  prof_km:15, dispersion_min:60,
+   composition:[{designation:"véhicule de combat d'infanterie", nombre:120, classe:"chenille"}, {designation:"char de combat", nombre:20, classe:"chenille"}, {designation:"véhicule de commandement", nombre:10, classe:"chenille"}]},
+  {id:"rgt-moto",  nom:"Régiment motorisé",   echelon:"regiment",  classe:"roue",       element:"véhicule", elements:160, front_km:8,  prof_km:16, dispersion_min:60,
+   composition:[{designation:"véhicule blindé à roues", nombre:145, classe:"roue"}, {designation:"véhicule de commandement", nombre:15, classe:"roue"}]},
+  {id:"rgt-art",   nom:"Régiment d'artillerie", echelon:"regiment", classe:"chenille",  element:"véhicule", elements:110, front_km:6,  prof_km:12, dispersion_min:60,
+   composition:[{designation:"pièce automotrice", nombre:54, classe:"chenille"}, {designation:"véhicule de munitions", nombre:44, classe:"logistique"}, {designation:"véhicule de commandement", nombre:12, classe:"roue"}]},
+  {id:"btn-reco",  nom:"Bataillon de reconnaissance", echelon:"bataillon", classe:"roue", element:"véhicule", elements:40, front_km:6, prof_km:5, dispersion_min:30,
+   composition:[{designation:"véhicule de reconnaissance à roues", nombre:36, classe:"roue"}, {designation:"véhicule de commandement", nombre:4, classe:"roue"}]},
+  {id:"grpt-log",  nom:"Groupement logistique divisionnaire", echelon:"regiment", classe:"logistique", element:"véhicule", elements:300, front_km:3, prof_km:25, dispersion_min:90,
+   composition:[{designation:"camion gros porteur", nombre:270, classe:"logistique"}, {designation:"véhicule d'escorte à roues", nombre:30, classe:"roue"}]}
+ ],
+ unite_par_defaut: {chenille:"rgt-meca", roue:"rgt-moto", logistique:"grpt-log"},
+ /* Vagues successives : une unité planifiée part decalage_min après l'heure du scénario (heure propre prioritaire). */
+ echelonnement: {
+  vague_par_defaut: "e1",
+  vagues: [
+   {id:"e1",      lbl:"premier échelon", decalage_min:0},
+   {id:"e2",      lbl:"second échelon",  decalage_min:240},
+   {id:"reserve", lbl:"réserve",         decalage_min:480}
+  ]
+ },
+ regroupement: {
+  surface_par_vehicule_m2:10000,
+  distance_axe_max_m:5000,
+  nb_max:5,
+  couvert_min:0.3,
+  distance_objectif_km:{min:8, max:30},
+  hors_vue:true,
+  duree_min:{attaque:180, reco:30, repli:90, marche:60}
+ },
+ // niveaux plus bas qu'en GTIA : une brigade en colonne s'étale sur des dizaines de kilomètres, chaque zone à survoler n'en porte qu'une petite part
+ seuils: {forte_pct:12, moyenne_pct:5},
+ isochrones_min: {planification:[60, 120, 240, 480], conduite:[30, 60, 120, 240]},
+ horaires: {jalon_km:10, incertitude_pct:15, halte_intervalle_min:180, halte_duree_min:30},
+ presence: {mobilite_pct:50, mouvement:{bonus_couloir:1.5, bonus_axe:1.3, attrait_min:0.02}, arret:{bonus_foret:1.5, bonus_bati:1, couvert_plein:0.5},
+            axes_prevus:{bonus:2, largeur_m:2000, poids:{forte:1, moyenne:0.6, faible:0.3}},
+            observation:{duree_effet_min:60}},
+ zones_a_survoler: {rayon_m:2500, nb:6, espacement_rayons:2, masse_min:0.001, seuil_raison_couvert:0.3, seuil_raison_axe:1.3},
+ a_chercher: {chenille:"colonnes de chars et de véhicules chenillés, poussière, traces dans les champs, aires de stationnement en lisière",
+              roue:"colonnes de véhicules à roues sur les routes, poussière, postes de commandement en bord de route",
+              logistique:"colonnes de camions sur les grands axes, dépôts, aires de stationnement, points de ravitaillement"}
+};
+
 const _clone = o => JSON.parse(JSON.stringify(o));
-function doctrineParDefaut(){ return _clone(DOCTRINE); }
+// doctrine de référence, classes et échelons d'unité selon l'échelon de la zone ("DIV" ; toute autre valeur = GTIA)
+const _div = echelon => echelon === "DIV";
+function doctrineReference(echelon){ return _div(echelon) ? DOCTRINE_DIV : DOCTRINE; }
+function classesDoctrine(echelon){ return _div(echelon) ? DOCTRINE_CLASSES_DIV : DOCTRINE_CLASSES; }
+function echelonsDoctrine(echelon){ return _div(echelon) ? DOCTRINE_ECHELONS_DIV : DOCTRINE_ECHELONS; }
+function doctrineParDefaut(echelon){ return _clone(doctrineReference(echelon)); }
 function classeDepuisAncienType(t){ return DOCTRINE_CLASSES.includes(t) ? t : DOCTRINE_ANCIENS_TYPES[t] || null; }
 
 // Complète une surcharge partielle par les valeurs par défaut, clé par clé (sous-objets fusionnés, tableaux
 // remplacés en entier, types différents ignorés, clés inconnues ignorées). Renvoie un nouvel objet complet.
-function completerDoctrine(surcharge){
- const r = doctrineParDefaut();
+// echelon : "DIV" = complétée par DOCTRINE_DIV ; absent = DOCTRINE (comme avant). L'échelon et les sources ne se surchargent pas.
+function completerDoctrine(surcharge, echelon){
+ const r = doctrineParDefaut(echelon);
  const fusion = (a, b) => { for (const k in b || {}) {
-  if (!(k in a) || k === "version") continue;
+  if (!(k in a) || k === "version" || k === "echelon" || k === "_sources") continue;
   if (Array.isArray(a[k])) { if (Array.isArray(b[k])) a[k] = _clone(b[k]); }
   else if (a[k] && typeof a[k] === "object") { if (b[k] && typeof b[k] === "object" && !Array.isArray(b[k])) fusion(a[k], b[k]); }
   else if (typeof b[k] === typeof a[k]) a[k] = b[k];
@@ -162,8 +274,9 @@ function completerDoctrine(surcharge){
 
 // Complète puis contrôle une doctrine. Renvoie {doctrine (complète), erreurs:[texte], ok}.
 // Une doctrine avec erreurs ne doit pas être employée (l'outil garde alors la précédente).
-function validerDoctrine(surcharge){
- const d = completerDoctrine(surcharge), E = [];
+// echelon : "DIV" = doctrine de niveau division (classes et échelons d'unité de la Division, vagues contrôlées).
+function validerDoctrine(surcharge, echelon){
+ const d = completerDoctrine(surcharge, echelon), E = [], DOCTRINE_CLASSES = classesDoctrine(echelon), DOCTRINE_ECHELONS = echelonsDoctrine(echelon);
  const pos = (v, ou) => { if (!(typeof v === "number" && isFinite(v) && v > 0)) E.push(ou + " : nombre positif attendu (" + v + ")"); };
  const pct = (v, ou) => { if (!(typeof v === "number" && v >= 0 && v <= 100)) E.push(ou + " : pourcentage entre 0 et 100 attendu (" + v + ")"); };
  for (const k of DOCTRINE_CLASSES) for (const m of DOCTRINE_MODES) { const v = d.vitesses_pct[k] && d.vitesses_pct[k][m]; pos(v, `vitesses_pct.${k}.${m}`); if (v > 100) E.push(`vitesses_pct.${k}.${m} : au plus 100 % de la vitesse du terrain`); }
@@ -199,8 +312,17 @@ function validerDoctrine(surcharge){
  for (const f of ["attenuation_foret", "attenuation_bati", "seuil_expose", "seuil_couvert"]) if (!(d.exposition[f] >= 0 && d.exposition[f] <= 1)) E.push("exposition." + f + " : entre 0 et 1");
  pos(d.conduite.rayon_praticable_m, "conduite.rayon_praticable_m"); pos(g.distance_axe_max_m, "regroupement.distance_axe_max_m"); pos(g.nb_max, "regroupement.nb_max");
  pos(d.zones_a_survoler.rayon_m, "zones_a_survoler.rayon_m"); pos(d.zones_a_survoler.nb, "zones_a_survoler.nb"); pos(d.presence.observation.duree_effet_min, "presence.observation.duree_effet_min");
+ // rubriques propres à la Division (présentes seulement dans DOCTRINE_DIV)
+ if (d.axes.facteur_hors_couloir !== undefined && !(d.axes.facteur_hors_couloir >= 1)) E.push("axes.facteur_hors_couloir : au moins 1");
+ if (d.axes.separation_unites) { pos(d.axes.separation_unites.ecart_m, "axes.separation_unites.ecart_m"); if (!(d.axes.separation_unites.penalite >= 1)) E.push("axes.separation_unites.penalite : au moins 1"); }
+ if (d.echelonnement) { const V = d.echelonnement.vagues, vu = new Set();
+  if (!Array.isArray(V) || !V.length) E.push("echelonnement.vagues : liste de vagues attendue");
+  else V.forEach((v, i) => { if (!v || !v.id || vu.has(v.id)) E.push(`echelonnement.vagues[${i}] : identifiant absent ou en double`); else vu.add(v.id);
+   if (!(typeof (v && v.decalage_min) === "number" && v.decalage_min >= 0)) E.push(`echelonnement.vagues[${i}].decalage_min : 0 ou plus`); });
+  if (!vu.has(d.echelonnement.vague_par_defaut)) E.push("echelonnement.vague_par_defaut : vague « " + d.echelonnement.vague_par_defaut + " » introuvable"); }
  return {doctrine:d, erreurs:E, ok:!E.length};
 }
 
 if (typeof module !== "undefined" && module.exports)
- module.exports = {DOCTRINE, DOCTRINE_CLASSES, DOCTRINE_MODES, DOCTRINE_ECHELONS, DOCTRINE_ANCIENS_TYPES, doctrineParDefaut, completerDoctrine, validerDoctrine, classeDepuisAncienType};
+ module.exports = {DOCTRINE, DOCTRINE_CLASSES, DOCTRINE_MODES, DOCTRINE_ECHELONS, DOCTRINE_ANCIENS_TYPES, doctrineParDefaut, completerDoctrine, validerDoctrine, classeDepuisAncienType,
+  DOCTRINE_DIV, DOCTRINE_CLASSES_DIV, DOCTRINE_ECHELONS_DIV, doctrineReference, classesDoctrine, echelonsDoctrine};
