@@ -844,6 +844,91 @@ test("radars : import d'un ancien fichier implantation-gtia v1 (migration)", asy
  T.ok(await p.evaluate(() => postes()[0].type === "kredom1" && postes()[0].statut === "suppose" && postes()[0].incert_m === 1000 && D.cible === "vehicule" && RESEAU && RESEAU.def), "migration : radar ennemi, statut, incertitude et cible repris, vue recalculée");
  T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
 
+/* ---------- 8h. radars à l'échelon Division : démonstration 120 × 40 km, trois modes, export / import, gel de l'interface (PC) ---------- */
+// gel mesuré par les tâches longues du navigateur (PerformanceObserver « longtask » : toute tâche de plus de 50 ms sans rendre la main)
+const GEL = () => { window.__gel = []; try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__gel.push(Math.round(e.duration)); }).observe({type:"longtask", buffered:true}); } catch(e) {} };
+const gelMax = p => p.evaluate(() => { const g = window.__gel || []; window.__gel = []; return g.length ? Math.max(...g) : 0; });
+test("radars, Division : démonstration 120 × 40 km, réseau longue portée, défilement, contre-batterie, export (PC)", async T => {
+ const ctx = await contexte(T, false, {acceptDownloads:true}); await ctx.addInitScript(GEL);
+ const p = await page(ctx, T); await p.goto(T.base + "radars.html"); await prets(p); await p.waitForTimeout(500); await gelMax(p);
+ const t0 = Date.now(), gels = {};
+ await p.click("#demoDivBtn"); await p.waitForFunction(() => typeof Z !== "undefined" && Z && Z.kind === "terrain", null, T_MAP); await calmeR(p);
+ const tOuv = Date.now() - t0; gels.ouverture = await gelMax(p);
+ const z = await p.evaluate(() => ({n:Z.n, ny:Z.ny, cell:Z.cell, ech:Z.echelon, m:document.getElementById("masque").textContent, st:document.getElementById("status").textContent, nav:document.body.textContent.includes("Démonstration Division"),
+  frame:map.getSource("frame")._data.geometry.coordinates, b:Z.b, nb:[...document.querySelectorAll("#rchNb option")].map(o => o.value)}));
+ T.ok(z.n === 240 && z.ny === 80 && z.cell === 500 && z.ech === "DIV", "démonstration Division ouverte : 240 × 80 mailles de 500 m");
+ T.ok(/zone Division/.test(z.m) && /120 × 40 km/.test(z.m) && /maille 500 m/.test(z.m) && /forêts \(15 m\)/.test(z.m) && /120 × 40 km, Division/.test(z.st) && z.nav, "masques et zone affichés : relief, forêts et bâti à hauteur forfaitaire, 120 × 40 km, maille 500 m");
+ T.ok(JSON.stringify(z.frame[2]) === JSON.stringify([z.b.e, z.b.s]) && z.nb.join() === "1,2,3,4,5,6,8,10,12", "cadre de la zone rectangulaire ; plan jusqu'à 12 radars proposé en Division");
+ // mode Ami : deux Giraffe 1X sur la crête nord, cible drone (150 m)
+ await p.selectOption("#cibleSel", "drone150"); await p.selectOption("#poseSel", "giraffe1x");
+ for (const [u, v] of [[0.25, 0.2], [0.75, 0.2]]) { await p.mouse.click(...await pxZ(p, u, v)); await p.keyboard.press("Escape"); await calmeR(p); }
+ const a1 = await p.evaluate(() => ({n:postes().length, vu:RESEAU.vuKm2, pct:RESEAU.vuPct, zone:RESEAU.zoneKm2, info:RESEAU.info.map(x => x.vuKm2), tr:RESEAU.trousKm2, nt:RESEAU.trous.liste.length, N:RESEAU.cnt.length,
+  img:map.getSource("vu").coordinates}));
+ T.ok(a1.n === 2 && a1.N === 19200 && a1.zone === 4800 && a1.vu > Math.max(...a1.info) && a1.vu <= a1.info[0] + a1.info[1] + 1, "réseau de deux Giraffe 1X : couverture cumulée " + Math.round(a1.vu) + " km² (" + Math.round(a1.pct) + " % de 4 800 km²)");
+ T.ok(a1.tr > 0 && a1.nt >= 1, "trous du réseau : " + Math.round(a1.tr) + " km² (" + a1.nt + ")");
+ T.ok(JSON.stringify(a1.img[2]) === JSON.stringify([z.b.e, z.b.s]) && JSON.stringify(a1.img[0]) === JSON.stringify([z.b.w, z.b.n]), "couche « vu » posée sur l'emprise rectangulaire de la zone");
+ await p.click(".tabs button[data-tab=res]"); await p.waitForTimeout(300);
+ T.ok(/Couverture du réseau/.test(await p.textContent("#resBody")) && /Trous du réseau/.test(await p.textContent("#resBody")), "résultats : couverture et trous");
+ await p.evaluate(() => closePopup()); await p.screenshot({path:path.join(OUT, "radars-div-ami.png")});
+ // plan à 8 Giraffe en complément
+ await p.click(".tabs button[data-tab=cherch]"); await p.selectOption("#rchType", "giraffe1x"); await p.selectOption("#rchNb", "8"); const t1 = Date.now(); await p.click("#rchBtn");
+ await p.waitForFunction(() => /Recherche terminée|arrêtée|Erreur/.test(document.getElementById("status").textContent), null, {timeout:150000}); await calmeR(p);
+ const tRch = Date.now() - t1; gels.recherche = await gelMax(p);
+ const rc = await p.evaluate(() => ({c:RCH.cands.length, plan:RCH.plan.map(x => x.cumKm2), tops:RCH.tops.length, res:document.getElementById("resBody").textContent}));
+ T.ok(rc.c > 600 && rc.tops >= 3 && rc.plan.length >= 2 && rc.plan.every((v, i) => !i || v > rc.plan[i - 1]) && /Plan à \d+ radars/.test(rc.res), "plan à 8 radars demandé : " + rc.plan.length + " retenus, cumul " + Math.round(rc.plan[rc.plan.length - 1]) + " km² (" + rc.c + " emplacements, " + tRch + " ms)");
+ await p.evaluate(() => closePopup()); await p.screenshot({path:path.join(OUT, "radars-div-recherche.png")});
+ // mode Ennemi : trois Kredo-M1 sur la crête, cible véhicule ; itinéraire chenillé du sud-ouest au nord-est
+ await p.click("#modeSeg [data-m=ennemi]"); await calmeR(p); await p.click(".tabs button[data-tab=reseau]");
+ await p.selectOption("#cibleSel", "vehicule"); await p.selectOption("#poseSel", "kredom1");
+ for (const [u, v] of [[0.2, 0.15], [0.5, 0.15], [0.8, 0.15]]) { await p.mouse.click(...await pxZ(p, u, v)); await p.keyboard.press("Escape"); await calmeR(p); }
+ await p.click(".tabs button[data-tab=cherch]");
+ T.ok((await p.evaluate(() => [...document.querySelectorAll("#itArme option")].map(o => o.value).join())) === "chenille,roue,logistique", "itinéraire : classes de la Division (chenillé, roue, logistique), pas de fantassin");
+ await p.selectOption("#itArme", "chenille"); const t2 = Date.now();
+ await p.click("#posA"); await p.mouse.click(...await pxZ(p, 0.025, 0.9)); await p.mouse.click(...await pxZ(p, 0.833, 0.05)); await itinPret(p);
+ const tIt = Date.now() - t2; gels.ennemi = await gelMax(p);
+ const e1 = await p.evaluate(() => ({m:ITIN.manque, arme:ITIN.arme, L:ITIN.rapide && ITIN.rapide.longueur_km, vr:ITIN.rapide && ITIN.rapide.vu_km, vd:ITIN.defile && ITIN.defile.vu_km, d:RESEAU.def, nt:RESEAU.trous.liste.length}));
+ T.ok(!e1.m && e1.arme === "chenille" && e1.L > 100 && e1.vd <= e1.vr + 1e-9, "itinéraires chenillés sur " + Math.round(e1.L || 0) + " km : sous vue radar " + (e1.vr || 0).toFixed(1) + " km (le plus rapide), " + (e1.vd || 0).toFixed(1) + " km (le plus défilé), " + tIt + " ms");
+ T.ok(e1.d.vuKm2 > 0 && e1.d.defileKm2 > 0 && Math.abs(e1.d.vuKm2 + e1.d.defileKm2 + e1.d.horsKm2 - 4800) < 1 && e1.nt >= 1, "zones défilées : vu " + Math.round(e1.d.vuKm2) + ", défilé " + Math.round(e1.d.defileKm2) + ", hors de portée " + Math.round(e1.d.horsKm2) + " km²");
+ await p.click(".tabs button[data-tab=res]"); await p.waitForTimeout(300); const tr = await p.textContent("#resBody");
+ T.ok(/Zones de défilement/.test(tr) && /Itinéraires défilés/.test(tr) && /Chenillé/.test(tr), "résultats du mode Ennemi : défilement, itinéraires (chenillé)");
+ await p.evaluate(() => closePopup()); await p.screenshot({path:path.join(OUT, "radars-div-ennemi.png")});
+ // mode Contre-batterie : Zoopark au nord tourné vers le sud, nos LRU tirent vers le nord
+ await p.click("#modeSeg [data-m=cb]"); await cbPret(p); await p.click(".tabs button[data-tab=reseau]");
+ await p.selectOption("#poseSel", "zoopark"); await p.mouse.click(...await pxZ(p, 0.5, 0.1)); await p.waitForTimeout(300);
+ await p.fill(".pf [data-k=orient_deg]", "180"); await p.dispatchEvent(".pf [data-k=orient_deg]", "change"); await p.evaluate(() => closePopup());
+ await p.click(".tabs button[data-tab=cherch]"); await p.selectOption("#cbSys", "lru"); await p.click("#cbObjBtn"); const t3 = Date.now();
+ await p.mouse.click(...await pxZ(p, 0.5, 0.04)); await cbPret(p); const tCb = Date.now() - t3; gels.cb = await gelMax(p);
+ const c1 = await p.evaluate(() => ({m:CBR.manque, sys:CBR.sys.id, pas:CBR.cb.pas, ev:CBR.cb.evaluees, k:CBR.cb.km2, tops:CBR.cb.tops.map(t => t.classe), st:document.getElementById("status").textContent}));
+ const tot = c1.k.vu + c1.k.peu + c1.k.non + c1.k.hors + c1.k.sans;
+ T.ok(!c1.m && c1.sys === "lru" && c1.pas === 1 && c1.ev > 10000 && Math.abs(tot - 4800) < 1 && c1.k.vu > 0 && c1.k.non > 0 && c1.tops[0] === 1, "LRU face au Zoopark : " + c1.ev + " positions évaluées maille par maille (repérable " + Math.round(c1.k.vu) + ", non repérable " + Math.round(c1.k.non) + " km², " + tCb + " ms)");
+ await p.click(".tabs button[data-tab=res]"); await p.waitForTimeout(300); await p.click("#resBody .card[data-tir]"); await p.waitForTimeout(400);
+ T.ok(await p.evaluate(() => ST.tir != null && map.getSource("traj")._data.features.length >= 1) && /Meilleures positions de tir/.test(await p.textContent("#resBody")), "meilleure position choisie : trajectoire tracée");
+ await p.evaluate(() => fitData()); await p.waitForTimeout(300); await p.screenshot({path:path.join(OUT, "radars-div-cb.png")});
+ // calcul allégé : réseau ennemi dense (25 radars posés par le moteur de la page), une maille sur « pas », annoncé
+ const al = await p.evaluate(async () => { const r0 = postes()[0]; for (let q = 0; q < 24; q++) postes().push(Object.assign({}, r0, {id:"x" + q})); changer(); for (let t = 0; t < 600 && !(calmeRadars() && CBR && CBR.R.info.length === 25); t++) await new Promise(r => setTimeout(r, 100));
+  const o = {pas:CBR.cb.pas, st:document.getElementById("status").textContent, res:document.getElementById("resBody").textContent}; postes().splice(1); changer(); return o; });
+ await cbPret(p); gels.cb25 = await gelMax(p);
+ T.ok(al.pas >= 2 && /calcul allégé/.test(al.st) && /calcul allégé/.test(al.res), "25 radars ennemis : calcul allégé (une maille sur " + al.pas + "), annoncé dans l'état et les résultats");
+ // export : référence à la zone Division ; import dans un navigateur vierge
+ const [dl] = await Promise.all([p.waitForEvent("download"), p.click("#exp")]); const f1 = path.join(OUT, "radars-div.json"); await dl.saveAs(f1);
+ const j = JSON.parse(fs.readFileSync(f1, "utf8")), zt = j.zone.terrain;
+ T.ok(j.format === "radars-gtia" && j.version === 1 && j.zone.type === "terrain" && zt.echelon === "DIV" && zt.nx === 240 && zt.ny === 80 && zt.maille_m === 500 && zt.id === "demo-div" && /^e[0-9a-f]{8}$/.test(zt.empreinte), "export : référence à la zone Division (échelon, 240 × 80, maille, identifiant, empreinte)");
+ const dec = o => Buffer.from(o.b64, "base64").length;
+ T.ok(dec(j.resultats.ami.rasters.vus) === 19200 && dec(j.resultats.ennemi.rasters.plancher_m) === 2*19200 && dec(j.resultats.contre_batterie.rasters.classes) === 19200 && j.resultats.ennemi.itineraires.arme === "chenille", "export : résultats des trois modes, rasters de 240 × 80 mailles, itinéraire chenillé");
+ T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | "));
+ const ctx2 = await contexte(T, false); const q = await page(ctx2, T); await q.goto(T.base + "radars.html"); await prets(q); await q.waitForTimeout(500);
+ await q.setInputFiles("#imp", f1); await q.waitForTimeout(500);
+ T.ok(/ouvrez la zone terrain/.test(await q.evaluate(() => document.getElementById("status").textContent)), "navigateur vierge : la zone Division est demandée en clair");
+ await q.click("#demoDivBtn"); await q.waitForFunction(() => Z && Z.echelon === "DIV" && MODE === "cb" && postes().length === 1, null, T_MAP); await cbPret(q);
+ const d2 = await q.evaluate(async () => ({doc:await documentRadars(), st:document.getElementById("status").textContent}));
+ T.ok(canon(d2.doc.reseaux) === canon(j.reseaux) && canon(d2.doc.zone) === canon(j.zone) && canon(d2.doc.resultats.contre_batterie) === canon(j.resultats.contre_batterie) && canon(d2.doc.resultats.ennemi) === canon(j.resultats.ennemi), "démonstration Division ouverte : travail posé, référence et résultats identiques (" + d2.st.slice(0, 50) + ")");
+ T.ok(q.erreurs.length === 0, "aucune erreur de script (import) " + q.erreurs.join(" | ")); await ctx2.close();
+ // gel de l'interface (exigence Division : < 1 s) et temps total
+ const gmax = Math.max(...Object.values(gels));
+ console.log("   mesures Division : ouverture " + tOuv + " ms, recherche " + tRch + " ms, itinéraires " + tIt + " ms, contre-batterie " + tCb + " ms, total du scénario " + (Date.now() - t0) + " ms ; gel maximal " + JSON.stringify(gels) + " ms");
+ T.ok(gmax < 1000, "gel maximal de l'interface " + gmax + " ms (< 1 s) : " + JSON.stringify(gels));
+ await ctx.close(); });
+
 /* ---------- 9. implantation : chars sur la zone de l'outil terrain ---------- */
 test("implantation : chars", async T => {
  const ctx = await contexte(T, false), p = await page(ctx, T); await p.goto(T.base + "implantation.html"); await prets(p);
