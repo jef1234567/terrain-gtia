@@ -113,6 +113,9 @@ textarea{width:100%;font:11px/1.3 ui-monospace,Consolas,monospace;box-sizing:bor
 #params{height:320px}
 #divBox .row label{font-size:12.5px;display:flex;align-items:center;gap:4px}
 #divBox input[type=number]{width:74px}
+#divBox .lay-t{font-size:11.5px;font-weight:600;color:var(--gris);text-transform:uppercase;letter-spacing:.03em;margin:8px 0 1px}
+#divBox .lay label .sw{flex:none}
+#divBox .lay label input[type=number]{width:56px;padding:2px 4px;margin-left:auto}
 #divResume{margin-top:6px;padding:6px 9px;background:var(--fond);border-radius:6px}
 #parentBox{margin-top:8px;padding:8px 10px;border:1px solid var(--bord);border-left:3px solid var(--info);border-radius:6px;background:#f5f9ff}
 #seuilsEau table{border-collapse:collapse;width:100%;font-size:12px;margin:6px 0}#seuilsEau td,#seuilsEau th{padding:3px 3px;text-align:left;border-bottom:1px solid var(--fond-2)}#seuilsEau th{color:var(--gris);font-weight:600}#seuilsEau input{width:54px;padding:3px 5px}
@@ -195,11 +198,11 @@ body.sheet{--sh:40vh}
 <div id="histo" class="seg"><button id="undoMap" disabled title="Annuler la dernière action (Ctrl+Z)">↶ Annuler</button><button id="redoMap" disabled title="Rétablir l'action annulée (Ctrl+Y)">↷ Rétablir</button></div>
 <div id="panel">
  <h1>Analyse du terrain <small>version 10/11 c</small></h1>
- <div class="intro"><p>Mobilité par arme, franchissements, goulets, couloirs et axes, couverts, intervisibilité. Données OpenStreetMap + relief mondial (~30 m). <b>Seuils fictifs ou de seconde main</b>, modifiables (onglet Synthèse, « Modèle et paramètres »).</p>
+ <div class="intro"><p id="introDiv" style="display:none">Échelon Division : zone de 120 × 40 km, maille de 500 m, classes chenillé, roue et logistique. <b>Faits de terrain seulement</b> : mobilité par classe, obstacles majeurs, franchissements et goulets, compartiments, points hauts, couverts, intervisibilité. Données OpenStreetMap (réseau structurant) + relief mondial. <b>Seuils fictifs</b>, modifiables (onglet Synthèse, « Modèle et paramètres »).</p><p id="introGtia">Mobilité par arme, franchissements, goulets, couloirs et axes, couverts, intervisibilité. Données OpenStreetMap + relief mondial (~30 m). <b>Seuils fictifs ou de seconde main</b>, modifiables (onglet Synthèse, « Modèle et paramètres »).</p>
  <p>Étape suivante : l'outil Ennemi, modes <a href="ennemi.html?mode=planification" target="_blank">planification</a> et <a href="ennemi.html?mode=conduite" target="_blank">conduite</a> (nouvel onglet), où les zones analysées ici apparaissent directement (boutons « Prépa → » et « Conduite → » dans la liste des zones).</p></div>
 
  <h2>Zone (centrée sur la carte)</h2>
- <div class="champ"><label for="nom">Nom</label><input type="text" id="nom" placeholder="automatique si vide"></div>
+ <div class="champ"><label for="nom">Nom</label><input type="text" id="nom" placeholder="automatique si vide" autocomplete="off" title="Nom de la zone ouverte (modifiable) ; pour une nouvelle analyse, nom automatique (MGRS du centre) sauf si vous en saisissez un autre : la nouvelle zone le prend et la zone ouverte garde le sien"></div>
  <div class="champ"><label for="echelon">Échelon</label><select id="echelon" title="L'échelon fixe la taille de la zone et la maille"><option value="GTIA" selected>GTIA (zone de 10 à 50 km, maille 100 m)</option><option value="DIV">Division (120 × 40 km, maille 500 m)</option></select></div>
  <div class="champ" id="sizeRow"><label for="size">Taille, maille</label><div class="row" style="margin:0;flex-wrap:nowrap">
   <select id="size"><option value="10">10 km</option><option value="15">15 km</option><option value="20" selected>20 km</option><option value="30">30 km</option><option value="40">40 km</option><option value="50">50 km</option></select>
@@ -247,7 +250,7 @@ body.sheet{--sh:40vh}
   <label><input type="checkbox" id="lay-axe" checked> <span class="sw" style="border:2px dashed #c45500;background:none"></span>Axes d'approche (arme affichée)</label>
   <label><input type="checkbox" id="lay-cov"> <span class="sw" style="background:repeating-linear-gradient(45deg,#005a46 0 2px,transparent 2px 4px)"></span>Couvert accessible (arme affichée)</label>
   <label><input type="checkbox" id="lay-iso" checked> <span class="sw" style="background:repeating-linear-gradient(-45deg,#d50000 0 2px,transparent 2px 4px);border:1px solid #d50000"></span>Zones coupées par les coupures d'ouvrages (arme affichée)</label>
-  <label><input type="checkbox" id="lay-cl" checked> <span class="sw" style="background:rgba(106,27,154,.45);border:1px solid #6a1b9a"></span>Couloirs A→B</label>
+  <label><input type="checkbox" id="lay-cl" checked> <span class="sw" style="background:rgba(106,27,154,.45);border:1px solid #6a1b9a"></span><span class="motAB" data-n="p">Couloirs</span> A→B</label>
   <label><input type="checkbox" id="lay-vue"> <span class="sw" style="background:rgba(255,215,0,.6)"></span>Zones vues depuis les points hauts <span class="dot" style="background:#fff;box-shadow:0 0 0 2px #222"></span></label>
   <label><input type="checkbox" id="lay-vop" checked> <span class="sw" style="background:rgba(255,120,0,.6)"></span>Zones vues depuis mes points d'observation</label>
   <label><input type="checkbox" id="lay-vus" checked> <span class="sw" style="background:rgba(200,0,120,.55)"></span>Zones d'où l'on voit mes points <span class="dot" style="background:#c80078"></span></label>
@@ -257,29 +260,34 @@ body.sheet{--sh:40vh}
   <label style="white-space:nowrap"><input type="checkbox" id="hill" checked> Ombrage</label>
  </div></div>
 
- <h2 id="divH" style="display:none">Analyse divisionnaire</h2>
+ <h2 id="divH" style="display:none">Faits de terrain (Division)</h2>
  <div id="divBox" style="display:none">
-  <div class="small">Zone Division (classes chenillé, roue, logistique). Couloirs et axes pour la <b>classe affichée</b> ; zones clés, fuseaux et MSR sont des <b>propositions à juger par l'analyste</b>. Largeurs et seuils <b style="color:#c00">FICTIFS, à vérifier (ATP 2-01.3, doctrine FR)</b>.</div>
+  <div class="small">Zone Division : <b>faits de terrain seulement</b>, aucune déduction tactique. Seuils de description (longueurs, surfaces, dénivelés) <b style="color:#c00">FICTIFS, à calibrer</b> (clé <i>division</i> des paramètres, JSON).</div>
   <div class="lay" style="margin-top:6px">
-   <label><input type="checkbox" id="div-cd" checked> <span class="sw" style="border:3px solid #0b3d91;background:none"></span>Couloirs de division</label>
-   <label><input type="checkbox" id="div-cb"> <span class="sw" style="border:1px solid #2f80ed;background:rgba(47,128,237,.3)"></span>Couloirs de brigade</label>
-   <label><input type="checkbox" id="div-aa" checked> <span class="sw" style="border:2px dashed #e65100;background:none"></span>Axes d'approche (AA)</label>
-   <label><input type="checkbox" id="div-ob" checked> <span class="sw" style="background:repeating-linear-gradient(45deg,#1b5e20 0 2px,transparent 2px 5px);border:1px solid #1b5e20"></span>Obstacles majeurs (coupures humides, massifs, agglomérations, lignes de hauteurs)</label>
+   <div class="lay-t">Relief</div>
+   <label><input type="checkbox" id="div-hyp"> <span class="sw" style="background:linear-gradient(90deg,#1a9641,#ffffbf,#a6611a,#f5f5f5)"></span>Teintes hypsométriques (paliers selon l'amplitude de la zone)</label>
+   <label><input type="checkbox" id="div-cr"> <span class="sw" style="height:0;border-top:3px solid #6d3a0c;border-radius:0"></span>Lignes de crête</label>
+   <label><input type="checkbox" id="div-cmd"> <span class="sw" style="background:linear-gradient(90deg,#fed976,#fd8d3c,#e31a1c,#800026)"></span>Dénivelée locale (commandement)</label>
+   <label><input type="checkbox" id="div-ph" checked> <span class="sw" style="background:#5d4037;transform:rotate(45deg) scale(.7)"></span>Points hauts (PH : altitude, proéminence, dénivelée)</label>
+   <label><input type="checkbox" id="div-vl"> <span class="sw" style="background:linear-gradient(90deg,rgba(149,117,205,.5),#4527a0)"></span>Vues à longue portée depuis les PH <input type="number" id="divPortee" min="1" max="150" step="1" value="30" title="Portée en km (valeur par défaut FICTIVE, division.portee_vue_longue_m)"> km</label>
+   <div class="lay-t">Eau et littoral</div>
+   <label><input type="checkbox" id="div-fr" checked> <span class="sw" style="background:linear-gradient(90deg,#c62828 0 33%,#ef6c00 33% 66%,#f9a825 66%)"></span>Cours d'eau par franchissabilité (ponts, gués, barrages)</label>
+   <label><input type="checkbox" id="div-lit" checked> <span class="sw" style="background:repeating-linear-gradient(0deg,#00897b 0 1px,rgba(0,137,123,.18) 1px 4px);border-bottom:3px solid #01579b"></span>Littoral et zones humides (côte, marais, lagunes, deltas)</label>
+   <div class="lay-t">Réseaux et infrastructures</div>
+   <label><input type="checkbox" id="div-rt" checked> <span class="sw" style="background:linear-gradient(180deg,#c62828 0 30%,#f9a825 30% 65%,#8d6e63 65%)"></span>Routes par classe (autoroute, voie rapide, principale, secondaire)</label>
+   <label><input type="checkbox" id="div-fer"> <span class="sw" style="height:4px;background:repeating-linear-gradient(90deg,#212121 0 6px,#fff 6px 10px);border:1px solid #212121;border-radius:0"></span>Voies ferrées, gares, triages</label>
+   <label><input type="checkbox" id="div-nd"> <span class="sw" style="background:#546e7a;border-radius:7px"></span>Nœuds routiers et ferroviaires (nombre de branches)</label>
+   <label><input type="checkbox" id="div-aero"> <span class="sw" style="background:rgba(69,90,100,.25);border:2px solid #455a64"></span>Aérodromes et pistes</label>
+   <label><input type="checkbox" id="div-port"> <span class="sw" style="background:rgba(21,101,192,.3);border:1px solid #1565c0"></span>Ports</label>
+   <label><input type="checkbox" id="div-bar"> <span class="sw" style="background:repeating-linear-gradient(45deg,#d84315 0 2px,rgba(216,67,21,.15) 2px 6px);border:1px solid #4e342e"></span>Barrages, seuils, digues (terrain plus bas que la retenue, approximatif)</label>
+   <label><input type="checkbox" id="div-ht"> <span class="sw" style="height:0;border-top:3px dashed #7b1fa2;border-radius:0"></span>Lignes électriques de 60 kV et plus</label>
+   <div class="lay-t">Occupation du sol et découpage</div>
+   <label><input type="checkbox" id="div-loc" checked> <span class="sw" style="background:linear-gradient(90deg,#8d6e63,#3e2723)"></span>Localités par emprise (km²), avec leur nom</label>
+   <label><input type="checkbox" id="div-ob" checked> <span class="sw" style="background:repeating-linear-gradient(45deg,#1b5e20 0 2px,transparent 2px 5px);border:1px solid #1b5e20"></span>Obstacles majeurs (plans d'eau, massifs, agglomérations, lignes de hauteurs)</label>
    <label><input type="checkbox" id="div-ct"> <span class="sw" style="border:2px dashed #c2185b;background:none"></span>Compartiments de terrain (T)</label>
-   <label><input type="checkbox" id="div-zc" checked> <span class="sw" style="background:#c62828;transform:rotate(45deg) scale(.75)"></span>Zones clés candidates (K)</label>
-   <label><input type="checkbox" id="div-msr" checked> <span class="sw" style="border-top:4px solid #7b1fa2;height:0;border-radius:0;vertical-align:3px"></span>Itinéraires logistiques (MSR candidats)</label>
-   <label><input type="checkbox" id="div-fz" checked> <span class="sw" style="border-top:3px solid #111;height:0;border-radius:0;vertical-align:3px"></span>Fuseaux de brigade (proposition)</label>
   </div>
-  <div class="row">
-   <label>Fuseaux <select id="divNbF"><option value="2">2</option><option value="3">3</option></select></label>
-   <label>Effort <select id="divSens"><option value="S-N">sud → nord</option><option value="N-S">nord → sud</option></select></label>
-   <label>Limites <select id="divClasse"><option value="chenille">chenillé</option><option value="roue">roue</option><option value="logistique">logistique</option></select></label>
-  </div>
-  <div class="row">
-   <label title="FICTIF, à vérifier ATP 2-01.3 / doctrine FR">Couloir de brigade <input type="number" id="divLB" min="500" max="20000" step="500"> m</label>
-   <label title="FICTIF, à vérifier ATP 2-01.3 / doctrine FR">de division <input type="number" id="divLD" min="1000" max="40000" step="500"> m</label>
-  </div>
-  <div class="small">Seuil d'isolement des goulets à cet échelon : <i>seuil_goulet_pct</i> (paramètres). Autres réglages : clé <i>division</i> des paramètres (JSON).</div>
+  <div class="small">Touchez un fait sur la carte (trait, surface, étiquette ou maille) pour sa fiche. Rayons, seuils et portée : valeurs <b style="color:#c00">FICTIVES</b>.</div>
+  <div class="small">Seuil d'isolement des goulets à cet échelon : <i>seuil_goulet_pct</i> (paramètres).</div>
   <div id="divResume" class="small"></div>
  </div>
 
@@ -289,7 +297,7 @@ body.sheet{--sh:40vh}
  <div id="ptInfo" class="small"></div>
 
  <h2>Coupures d'ouvrages</h2>
- <div class="small">Outil « Infos » : touchez un point de franchissement, puis <b>Détruit</b>, <b>Bloqué</b> ou <b>Dégradé</b>. Recalcul immédiat des goulets, couloirs A→B et zones coupées, sans réseau. Enregistré avec la zone et dans l'export .json.</div>
+ <div class="small">Outil « Infos » : touchez un point de franchissement, puis <b>Détruit</b>, <b>Bloqué</b> ou <b>Dégradé</b>. Recalcul immédiat des goulets, <span class="motAB" data-n="pm">couloirs</span> A→B et zones coupées, sans réseau. Enregistré avec la zone et dans l'export .json.</div>
  <div id="cutList" class="small" style="max-height:320px;overflow:auto"></div>
 
  <h2>Franchissement des cours d'eau sans pont</h2>
@@ -300,7 +308,7 @@ body.sheet{--sh:40vh}
  <h2>Outil (toucher la carte)</h2>
  <div class="toolgrid">
   <button class="sec tool on" data-tool="info">Infos maille / point</button><span></span>
-  <button class="sec tool" data-tool="couloir">Couloir A→B</button><button class="sec" id="clearCl" title="Effacer tous les couloirs">✕ Effacer</button>
+  <button class="sec tool" data-tool="couloir"><span class="motAB" data-n="s">Couloir</span> A→B</button><button class="sec" id="clearCl" title="Effacer tous les couloirs">✕ Effacer</button>
   <button class="sec tool" data-tool="obs">Point d'observation</button><button class="sec" id="clearObs" title="Effacer tous les points d'observation">✕ Effacer</button>
   <button class="sec tool" data-tool="vus">Qui voit ce point ?</button><button class="sec" id="clearVus" title="Effacer tous les points « qui voit »">✕ Effacer</button>
  </div>
@@ -313,7 +321,7 @@ body.sheet{--sh:40vh}
  <button class="sec" id="ficheBtn" style="width:100%">Fiche de synthèse (OAKOC)</button>
  <div class="row"><button class="sec" id="imgBtn" title="Carte affichée, symboles, légende, échelle et cartouche">Carte en image (.png)</button><button class="sec" id="prnBtn" title="Ouvre la carte prête à imprimer ; choisir « Enregistrer au format PDF »">Imprimer / PDF</button></div>
  <div class="row"><button class="sec" id="kmlBtn" style="width:100%" title="Google Earth, Géoportail, QGIS">Export KML (ouvrages, points hauts, couloirs, NO-GO de l'arme affichée)</button></div>
- <div class="kbd"><b>Clavier</b> : 1 à 4 arme · Ctrl+Z annuler · Ctrl+Y rétablir · Échap fermer / annuler le point A · Ctrl+F « Aller à »</div>
+ <div class="kbd"><b>Clavier</b> : <span id="kbdArme">1 à 4</span> arme · Ctrl+Z annuler · Ctrl+Y rétablir · Échap fermer / annuler le point A · Ctrl+F « Aller à »</div>
 
  <h2>Zones enregistrées</h2>
  <div class="row">
@@ -328,10 +336,10 @@ body.sheet{--sh:40vh}
   <div class="small" style="margin:6px 0">
   <b>Couvert</b> : vitesse tout-terrain = moyenne harmonique des vitesses de chaque couvert (vitesse × <i>facteur_*</i>), pondérée par leur surface ; facteur 0 = infranchissable ; ≥ 50 % infranchissable → NO-GO. Sol humide : vitesse × <i>facteur_sol_humide</i>, prairies × <i>facteur_prairie_humide</i>.<br>
   <b>Classe</b> = la plus défavorable entre couvert (vitesse relative vs <i>seuil_GO</i>, <i>seuil_SLOWGO</i>) et pente (<i>pente_GO_max_pct</i>, <i>pente_NOGO_pct</i>). Toucher une maille affiche le détail et le facteur limitant.<br>
-  <b>Déplacements</b> (couloirs A→B, goulets) : pente directionnelle (montée, descente, dévers ; fantassin selon Tobler) ; eau infranchissable hors route ; ruisseaux, autoroutes, voies ferrées, haies et gués = délai en minutes (−1 = impossible).<br>
+  <b>Déplacements</b> (<span class="motAB" data-n="pm">couloirs</span> A→B, goulets) : pente directionnelle (montée, descente, dévers ; fantassin selon Tobler) ; eau infranchissable hors route ; ruisseaux, autoroutes, voies ferrées, haies et gués = délai en minutes (−1 = impossible).<br>
   <b>Routes</b> : graphe séparé, changement de route aux seules jonctions OSM ; pas de sortie sur ponts, tunnels et autoroutes ; bretelles à la vitesse de leur route mère.<br>
   <b>Goulet unique</b> : ouvrage dont la suppression isole au moins <i>seuil_goulet_pct</i> % de la zone pour l'arme.<br>
-  <b>Couloir de mobilité</b> : zone GO d'au moins <i>largeur_couloir_m</i> de large et <i>surface_min_couloir_km2</i> ; <b>axe d'approche</b> : au moins deux couloirs à moins de <i>ecart_max_axe_m</i>.<br>
+  <span id="aideCouloirs"><b>Couloir de mobilité</b> : zone GO d'au moins <i>largeur_couloir_m</i> de large et <i>surface_min_couloir_km2</i> ; <b>axe d'approche</b> : au moins deux couloirs à moins de <i>ecart_max_axe_m</i>.<br></span>
   <b>Intervisibilité</b> : ligne de vue sur le relief + hauteur forfaitaire des forêts et du bâti, courbure terrestre ; points hauts = cellules découvertes qui dominent le plus leurs environs (1 km).<br>
   <b>Sources</b> : voir la clé <i>_sources</i>.</div>
   <textarea id="params"></textarea>
@@ -342,7 +350,7 @@ body.sheet{--sh:40vh}
 <div id="navBar"></div>
 <div id="statusPill"></div>
 <div id="fiche"><div class="box">
- <b>Fiche de synthèse – terrain (OAKOC)</b>
+ <b id="ficheTitre">Fiche de synthèse – terrain (OAKOC)</b>
  <textarea id="ficheTxt" readonly></textarea>
  <div class="row"><button class="sec" id="ficheCopy">Copier</button><button class="sec" id="ficheDl">Télécharger (.txt)</button><button class="sec" id="ficheClose">Fermer</button><span id="ficheMsg" class="small"></span></div>
 </div></div>
@@ -399,7 +407,7 @@ document.addEventListener("keydown", e => {
 });
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const showParams = () => { $("params").value = JSON.stringify(P, null, 1); $("sol").value = P.sol_humide ? "humide" : "sec"; if (typeof majSeuilsEau === "function") majSeuilsEau(); };
+const showParams = () => { $("params").value = JSON.stringify(G && G.echelon === "DIV" ? parametresDocDiv(P) : P, null, 1); $("sol").value = P.sol_humide ? "humide" : "sec"; if (typeof majSeuilsEau === "function") majSeuilsEau(); };
 showParams();
 
 const TERR = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
@@ -501,7 +509,7 @@ CG.quandPret(map, () => {   // et non map.on("load") : voir commun.js
  map.addLayer({id:"ctrv-halo", type:"line", source:"ctrv", layout:{"line-join":"round","line-cap":"round",visibility:"none"}, paint:{"line-color":"#fff","line-opacity":0.85,"line-width":["interpolate",["linear"],["zoom"],10,4.6,14,6.4]}}, "roads-casing");
  map.addLayer({id:"ctrv", type:"line", source:"ctrv", filter:["!=",["get","k"],"axe"], layout:{"line-join":"round",visibility:"none"}, paint:{"line-color":CTRC,"line-width":["interpolate",["linear"],["zoom"],10,2.2,14,3.4]}}, "roads-casing");
  map.addLayer({id:"ctrv-axe", type:"line", source:"ctrv", filter:["==",["get","k"],"axe"], layout:{"line-join":"round",visibility:"none"}, paint:{"line-color":"#c45500","line-width":["interpolate",["linear"],["zoom"],10,2.6,14,3.6],"line-dasharray":[2.5,1.5]}}, "roads-casing");
- ajouterCouchesDiv();   // produits de l'analyse divisionnaire (rendu-terrain.js), sous les points de franchissement
+ ajouterCouchesDiv();   // faits de terrain Division (rendu-terrain.js), sous les points de franchissement
  map.addSource("szf", {type:"geojson", data:FC([])});   // cadre de la sous-zone GTIA choisie sur une zone Division
  map.addLayer({id:"szf", type:"line", source:"szf", paint:{"line-color":"#1565c0","line-width":3,"line-dasharray":[2,1.5]}});
  map.addSource("feats", {type:"geojson", data:FC([])});
@@ -513,6 +521,9 @@ CG.quandPret(map, () => {   // et non map.on("load") : voir commun.js
           "icon-size":["interpolate",["linear"],["zoom"],10,["case",["==",["get","maj"],1],0.85,0.7],14,["case",["==",["get","maj"],1],1.15,1]]}});
  map.addLayer({id:"cuts", type:"circle", source:"feats", filter:["!=",["get","cut"],0],
   paint:{"circle-radius":8,"circle-color":["match",["get","cut"],1,"#111","#ff9800"],"circle-stroke-color":["match",["get","cut"],1,"#ff1744","#fff"],"circle-stroke-width":3}});
+ // étiquettes des faits Division (localités, PH, T…) au-dessus des pictogrammes d'ouvrages, sous les marques de coupure : un pont ne coupe plus
+ // le nom d'une localité, et le clic ouvre ce qui est dessiné dessus (couche vide en GTIA)
+ if (map.getLayer("divp")) map.moveLayer("divp", "cuts");
  map.addSource("hp", {type:"geojson", data:FC([])});
  map.addLayer({id:"hp", type:"circle", source:"hp", layout:{visibility:"none"}, paint:{"circle-radius":6,"circle-color":"#fff","circle-stroke-color":"#222","circle-stroke-width":2.5}});
  map.addSource("op", {type:"geojson", data:FC([])});
@@ -531,7 +542,18 @@ const echelonChoisi = () => $("echelon").value === "DIV" ? "DIV" : "GTIA";
 function majEchelon(){
  const div = echelonChoisi() === "DIV";
  $("sizeRow").style.display = div ? "none" : ""; $("divInfo").style.display = div ? "" : "none";
- updateFrame();
+ updateFrame(); libellesEchelon();
+}
+// libellés qui disent l'échelon choisi (sélecteur, qui suit la zone ouverte) : titre de la page, bandeau de navigation, aide, synthèse, export
+// (échelon GTIA : libellés d'origine)
+function libellesEchelon(){
+ const div = echelonChoisi() === "DIV";
+ document.title = div ? "Analyse terrain Division" : "Analyse terrain GTIA";
+ $("introDiv").style.display = div ? "" : "none"; $("introGtia").style.display = div ? "none" : "";
+ $("ficheBtn").textContent = div ? "Fiche de synthèse (faits)" : "Fiche de synthèse (OAKOC)";
+ $("ficheTitre").textContent = div ? "Fiche de synthèse – terrain Division (faits)" : "Fiche de synthèse – terrain (OAKOC)";
+ $("kmlBtn").textContent = div ? "Export KML (ouvrages, obstacles majeurs, points hauts, NO-GO de l'arme affichée)" : "Export KML (ouvrages, points hauts, couloirs, NO-GO de l'arme affichée)";
+ if (window.NAV && NAV.affichage) NAV.affichage(div ? "DIV" : "GTIA");
 }
 // emprise de la zone à analyser, centrée sur la carte, selon l'échelon
 const cadreZone = c => echelonChoisi() === "DIV" ? bboxDivision(c) : bboxFrom(c, +$("size").value*1000);
@@ -552,11 +574,17 @@ CG.barreCoord(map, ll => { if (!G || BUSY) return ""; const k = cellAt(ll); if (
  return `<b>${ARM_LBL[cls].split(" ")[0]} ${CLS_LBL[c]}</b> · alt. ${Math.round(G.el[k])} m · pente ${Math.round(G.sl[k])} %` + (G.L.foret[k] >= 0.5 ? " · forêt" : G.L.bati[k] >= 0.5 ? " · bâti" : "") + (vc ? ` · vue par ${vc} PH` : ""); });
 $("size").onchange = updateFrame;
 $("echelon").onchange = majEchelon;
+libellesEchelon();   // titre, bandeau et aides selon l'échelon affiché
 
 /* ---------- interface ---------- */
+// mot du tracé A→B (outil « Couloir A→B ») : « itinéraire » à l'échelon Division, « couloir » en GTIA (libellés d'origine)
+// n : "s" singulier, "p" pluriel, "pm" pluriel en minuscules
+const motAB = n => { const d = !!(G && G.echelon === "DIV"), m = n === "s" ? (d ? "Itinéraire" : "Couloir") : (d ? "Itinéraires" : "Couloirs"); return n === "pm" ? m.toLowerCase() : m; };
+const TOOLTXT_AB = "Touchez le point de départ A, puis l'arrivée B : couloir orienté pour l'arme affichée.",
+ TOOLTXT_AB_DIV = "Touchez le point de départ A, puis l'arrivée B : itinéraire le plus rapide pour la classe affichée, et mailles où un trajet reste à moins de la tolérance (tolerance_couloir) de ce temps.";
 const TOOLTXT = {
  info: "Touchez une maille (explication par arme) ou un point (franchissement, point haut).",
- couloir: "Touchez le point de départ A, puis l'arrivée B : couloir orienté pour l'arme affichée.",
+ couloir: "Touchez le point de départ A, puis l'arrivée B : couloir orienté pour l'arme affichée.",   // Division : TOOLTXT_AB_DIV
  obs: "Touchez l'emplacement d'un observateur : zones vues en orange.",
  vus: "Touchez un point (position, itinéraire, ouvrage) : zones d'où un observateur le voit, en magenta.",
  szone: "Touchez le centre de la sous-zone à analyser à l'échelon GTIA (cadre bleu, ramené à l'intérieur de la zone Division), puis « Analyser la sous-zone »."
@@ -636,15 +664,25 @@ map.on("error", e => { if (fondBascule || !e || (e.sourceId !== "ignplan" && e.s
 map.on("click", e => {
  if (!G || occupe()) return;
  if (tool === "info") {
+  // Division : marque de coupure, puis étiquette des faits (dessinée au-dessus des pictogrammes d'ouvrages), puis ouvrage
+  if (estDiv() && G.div && !map.queryRenderedFeatures(e.point, {layers:["cuts"]}).length) {
+   const hp = map.queryRenderedFeatures(e.point, {layers:["divp"].filter(l => map.getLayer(l))});
+   if (hp.length && divPopup(hp[0].properties, e.lngLat)) return;
+  }
   const hit = map.queryRenderedFeatures(e.point, {layers:["cuts","feats","hp"].filter(l => map.getLayer(l))});
-  if (hit.length) return hit[0].layer.id === "hp" ? hpPopup(hit[0].properties.i, e.lngLat) : featPopup(hit[0].properties.i, e.lngLat);
+  if (hit.length) return hit[0].layer.id === "hp" ? (estDiv() && G.div ? new maplibregl.Popup({maxWidth:"340px"}).setLngLat(e.lngLat).setHTML(phHTML(G.div.pointsHauts[hit[0].properties.i])).addTo(map) : hpPopup(hit[0].properties.i, e.lngLat)) : featPopup(hit[0].properties.i, e.lngLat);
+  if (estDiv() && G.div) {   // faits divisionnaires : étiquettes (PH, T, localités, aérodromes, ports, barrages, gares, nœuds…)
+   const hp = map.queryRenderedFeatures(e.point, {layers:["divp"].filter(l => map.getLayer(l))});
+   if (hp.length && divPopup(hp[0].properties, e.lngLat)) return;
+  }
   const he = map.getLayer("rivhit") ? map.queryRenderedFeatures([[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]], {layers:["rivhit"]}) : [];
   if (he.length) return eauPopup(he[0].properties.ri, e.lngLat);
- }
- if (tool === "info" && estDiv() && G.div) {   // produits divisionnaires : étiquettes (K, T, Bde, AA, MSR), puis traits d'axe et de MSR
-  const hp = map.queryRenderedFeatures(e.point, {layers:["divp"].filter(l => map.getLayer(l))});
-  const hl = hp.length ? hp : map.queryRenderedFeatures([[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]], {layers:["divv", "divv-tir"].filter(l => map.getLayer(l))}).filter(f => ["aa", "msr"].includes(f.properties.k));
-  if (hl.length) return divPopup(hl[0].properties, e.lngLat);
+  if (estDiv() && G.div) {   // traits et surfaces divisionnaires (routes, voies ferrées, lignes électriques, côte, crêtes, ouvrages, marais, lagunes…)
+   const box = [[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]], ls = ["divv", "divv-tir", "divv-coupure", "divf", "divf-marais"].filter(l => map.getLayer(l));
+   // limite de compartiment en dernier ; contour d'une emprise de localité après celui d'une agglomération (souvent confondus)
+   const rang = f => f.properties.k === "ct" ? 2 : f.properties.k === "locz" ? 1 : 0;
+   for (const f of map.queryRenderedFeatures(box, {layers:ls}).sort((a, b) => rang(a) - rang(b))) if (divPopup(f.properties, e.lngLat)) return;
+  }
  }
  if (tool === "szone") return szClick(e.lngLat);
  const k = cellAt(e.lngLat); if (k < 0) return;
@@ -733,7 +771,7 @@ function eauPopup(ri, ll){
  const pop = new maplibregl.Popup({maxWidth:"480px", className:"ficheEau"}).setLngLat(ll).setHTML(
   `<b>${esc(desigEau(r))}</b><br><span class="ex">${CG.position([ll.lng, ll.lat])} · ${tronconTxt(r)}</span>
    <hr style="margin:4px 0"><div data-val>${valeursEauTxt(r)}</div>
-   ${tableVerdictsEau(r)}
+   ${tableVerdictsEau(r)}${divCoursEauTxt(ri)}
    <hr style="margin:4px 0"><b>Saisie</b> <span class="ex">(renseignement, reconnaissance génie ; prime sur OSM)</span>
    <div class="row" style="margin-top:4px;flex-wrap:wrap;gap:4px">
     <label>Largeur (m) <input data-l inputmode="decimal" value="${s && s.largeur_m > 0 ? nEau(s.largeur_m) : ""}" placeholder="—"></label>
@@ -876,7 +914,7 @@ function couloirClick(k){
  const r = couloirMask(cl);
  if (!r.ok) { $("toolInfo").textContent = `Aucun trajet praticable pour l'arme ${ARM_LBL[cls].toLowerCase()} entre ces deux points. Touchez un nouveau point A.`; return; }
  snapCtr(); G.couloirs.push(cl); G.cl.push(r); renderCtr(); save();
- $("toolInfo").textContent = `Couloir ${G.couloirs.length} (${ARM_LBL[cls].toLowerCase()}) : meilleur temps ≈ ${fmtT(r.best)}, couloir de ${(r.cnt*G.cell*G.cell/1e6).toFixed(1)} km² (trajets à moins de +${Math.round(P.tolerance_couloir*100)} %). Touchez un nouveau point A.`;
+ $("toolInfo").textContent = `${motAB("s")} ${G.couloirs.length} (${ARM_LBL[cls].toLowerCase()}) : meilleur temps ≈ ${fmtT(r.best)}, ${motAB("pm") === "couloirs" ? "couloir" : "bande des trajets proches"} de ${(r.cnt*G.cell*G.cell/1e6).toFixed(1)} km² (trajets à moins de +${Math.round(P.tolerance_couloir*100)} %). Touchez un nouveau point A.`;
 }
 function obsClick(k){
  snapCtr(); G.obs.push(k); computeObs(); renderCtr(); updateObsPts(); save();
@@ -983,14 +1021,16 @@ $("ficheDl").onclick = () => { CG.telecharger("fiche-oakoc-" + CG.nomFichier(G.n
 function optsImage(){
  const m = $("mode").value, vue = {arme:"GO / SLOW-GO / NO-GO", qpo:"qui passe où", score:"vitesse relative"}[m];
  const leg = [...$("leg").children].map(sp => { const sw = sp.querySelector(".sw"); return [sw ? sw.style.background : "#fff", sp.textContent.trim()]; });
- const L = [["#1e5adc", "Couloirs de mobilité", "lay-corr"], ["#e07800", "Axes d'approche", "lay-axe"], ["#005a46", "Couvert accessible", "lay-cov"], ["#d50000", "Zones coupées", "lay-iso"], ["#6a1b9a", "Couloirs A→B", "lay-cl"], ["#ffd700", "Vu des points hauts", "lay-vue"], ["#ff7800", "Vu de mes points d'observation", "lay-vop"], ["#c80078", "D'où l'on voit mes points", "lay-vus"]];
- for (const [c, t, id] of L) if ($(id).checked && !(estDiv() && (id === "lay-corr" || id === "lay-axe"))) leg.push([c, t]);
- if (estDiv() && G.div) for (const [c, t, id] of [[DIVC.cd, "Couloirs de division", "div-cd"], [DIVC.cb, "Couloirs de brigade", "div-cb"], [DIVC.aa, "Axes d'approche (AA)", "div-aa"], [DIVC.massif, "Obstacles majeurs", "div-ob"],
-  [DIVC.ct, "Compartiments (T)", "div-ct"], [DIVC.zc, "Zones clés candidates (K)", "div-zc"], [DIVC.msr, "MSR candidats", "div-msr"], [DIVC.fz, "Limites de fuseau (Bde)", "div-fz"]]) if ($(id).checked) leg.push([c, t]);
+ const L = [["#1e5adc", "Couloirs de mobilité", "lay-corr"], ["#e07800", "Axes d'approche", "lay-axe"], ["#005a46", "Couvert accessible", "lay-cov"], ["#d50000", "Zones coupées", "lay-iso"], ["#6a1b9a", motAB("p") + " A→B", "lay-cl"], ["#ffd700", "Vu des points hauts", "lay-vue"], ["#ff7800", "Vu de mes points d'observation", "lay-vop"], ["#c80078", "D'où l'on voit mes points", "lay-vus"]];
+ for (const [c, t, id] of L) if ($(id).checked && !(estDiv() && (id === "lay-corr" || id === "lay-axe" || (id === "lay-cl" && !G.cl.some(x => x.ok))))) leg.push([c, t]);   // Division : couloirs A→B seulement s'il y en a
+ if (estDiv() && G.div) for (const [c, t, id] of [["#a6611a", "Teintes hypsométriques", "div-hyp"], [DIVC.ligneCrete, "Lignes de crête", "div-cr"], ["#e31a1c", "Dénivelée locale", "div-cmd"], [DIVC.ph, "Points hauts (PH)", "div-ph"],
+  ["#673ab7", "Vues à longue portée", "div-vl"], [FRANCH.toutes.c, "Cours d'eau par franchissabilité", "div-fr"], [DIVC.cote, "Littoral et zones humides", "div-lit"], [ROUTEC.autoroute.c, "Routes par classe", "div-rt"],
+  [DIVC.fer, "Voies ferrées, gares, triages", "div-fer"], [DIVC.noeud, "Nœuds (branches)", "div-nd"], [DIVC.aero, "Aérodromes", "div-aero"], [DIVC.port, "Ports", "div-port"], [DIVC.barrage, "Barrages, seuils, digues", "div-bar"],
+  [DIVC.ht, "Lignes électriques ≥ 60 kV", "div-ht"], [LOCC[3], "Localités par emprise", "div-loc"], [DIVC.massif, "Obstacles majeurs", "div-ob"], [DIVC.ct, "Compartiments (T)", "div-ct"]]) if ($(id).checked) leg.push([c, t]);
  for (const [k, v] of Object.entries(PT)) if (document.querySelector(`.ptt[value="${k}"]`).checked) leg.push([v.c, v.t]);
- return {titre:`Terrain – ${G.nom} – ${ARM_LBL[cls]} – ${vue}`, fichier:"carte-" + CG.nomFichier(G.nom) + "-" + cls, fond:$("base").selectedOptions[0].textContent, legende:leg,
+ return {titre:`${estDiv() ? "Terrain Division" : "Terrain"} – ${G.nom} – ${ARM_LBL[cls]} – ${vue}`, fichier:"carte-" + CG.nomFichier(G.nom) + "-" + cls, fond:$("base").selectedOptions[0].textContent, legende:leg,
   lignes:[`Sol ${P.sol_humide ? "humide" : "sec"} · zone de ${estDiv() ? `${num(G.n*G.cell/1000)} × ${num(G.ny*G.cell/1000)} km (échelon Division)` : num(G.n*G.cell/1000) + " km"}, maille ${G.cell} m · analyse du ${G.date}` + (G.coupures.length ? ` · ${G.coupures.length} coupure(s) d'ouvrage` : "")
-   + (estDiv() ? " · zones clés, fuseaux et MSR : propositions à juger ; largeurs de couloir fictives" : "")]};
+   + (estDiv() ? " · faits de terrain seulement ; seuils de description fictifs" : "")]};
 }
 $("imgBtn").onclick = () => { if (!G) return status("Analysez ou chargez d'abord une zone.", true); CG.exporterImage(map, optsImage()).then(() => status("Image enregistrée dans les téléchargements.")); };
 $("prnBtn").onclick = () => { if (!G) return status("Analysez ou chargez d'abord une zone.", true); CG.imprimer(map, optsImage()); };
@@ -1007,13 +1047,13 @@ $("kmlBtn").onclick = () => {
   {nom:"Points d'observation", items:G.obs.map((o, i) => it("Obs " + (i + 1), `${CG.mgrs(...cellLL(o))}\nVoit ${num(G.obsPct[i])} % de la zone`, {pt:cellLL(o)}, "#ff7800"))},
   {nom:"Points « qui voit »", items:G.vus.map((o, i) => it("Point " + (i + 1), `${CG.mgrs(...cellLL(o))}\nVisible depuis ${num(G.vusInfo[i].pct)} % de la zone`, {pt:cellLL(o)}, "#c80078"))},
   {nom:"NO-GO – " + a, items:polys(no, "NO-GO " + a.toLowerCase(), "Mailles NO-GO (couvert ou pente) pour l'arme " + a.toLowerCase() + ", hors eau", "#c8282d", 0.35)},
-  {nom:"Couloirs de mobilité – " + a, items:polys(G.corr[cls], "Couloirs " + a.toLowerCase(), `Zones GO d'au moins ${P.largeur_couloir_m} m de large`, "#1e5adc", 0.3)},
-  {nom:"Axes d'approche – " + a, items:polys(G.axm[cls], "Axes " + a.toLowerCase(), `Au moins deux couloirs à moins de ${P.ecart_max_axe_m} m`, "#e07800", 0.25)},
+  ...estDiv() ? [] : [{nom:"Couloirs de mobilité – " + a, items:polys(G.corr[cls], "Couloirs " + a.toLowerCase(), `Zones GO d'au moins ${P.largeur_couloir_m} m de large`, "#1e5adc", 0.3)},
+  {nom:"Axes d'approche – " + a, items:polys(G.axm[cls], "Axes " + a.toLowerCase(), `Au moins deux couloirs à moins de ${P.ecart_max_axe_m} m`, "#e07800", 0.25)}],   // déductions : GTIA seulement
   {nom:"Zones coupées – " + a, items:G.isoPct[cls] > 0 ? polys(G.iso[cls], "Zones coupées " + a.toLowerCase(), "Coupées du reste de la zone par les coupures d'ouvrages", "#d50000", 0.4) : []},
-  {nom:"Couloirs A→B", items:G.couloirs.flatMap((c, i) => G.cl[i].ok ? polys(G.cl[i].m, `Couloir ${i + 1} (${ARM_LBL[c.k].toLowerCase()})`, `Meilleur temps ≈ ${fmtT(G.cl[i].best)}`, "#6a1b9a", 0.3) : [])}
+  {nom:motAB("p") + " A→B", items:G.couloirs.flatMap((c, i) => G.cl[i].ok ? polys(G.cl[i].m, `${motAB("s")} ${i + 1} (${ARM_LBL[c.k].toLowerCase()})`, `Meilleur temps ≈ ${fmtT(G.cl[i].best)}`, "#6a1b9a", 0.3) : [])}
  ];
- if (estDiv() && G.div) D.push(...kmlDiv(it, polys, a));   // produits de l'analyse divisionnaire (propositions, valeurs fictives)
- CG.telecharger("terrain-" + CG.nomFichier(G.nom) + "-" + cls + ".kml", CG.kml(`Terrain – ${G.nom} – ${a}`, D, "Outil terrain GTIA, démonstrateur, seuils fictifs. Polygones = mailles de " + G.cell + " m regroupées."), "application/vnd.google-earth.kml+xml");
+ if (estDiv() && G.div) D.push(...kmlDiv(it, polys));   // faits de terrain Division (seuils de description fictifs)
+ CG.telecharger("terrain-" + CG.nomFichier(G.nom) + "-" + cls + ".kml", CG.kml(`${estDiv() ? "Terrain Division" : "Terrain"} – ${G.nom} – ${a}`, D, (estDiv() ? "Outil terrain, échelon Division (faits de terrain seulement)" : "Outil terrain GTIA") + ", démonstrateur, seuils fictifs. Polygones = mailles de " + G.cell + " m regroupées."), "application/vnd.google-earth.kml+xml");
  status("KML enregistré dans les téléchargements (arme " + a.toLowerCase() + ").");
 };
 $("ficheCopy").onclick = async () => {
@@ -1021,13 +1061,13 @@ $("ficheCopy").onclick = async () => {
  catch(e) { $("ficheTxt").select(); document.execCommand("copy"); $("ficheMsg").textContent = "Texte sélectionné et copié."; }
 };
 
-/* ---------- échelon Division : analyse divisionnaire (analyse-division.js), panneau, sous-zone GTIA ---------- */
-// recalcul des produits divisionnaires (après ouverture, paramètres, sol, coupures, saisies de cours d'eau) ; rien sur une zone GTIA
+/* ---------- échelon Division : faits de terrain (analyse-division.js), panneau, sous-zone GTIA ---------- */
+// recalcul des faits divisionnaires (après ouverture, paramètres, sol, coupures, saisies de cours d'eau) ; rien sur une zone GTIA
 async function majDiv(){
  if (!G) return;
  if (G.echelon !== "DIV") { G.div = null; majPanneauDiv(); renderDiv(); return; }
  AD.completer(P);
- await calculer(AD.analyseEtapes(), "Analyse divisionnaire");
+ await calculer(AD.analyseEtapes(), "Faits de terrain Division");
  majPanneauDiv(); renderDiv();
 }
 const majDivSi = () => G && G.echelon === "DIV" ? majDiv() : null;
@@ -1038,61 +1078,161 @@ function majClasses(){
  document.querySelectorAll("#chips [data-k]").forEach(b => b.style.display = AR.includes(b.dataset.k) ? "" : "none");
  if (!AR.includes(cls)) { const r = document.querySelector('input[name=cls][value="chenille"]'); r.checked = true; cls = "chenille"; }
  $("armRow").title = AR.length === 3 ? "Touches 1 à 3" : "Touches 1 à 4";
+ $("kbdArme").textContent = AR.length === 3 ? "1 à 3" : "1 à 4";
 }
 let DIV_OP = null;   // zone Division pour laquelle l'opacité du fond a déjà été réglée
 function majPanneauDiv(){
  const div = estDiv();
  for (const id of ["divH", "divBox", "szLigne"]) $(id).style.display = div ? "" : "none";
- for (const id of ["lay-corr", "lay-axe"]) $(id).closest("label").style.display = div ? "none" : "";   // remplacés par les couloirs et axes divisionnaires
+ // déductions tactiques du moteur (couloirs de mobilité, axes d'approche) : jamais affichées à l'échelon Division (faits seulement)
+ for (const id of ["lay-corr", "lay-axe"]) $(id).closest("label").style.display = div ? "none" : "";
+ $("aideCouloirs").style.display = div ? "none" : "";   // aide du modèle : définition des couloirs de mobilité et des axes d'approche (GTIA seulement)
+ // tracé A→B entre deux points posés par l'utilisateur : « itinéraire » en Division (le mot « couloir » y désigne une déduction tactique)
+ document.querySelectorAll(".motAB").forEach(e => e.textContent = motAB(e.dataset.n));
+ $("clearCl").title = div ? "Effacer tous les itinéraires A→B" : "Effacer tous les couloirs";
+ TOOLTXT.couloir = div ? TOOLTXT_AB_DIV : TOOLTXT_AB; if (tool === "couloir") $("toolInfo").textContent = TOOLTXT.couloir;
+ libellesEchelon();
  if (!div) { if (tool === "szone") document.querySelector('.tool[data-tool="info"]').click(); return; }
- // fond de mobilité plus transparent sur une zone de 120 km (une fois par zone ; le curseur reste libre)
- if (DIV_OP !== G.id) { DIV_OP = G.id; if (+$("op").value >= 0.7) { $("op").value = "0.5"; $("op").oninput(); } }
- const R = AD.parametres(P);
- $("divNbF").value = String(R.nb_fuseaux); $("divSens").value = R.sens_effort; $("divClasse").value = R.classe_reference;
- $("divLB").value = R.largeur_couloir_brigade_m; $("divLD").value = R.largeur_couloir_division_m;
+ // fond de mobilité à 120 km : GO presque transparent, SLOW-GO et NO-GO accentués (rendu-terrain.js) ; opacité réglée une fois par zone
+ if (DIV_OP !== G.id) { DIV_OP = G.id; if (+$("op").value !== 0.8) { $("op").value = "0.8"; $("op").oninput(); } }
+ if (P.division) $("divPortee").value = Math.round(AD.parametres(P).portee_vue_longue_m/1000);
  majResumeDiv();
 }
+// portée des vues à longue portée (km) : réglage division.portee_vue_longue_m (défaut FICTIF), recalcul des faits
+$("divPortee").onchange = async () => {
+ if (!estDiv() || occupe()) return;
+ const km = +String($("divPortee").value).replace(",", "."), [lo, hi] = AD.BORNES.portee_vue_longue_m;
+ if (!(km*1000 >= lo && km*1000 <= hi)) { $("divPortee").value = Math.round(AD.parametres(P).portee_vue_longue_m/1000); return status(`Portée refusée : entre ${lo/1000} et ${hi/1000} km.`, true); }
+ AD.completer(P); P.division.portee_vue_longue_m = Math.round(km*1000); showParams();
+ if (!$("div-vl").checked) $("div-vl").checked = true;
+ await majDiv(); save(); status(`Vues à longue portée recalculées : ${km} km.`);
+};
 function majResumeDiv(){
  const el = $("divResume"); if (!estDiv() || !G.div) { el.textContent = ""; return; }
- const D = G.div, A = D.parArme[cls], O = D.obstacles;
- el.innerHTML = `<b>${esc(ARM_LBL[cls])}</b> : ${A.cd.zs.length} couloir(s) de division, ${A.cb.zs.length} de brigade, ${A.axes.length} axe(s) d'approche.<br>`
-  + `${O.coupures.filter(c => c.majeure).length} coupure(s) humide(s) majeure(s), ${O.massifs.length} massif(s), ${O.agglos.length} agglomération(s), ${O.cretes.length} ligne(s) de hauteurs ; ${D.compartiments.liste.length} compartiment(s).<br>`
-  + `${D.zonesCles.length} zone(s) clé(s) candidate(s) ; ${D.fuseaux.liste.length} fuseaux (équilibre ${num(D.fuseaux.equilibre*100)} % en GO ${esc(ARM_LBL[D.fuseaux.classe].split(" ")[0].toLowerCase())}) ; ${D.msr.filter(m => m.ok).length} MSR candidat(s). Calcul ${num(D.ms/1000, 1)} s.`;
+ const D = G.div, O = D.obstacles;
+ el.innerHTML = `${O.coupures.length} coupure(s) humide(s) (dont ${O.coupures.filter(c => c.majeure).length} pour toutes les classes), ${O.plans.length} plan(s) d'eau, ${O.massifs.length} massif(s), ${O.agglos.length} agglomération(s), ${O.cretes.length} ligne(s) de hauteurs ; `
+  + `${D.compartiments.liste.length} compartiment(s) ; ${D.pointsHauts.length} point(s) haut(s) ; `
+  + (D.reseaux ? `${D.relief.cretes.length} ligne(s) de crête, ${D.localites.liste.length} localité(s), ${D.reseaux.noeuds.length} nœud(s) routier(s), ${D.reseaux.fer.gares.length} gare(s), ${D.infra.aerodromes.length} aérodrome(s), ${D.infra.ports.length} port(s), ${D.infra.ouvrages.length} barrage(s), seuil(s) ou digue(s), ${D.infra.lignes.length} ligne(s) électrique(s), ${D.littoral.marais.length} zone(s) humide(s). ` : "")
+  + (G.objets ? "" : "<b>Zone analysée avant l'ajout des objets complémentaires (gares, aérodromes, ports, barrages, lignes électriques, localités, côte) : réanalyser la zone pour les obtenir.</b> ")
+  + `Calcul ${num(D.ms/1000, 1)} s.`;
 }
-// réglages divisionnaires du panneau → P.division, puis recalcul des seuls produits divisionnaires (le moteur n'est pas relancé)
-const LBL_REGLAGE_DIV = {nb_fuseaux:"nombre de fuseaux", sens_effort:"sens de l'effort", classe_reference:"classe des limites de fuseau",
- largeur_couloir_brigade_m:"largeur des couloirs de brigade", largeur_couloir_division_m:"largeur des couloirs de division"};
-function changerDiv(cle, val){
- if (!estDiv() || occupe()) { majPanneauDiv(); return; }
- AD.completer(P); P.division[cle] = val; AD.completer(P); showParams();
- majDiv().then(() => { save(); status("Analyse divisionnaire recalculée (" + (LBL_REGLAGE_DIV[cle] || cle) + ")."); });
-}
-$("divNbF").onchange = e => changerDiv("nb_fuseaux", +e.target.value);
-$("divSens").onchange = e => changerDiv("sens_effort", e.target.value);
-$("divClasse").onchange = e => changerDiv("classe_reference", e.target.value);
-for (const [id, cle] of [["divLB", "largeur_couloir_brigade_m"], ["divLD", "largeur_couloir_division_m"]]) $(id).onchange = e => {
- const v = lireNombre(e.target.value); if (!(v >= 500 && v <= 40000)) { status("Largeur refusée : entre 500 et 40 000 m.", true); majPanneauDiv(); return; } changerDiv(cle, Math.round(v)); };
 document.querySelectorAll("#divBox input[type=checkbox]").forEach(c => c.onchange = renderDiv);
-// fiche d'un produit divisionnaire touché sur la carte
+// fiche d'un fait divisionnaire touché sur la carte (étiquette, trait ou surface) ; renvoie vrai si une fiche a été ouverte
 function divPopup(pr, ll){
- const D = G.div, A = D.parArme[cls], AR = armes(), lb = k => ARM_LBL[k].split(" ")[0].toLowerCase(), i = +pr.i;
- const pos = (lon, lat) => { const [x, y] = AD.posKm(lon, lat); return `x ${num(x)} km, y ${num(y)} km · ${CG.mgrs(lon, lat)}`; };
+ const D = G.div, AR = armes(), lb = k => ARM_LBL[k].split(" ")[0].toLowerCase(), i = +pr.i, IF = D.infra, RS = D.reseaux, LT = D.littoral;
+ const pos = (lon, lat) => { const [x, y] = AD.posKm(lon, lat); return `<span class="ex">x ${num(x)} km, y ${num(y)} km · ${CG.mgrs(lon, lat)}</span>`; };
+ const fict = t => `<br><span class="ex">${t}</span>`;
  let h = "";
- if (pr.k === "zc") { const z = D.zonesCles[i]; h = `<b>${z.nom} – zone clé CANDIDATE</b><br><span class="ex">${pos(z.lon, z.lat)}</span><br>${esc(z.pourquoi)}.<hr style="margin:4px 0"><span class="ex">Proposition de l'outil, à juger par l'analyste (le contrôle de ce point donne-t-il un avantage marqué ?).</span>`; }
- else if (pr.k === "ct") { const t = D.compartiments.liste[i]; h = `<b>Compartiment ${t.nom}</b><br>${num(t.area)} km², ≈ ${num(t.len)} × ${num(t.wid, 1)} km, orienté ${t.axe} (<b>${t.genre}</b> par rapport à l'effort)<br>GO : ${AR.map(k => `${lb(k)} ${num(t.go[k])} %`).join(", ")}<br><span class="ex">Limité par les coupures humides majeures, plans d'eau, massifs et lignes de hauteurs.</span>`; }
- else if (pr.k === "fz") { const f = D.fuseaux.liste[i]; h = `<b>Fuseau ${esc(f.nom)} – proposition</b><br>Largeur moyenne ${num(f.largeur_km, 1)} km, ${num(f.area)} km²<br>GO : ${AR.map(k => `${lb(k)} ${num(f.go_km2[k])} km²`).join(", ")}<br>Couloirs (${lb(D.fuseaux.classe)}) : division ${num(f.couloirs_div_km2)} km², brigade ${num(f.couloirs_bde_km2)} km² · axes : ${f.axes.join(", ") || "aucun"}<br><span class="ex">Limites tracées sur le terrain le moins favorable au mouvement, largeurs équilibrées (équilibre ${num(D.fuseaux.equilibre*100)} %). À juger par l'analyste.</span>`; }
- else if (pr.k === "msr") { const m = D.msr[i]; h = `<b>${m.nom} – MSR candidat (${esc(m.fuseau)})</b><br>≈ ${num(m.km)} km, ${fmtT(m.temps_h)} pour la logistique, ${num(m.part_route*100)} % sur route`
-  + (m.ponts.length ? `<br>Ponts : ${m.ponts.map(f => esc(G.feats[f].nm || "pont")).join(", ")}` : "") + (m.goulets.length ? `<br><b style="color:#c00">${m.goulets.length} goulet(s) unique(s) sur l'itinéraire</b>` : "") + (m.hors_fuseau > 0.1 ? `<br>Sort du fuseau sur ${num(m.hors_fuseau*100)} % du tracé` : "") + `<br><span class="ex">Itinéraire le plus rapide de l'arrière vers l'avant du fuseau pour la logistique (routes privilégiées). Proposition à juger.</span>`; }
- else if (pr.k === "aa") { const a = A.axes[i]; h = `<b>${a.nom} – axe d'approche (${a.niveau}), ${esc(ARM_LBL[cls])}</b><br>≈ ${num(a.km)} km, dont ${num(a.km_route)} km sur route ; dans les couloirs de division ${num(a.part_couloir_div*100)} %, de brigade ${num(a.part_couloir_bde*100)} %`
-  + (a.ponts.length ? `<br>Franchit : ${a.ponts.map(f => esc(G.feats[f].nm || "pont")).join(", ")}` : "") + (a.goulets.length ? `<br><b style="color:#c00">Passe par un goulet unique</b>` : "") + `<br><span class="ex">Meilleur itinéraire de l'arrière vers l'avant depuis un tronçon de ${num(D.R.pas_depart_axes_m/1000)} km du bord arrière (routes ralenties à 70 % du tout-terrain).</span>`; }
- if (h) new maplibregl.Popup({maxWidth:"340px"}).setLngLat(ll).setHTML(h).addTo(map);
+ switch (pr.k) {
+  case "ct": { const t = D.compartiments.liste[i]; if (!t) break; h = `<b>Compartiment ${t.nom}</b><br>${num(t.area)} km², ≈ ${num(t.len)} × ${num(t.wid, 1)} km, grand axe ${t.axe}<br>GO : ${AR.map(k => `${lb(k)} ${num(t.go[k])} %`).join(", ")}<br><span class="ex">Limité par les coupures humides pour toutes les classes, les plans d'eau, les massifs et les lignes de hauteurs.</span>`; break; }
+  case "ph": h = phHTML(D.pointsHauts[i]); break;
+  case "loc": { const x = D.localites.liste[i]; h = `<b>${esc(x.nom || "Localité sans nom")}</b>${x.place ? ` <span class="ex">(${{city:"ville", town:"ville moyenne", village:"village"}[x.place] || x.place} dans OpenStreetMap${x.population ? ", " + num(x.population) + " hab." : ""})</span>` : ""}<br>${pos(x.lon, x.lat)}<br>Emprise bâtie d'un seul tenant : ${num(x.area, 2)} km² (classe ${AD.libelleClasseLoc(x.classe, D.localites.classes)})`
+   + (x.autres.length ? `<br>Autres lieux dans cette emprise : ${x.autres.map(esc).join(", ")}` : "") + fict(`Mailles de 500 m bâties à 50 % au moins ; limites des classes fictives (division.classes_localites_km2).`); break; }
+  case "aero": case "piste": { const a = IF.aerodromes[i]; h = `<b>${a.nom}${a.nm ? " – " + esc(a.nm) : ""}</b>${a.militaire ? " (militaire)" : ""}<br>${pos(a.lon, a.lat)}<br>`
+   + (a.pistes.length ? a.pistes.map(p => `Piste ${esc(p.ref || "sans nom")} : ${num(p.longueur_m)} m${p.largeur_m ? " × " + num(p.largeur_m) + " m" : ""}, ${p.revetement}${p.surface ? " (" + esc(p.surface) + ")" : ""}`).join("<br>") : "Piste non cartographiée dans OpenStreetMap")
+   + fict(`Longueur mesurée sur le tracé OpenStreetMap ; ni résistance de chaussée, ni équipements.`); break; }
+  case "port": { const p = IF.ports[i]; h = `<b>${p.nom}${p.nm ? " – " + esc(p.nm) : ""}</b><br>${pos(p.lon, p.lat)}<br>Port (harbour ou landuse=port dans OpenStreetMap)` + fict(`Ni tirant d'eau, ni quais, ni capacités : absents des données.`); break; }
+  case "ouv": { const o = IF.ouvrages[i], T = {barrage:"Barrage", seuil:"Seuil", digue:"Digue"}[o.t];
+   h = `<b>${T}${o.nm ? " « " + esc(o.nm) + " »" : ""}</b><br>${pos(o.lon, o.lat)}<br>${o.hauteur_m ? "Hauteur " + num(o.hauteur_m) + " m · " : ""}${o.longueur_m ? "longueur " + num(o.longueur_m) + " m" : ""}`;
+   if (o.aval) h += o.aval.cote_m == null ? `<br>${o.aval.origine}` : `<br>Cote du plan d'eau ≈ ${Math.round(o.aval.cote_m)} m (${o.aval.origine})<br><b>Terrain plus bas que cette cote relié à l'aval</b> (≤ ${num(D.R.distance_aval_barrage_m/1000)} km) : ${num(o.aval.area_km2, 1)} km², jusqu'à ${Math.round(o.aval.alt_min)} m`
+    + fict(`APPROXIMATIF : relief au pas de 250 m, sans volume, débit ni temps d'arrivée. Ce n'est pas une zone d'inondation calculée. Distance fictive (division.distance_aval_barrage_m).`);
+   break; }
+  case "ht": { const l = IF.lignes[i]; h = `<b>Ligne électrique ${num(l.kv)} kV</b>${l.nm ? "<br>" + esc(l.nm) : ""}<br>${num(l.km, 1)} km dans la zone`; break; }
+  case "fer": { const l = (G.objets.fer || [])[i]; h = `<b>Voie ferrée</b>${l.nm ? "<br>" + esc(l.nm) : ""}<br>${l.electrifiee ? "Électrifiée" : "Non électrifiée (ou non renseignée)"}${l.usage ? " · usage " + esc(l.usage) : ""}<br><span class="ex">Réseau ferré de la zone : ${num(RS.fer.km)} km, ${RS.fer.gares.length} gare(s), ${RS.fer.triages.length} triage(s).</span>`; break; }
+  case "gare": { const g = RS.fer.gares[i]; h = `<b>${esc(g.nm || "Gare sans nom")}</b><br>${pos(g.lon, g.lat)}`; break; }
+  case "triage": { const t = RS.fer.triages[i]; h = `<b>${esc(t.nm || "Triage")}</b><br>${pos(t.lon, t.lat)}${t.voies ? `<br>${t.voies} voie(s) de triage, ${num(t.longueur_m/1000, 1)} km de voies` : ""}`; break; }
+  case "nr": { const x = RS.noeuds[i]; h = `<b>Nœud routier ${x.nom}</b><br>${pos(x.lon, x.lat)}<br>${x.branches} branches${x.voies.length ? " · " + x.voies.map(esc).join(", ") : ""}` + fict(`Branches = tronçons qui sortent d'un cercle de ${num(D.R.rayon_noeud_m)} m (rayon fictif, division.rayon_noeud_m).`); break; }
+  case "nf": { const x = RS.fer.noeuds[i]; h = `<b>Nœud ferroviaire ${x.nom}</b><br>${pos(x.lon, x.lat)}<br>${x.branches} branches` + fict(`Voies principales qui sortent d'un cercle de 500 m (rayon fictif).`); break; }
+  case "emb": { const x = LT.embouchures[i]; h = `<b>${x.delta ? "Delta" : "Embouchure"} – ${esc(x.nom)}</b><br>${pos(x.lon, x.lat)}<br>${x.bras} bras atteignant la mer`; break; }
+  case "marais": { const m = LT.marais[i]; h = `<b>Zone humide : ${esc(m.type)}</b>${m.nm ? "<br>" + esc(m.nm) : ""}<br>${num(m.area, 1)} km²` + fict(`Surface du contour OpenStreetMap ; la couche « marais » joue sur la mobilité.`); break; }
+  case "lagune": { const m = LT.lagunes[i]; h = `<b>Lagune</b>${m.nm ? "<br>" + esc(m.nm) : ""}<br>${num(m.area, 1)} km²`; break; }
+  case "cote": h = `<b>Trait de côte</b><br>${num(LT.cote_km, 1)} km dans la zone ; mer ${num(LT.mer_km2, 1)} km²`; break;
+  case "ligneCrete": { const c = D.relief.cretes[i]; h = `<b>Ligne de crête ${c.nom}</b><br>≈ ${num(c.len, 1)} km, culmine à ${Math.round(c.alt_max)} m, altitude moyenne ${Math.round(c.alt_moy)} m` + fict(`Mailles qui dépassent d'au moins ${D.R.creux_min_crete_m} m la moyenne des mailles à 1 km de part et d'autre (seuil fictif).`); break; }
+  case "route": h = `<b>${esc(AD.CLASSES_ROUTE.find(x => x.k === pr.rc).t)}</b>${pr.nm ? "<br>" + esc(pr.nm) : ""}<br><span class="ex">${D.reseaux.routes.map(r => `${r.t.toLowerCase()} ${num(r.km)} km`).join(" · ")}</span>`; break;
+  case "coupure": { const ce = D.coursEau[i]; if (ce) h = coursEauHTML(ce); break; }
+  // contours sans indice (tracés d'après un masque) : objet retrouvé par la maille touchée, à deux mailles près (clic sur le contour)
+  case "massif": case "agglo": case "plan": case "crete": { const q = objetSous(LISTES_OB[pr.k](D), ll); if (q >= 0) h = obstacleHTML(pr.k, q); break; }
+  case "aval": { const q = objetSous(IF.ouvrages.map(o => o.aval ? o.aval.cells : []), ll); if (q >= 0) return divPopup({k:"ouv", i:q}, ll); break; }
+  case "locz": { const q = objetSous(D.localites.liste.map(x => x.cells), ll); if (q >= 0) return divPopup({k:"loc", i:q}, ll); break; }
+ }
+ if (!h) return false;
+ new maplibregl.Popup({maxWidth:"360px"}).setLngLat(ll).setHTML(h).addTo(map);
+ return true;
 }
-// lignes ajoutées à la fiche d'une maille (zone Division) : fuseau, compartiment, obstacle majeur
+// obstacles majeurs (échelon Division) : listes de l'analyse, par type de contour (k des traits de rendu-terrain.js)
+const LISTES_OB = {massif:D => D.obstacles.massifs.map(x => x.cells), agglo:D => D.obstacles.agglos.map(x => x.cells), plan:D => D.obstacles.plans.map(x => x.cells), crete:D => D.obstacles.cretes.map(x => x.cells)};
+// indice de l'objet dont les mailles (listes) contiennent la maille touchée, ou une maille à moins de deux mailles (contour) ; -1 sinon
+function objetSous(listes, ll){
+ const k = cellAt(ll); if (k < 0) return -1;
+ const n = G.n, i0 = k % n, j0 = (k/n) | 0;
+ for (let r = 0; r <= 2; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+  if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+  const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= n || j >= G.ny) continue;
+  const c = j*n + i, q = listes.findIndex(cs => cs && cs.includes(c)); if (q >= 0) return q; }
+ return -1;
+}
+// fiche d'un obstacle majeur (massif, agglomération, plan d'eau, ligne de hauteurs) : faits mesurés, seuils fictifs rappelés
+function obstacleHTML(t, q){
+ const D = G.div, O = D.obstacles, R = D.R, lb = k => ARM_LBL[k].split(" ")[0].toLowerCase();
+ const pos = o => { const [px, py] = AD.posKm(o.lon, o.lat); return `<span class="ex">centre : x ${num(px)} km, y ${num(py)} km · ${CG.mgrs(o.lon, o.lat)}</span>`; };
+ const fict = t => `<br><span class="ex">${t}</span>`;
+ if (t === "massif") { const m = O.massifs[q]; return `<b>Massif ${m.nature}</b> (obstacle majeur)<br>${pos(m)}<br>${num(m.area)} km², ≈ ${num(m.len)} × ${num(m.wid, 1)} km, grand axe ${m.axe}<br>Pente moyenne ${Math.round(m.pente_moy)} %<br>NO-GO : ${m.classes.map(([k, f]) => `${lb(k)} ${num(f*100)} %`).join(", ")}`
+  + fict(`Mailles NO-GO pour la roue (couvert ou pente), hors bâti, d'un seul tenant, d'au moins ${num(R.surface_min_massif_km2)} km² (seuil fictif, division.surface_min_massif_km2).`); }
+ if (t === "agglo") { const a = O.agglos[q], noms = D.localites ? D.localites.liste.filter(l => l.cells.some(c => a.cells.includes(c))).map(l => l.nom).filter(Boolean) : [];
+  return `<b>Agglomération</b> (obstacle majeur)${noms.length ? "<br>" + noms.slice(0, 6).map(esc).join(", ") : ""}<br>${pos(a)}<br>${num(a.area, 1)} km², ≈ ${num(a.len, 1)} × ${num(a.wid, 1)} km, grand axe ${a.axe}`
+  + fict(`Mailles bâties à 50 % au moins, d'un seul tenant, d'au moins ${num(R.surface_min_agglomeration_km2)} km² (seuil fictif, division.surface_min_agglomeration_km2).`); }
+ if (t === "plan") { const p = O.plans[q]; return `<b>Plan d'eau</b> (obstacle majeur)<br>${pos(p)}<br>${num(p.area, 1)} km², ≈ ${num(p.len, 1)} × ${num(p.wid, 1)} km, grand axe ${p.axe}`
+  + fict(`Mailles en eau à 50 % au moins, hors mer, d'au moins ${num(R.surface_min_plan_eau_km2)} km² (seuil fictif, division.surface_min_plan_eau_km2).`); }
+ if (t === "crete") { const c = O.cretes[q]; return `<b>Ligne de hauteurs</b> (obstacle majeur)<br>${pos(c)}<br>≈ ${num(c.len)} km, orientée ${c.axe}, culmine à ${Math.round(c.alt_max)} m<br>En moyenne ${Math.round(c.commandement_m)} m au-dessus de l'altitude moyenne dans un rayon de ${num(R.rayon_ligne_hauteurs_m/1000, 1)} km`
+  + fict(`Mailles d'au moins ${num(R.denivele_ligne_hauteurs_m)} m au-dessus de leurs environs, au sommet d'un profil, d'un seul tenant, allongées, d'au moins ${num(R.longueur_min_ligne_hauteurs_km)} km (seuils fictifs, division.*).`); }
+ return "";
+}
+// rappel court d'un obstacle majeur dans la fiche d'une maille
+function obstacleCourt(o, k){
+ const D = G.div, O = D.obstacles, t = {3:"plan", 4:"massif", 5:"agglo", 6:"crete"}[o]; if (!t) return "";
+ const L = LISTES_OB[t](D), q = L.findIndex(cs => cs.includes(k)); if (q < 0) return "";
+ if (t === "massif") { const m = O.massifs[q]; return ` ${m.nature} de ${num(m.area)} km², ≈ ${num(m.len)} × ${num(m.wid, 1)} km`; }
+ if (t === "agglo") return ` de ${num(O.agglos[q].area, 1)} km²`;
+ if (t === "plan") return ` de ${num(O.plans[q].area, 1)} km²`;
+ const c = O.cretes[q]; return ` ≈ ${num(c.len)} km, culmine à ${Math.round(c.alt_max)} m`;
+}
+// cours d'eau (échelon Division) : classes bloquées sans pont, ponts, gués, barrages et seuils
+function coursEauHTML(ce){
+ const lb = k => ARM_LBL[k].split(" ")[0].toLowerCase(), ouv = (G.objets && G.objets.ouvrages_eau) || [];
+ const desF = f => { const F = G.feats[f], e = G.coupe && G.coupe[f]; return `${esc(F.nm || typeLabel(F))}${e === 1 ? " (détruit ou bloqué)" : e === 2 ? " (dégradé)" : ""}`; };
+ return `<b>${esc(ce.nom)}</b> · ${num(ce.km, 1)} km dans la zone<br>Largeur ${num(ce.largeur_m)} m, profondeur ${num(ce.profondeur_m, 1)} m<br>`
+  + (ce.bloque.length ? `<b>Sans pont, ne passent pas :</b> ${ce.bloque.map(lb).join(", ")}` : "Franchissable sans pont par toutes les classes")
+  + `<br>Ponts (${ce.ponts.length}) : ${ce.ponts.map(desF).join(", ") || "aucun"}<br>Gués (${ce.gues.length}) : ${ce.gues.map(desF).join(", ") || "aucun"}`
+  + `<br>Barrages et seuils (${ce.barrages.length}) : ${ce.barrages.map(q => ouv[q]).map(o => `${o.t}${o.nm ? " « " + esc(o.nm) + " »" : ""}`).join(", ") || "aucun"}`;
+}
+// inventaire du cours d'eau d'un tronçon, ajouté à la fiche du tronçon (échelon Division)
+function divCoursEauTxt(ri){
+ if (!estDiv() || !G.div || !G.div.coursEau) return "";
+ const ce = G.div.coursEau.find(c => c.troncons.includes(ri)); return ce ? `<hr style="margin:4px 0"><div class="ex">${coursEauHTML(ce)}</div>` : "";
+}
+// fiche d'un point haut à l'échelon Division : altitude, proéminence, dénivelée, vue
+function phHTML(h){
+ const R = G.div.R, [x, y] = AD.posKm(h.lon, h.lat);
+ return `<b>${h.nom} – point haut</b><br><span class="ex">x ${num(x)} km, y ${num(y)} km · ${CG.mgrs(h.lon, h.lat)}</span><br>Altitude ${Math.round(h.alt)} m`
+  + (h.proeminence_m == null ? `<br>Sur un versant ou un replat : pas de sommet propre (sommet atteint en montant : ${Math.round(h.alt_sommet)} m, à ${num(h.dist_sommet_m/1000, 1)} km)`
+   : `<br>Proéminence ${Math.round(h.proeminence_m)} m (sommet à ${Math.round(h.alt_sommet)} m${h.dist_sommet_m > G.cell ? `, à ${num(h.dist_sommet_m/1000, 1)} km` : ""} ; col le plus haut vers un terrain plus élevé à ${Math.round(h.col_m)} m)`)
+  + `<br>Dénivelée ${Math.round(h.denivelee_m)} m au-dessus du point le plus bas dans un rayon de ${num(R.rayon_denivelee_m/1000, 1)} km ; ${Math.round(h.domine_1km_m)} m au-dessus de l'altitude moyenne dans un rayon de 1 km`
+  + `<br>Voit ${num(h.vue_pct)} % de la zone (portée ${num(P.vue.portee_m/1000, 1)} km, observateur à ${P.vue.hauteur_observateur_m} m)`
+  + (h.vue_longue_pct != null ? `<br>Vue à longue portée (${num(G.div.vuesLongues.portee_m/1000)} km, portée fictive réglable) : ${num(h.vue_longue_pct)} % de la zone` : "") + `<br><span class="ex">Proéminence mesurée dans la zone (un col hors zone n'est pas vu) ; rayon de dénivelée fictif, réglable (<i>division.rayon_denivelee_m</i>).</span>`;
+}
+// lignes ajoutées à la fiche d'une maille (zone Division) : compartiment, obstacle majeur
 function divMailleTxt(k){
  if (!estDiv() || !G.div) return "";
- const D = G.div, f = D.fuseaux.liste[D.fuseaux.lab[k] - 1], t = D.compartiments.lab[k], o = D.obstacles.mask[k];
- const OB = {1:"coupure humide majeure", 2:"coupure humide partielle", 3:"plan d'eau", 4:"massif", 5:"agglomération", 6:"ligne de hauteurs"};
- return `<hr style="margin:4px 0">Fuseau ${f ? esc(f.nom) : "–"} · compartiment ${t ? D.compartiments.liste[t - 1].nom : "aucun"}${o ? " · " + OB[o] : ""}`;
+ const D = G.div, t = D.compartiments.lab[k], o = D.obstacles.mask[k], RL = D.relief, VL = D.vuesLongues;
+ const OB = {1:"coupure humide (toutes classes)", 2:"coupure humide (certaines classes)", 3:"plan d'eau", 4:"massif", 5:"agglomération", 6:"ligne de hauteurs"};
+ const L = [`Compartiment ${t ? D.compartiments.liste[t - 1].nom : "aucun"}${o ? " · " + OB[o] + obstacleCourt(o, k) : ""}`];
+ if (RL) { const q = AD.palier(RL.hypso, k), p = q >= 0 ? RL.hypso.paliers[q] : null;
+  L.push(`Palier d'altitude ${p ? `${Math.round(p.de)} à ${Math.round(p.a)} m` : "mer"} · dénivelée locale ${Math.round(RL.commandement.val[k])} m (rayon ${num(RL.commandement.rayon_m/1000, 1)} km)`); }
+ if (VL) {
+  L.push(`Vue à longue portée (${num(VL.portee_m/1000)} km) : ${VL.cnt[k] ? `depuis ${VL.cnt[k]} point(s) haut(s)` : "depuis aucun point haut"}`); }
+ const LO = D.localites && D.localites.liste.find(x => x.cells.includes(k)); if (LO) L.push(`Localité ${esc(LO.nom || "sans nom")} (${num(LO.area, 1)} km²)`);
+ const ZA = D.infra && D.infra.ouvrages.find(x => x.aval && x.aval.cells.includes(k)); if (ZA) L.push(`<b style="color:#d84315">Plus bas que la retenue du barrage${ZA.nm ? " « " + esc(ZA.nm) + " »" : ""} (≈ ${Math.round(ZA.aval.cote_m)} m)</b> : approximatif, pas une zone d'inondation calculée`);
+ return `<hr style="margin:4px 0">` + L.join("<br>");
 }
 // sous-zone GTIA (zoom) : cadre choisi sur la carte, analysé à l'échelon GTIA avec un lien vers la zone Division (contrat v4 : parent)
 let SZ = null;
@@ -1120,19 +1260,45 @@ function majParent(){
   if (!z) return status("Zone Division introuvable dans ce navigateur (supprimée ou ouverte ailleurs) : importez son fichier .json.", true);
   await restore(z, true); listZones(); };
 }
-// export KML : produits divisionnaires de la classe affichée
-function kmlDiv(it, polys, a){
- const D = G.div, A = D.parArme[cls], O = D.obstacles, n = G.n, ny = G.ny, N = n*ny, m = f => { const x = new Uint8Array(N); for (let c = 0; c < N; c++) if (f(c)) x[c] = 1; return x; };
+// export KML : faits de terrain Division (obstacles majeurs, compartiments, points hauts) ; tracés coupés au cadre de la zone
+function kmlDiv(it, polys){
+ const D = G.div, O = D.obstacles, n = G.n, ny = G.ny, N = n*ny, m = f => { const x = new Uint8Array(N); for (let c = 0; c < N; c++) if (f(c)) x[c] = 1; return x; };
  return [
-  {nom:"Couloirs de division – " + a, items:polys(A.cd.mask, "Couloirs de division " + a.toLowerCase(), `Zones GO d'au moins ${D.R.largeur_couloir_division_m} m de large (valeur fictive, à vérifier)`, DIVC.cd, 0.2)},
-  {nom:"Couloirs de brigade – " + a, items:polys(A.cb.mask, "Couloirs de brigade " + a.toLowerCase(), `Zones GO d'au moins ${D.R.largeur_couloir_brigade_m} m de large (valeur fictive, à vérifier)`, DIVC.cb, 0.2)},
-  {nom:"Axes d'approche – " + a, items:A.axes.map(x => it(`${x.nom} (${x.niveau})`, `≈ ${Math.round(x.km)} km, dont ${Math.round(x.km_route)} sur route`, {ligne:x.coords}, DIVC.aa, 0, 4))},
   {nom:"Obstacles majeurs", items:[...polys(m(c => O.mask[c] === AD.OBS.massif), "Massifs", "NO-GO pour la roue, d'un seul tenant", DIVC.massif, 0.35), ...polys(m(c => O.mask[c] === AD.OBS.agglomeration), "Agglomérations", "Bâti d'un seul tenant", DIVC.agglo, 0.35),
-   ...polys(m(c => O.mask[c] === AD.OBS.crete), "Lignes de hauteurs", "Mailles qui commandent leurs environs", DIVC.crete, 0.35), ...O.coupures.flatMap(c => c.troncons.map(ri => it(`Coupure humide « ${c.nom} »`, c.majeure ? "Infranchissable sans pont pour toutes les classes" : "Infranchissable sans pont pour : " + c.bloque.join(", "), {ligne:G.rivs[ri].g}, DIVC.coupure, 0, 6)))]},
-  {nom:"Compartiments de terrain", items:D.compartiments.liste.flatMap((t, i) => polys(m(c => D.compartiments.lab[c] === i + 1), t.nom, `${Math.round(t.area)} km², ${t.genre}`, DIVC.ct, 0.1))},
-  {nom:"Zones clés candidates", ouvert:true, items:D.zonesCles.map(z => it(z.nom, z.pourquoi + " (proposition à juger)", {pt:[z.lon, z.lat]}, DIVC.zc))},
-  {nom:"Fuseaux de brigade (proposition)", items:D.fuseaux.limites.map((l, i) => it("Limite " + (i + 1), "Limite de fuseau proposée", {ligne:l}, DIVC.fz, 0, 3))},
-  {nom:"MSR candidats", items:D.msr.filter(x => x.ok).map(x => it(`${x.nom} (${x.fuseau})`, `≈ ${Math.round(x.km)} km, logistique`, {ligne:x.coords}, DIVC.msr, 0, 4))}
+   ...polys(m(c => O.mask[c] === AD.OBS.plan_eau), "Plans d'eau", "Plans d'eau d'au moins " + D.R.surface_min_plan_eau_km2 + " km²", DIVC.plan, 0.35),
+   ...polys(m(c => O.mask[c] === AD.OBS.crete), "Lignes de hauteurs", "Mailles plus hautes que l'altitude moyenne de leurs environs d'au moins " + D.R.denivele_ligne_hauteurs_m + " m", DIVC.crete, 0.35),
+   ...O.coupures.flatMap(c => c.troncons.flatMap(ri => AD.couperAuCadre(G.rivs[ri].g, G.b).map(g => it(`Coupure humide « ${c.nom} »`, c.majeure ? "Infranchissable sans pont pour toutes les classes" : "Infranchissable sans pont pour : " + c.bloque.join(", "), {ligne:g}, DIVC.coupure, 0, 6))))]},
+  {nom:"Compartiments de terrain", items:D.compartiments.liste.flatMap((t, i) => polys(m(c => D.compartiments.lab[c] === i + 1), t.nom, `${Math.round(t.area)} km², grand axe ${t.axe}`, DIVC.ct, 0.1))},
+  {nom:"Points hauts (proéminence, dénivelée)", ouvert:true, items:D.pointsHauts.map(h => it(`${h.nom} ${Math.round(h.alt)} m`, `${CG.mgrs(h.lon, h.lat)}\n${h.proeminence_m == null ? "Sur un versant (pas de sommet propre)" : "Proéminence " + Math.round(h.proeminence_m) + " m"}, dénivelée ${Math.round(h.denivelee_m)} m sur ${D.R.rayon_denivelee_m/1000} km, voit ${num(h.vue_pct)} % de la zone` + (h.vue_longue_pct != null ? `, ${num(h.vue_longue_pct)} % à longue portée (${num(D.vuesLongues.portee_m/1000)} km)` : ""), {pt:[h.lon, h.lat]}, DIVC.ph))},
+  ...(D.relief ? kmlDivComplements(it, polys, m) : [])
+ ];
+}
+// export KML : faits complémentaires de l'échelon Division (relief, eau, littoral, réseaux, infrastructures, localités, vues à longue portée)
+function kmlDivComplements(it, polys, m){
+ const D = G.div, RL = D.relief, RS = D.reseaux, IF = D.infra, LT = D.littoral, LO = D.localites, ouv = (G.objets && G.objets.ouvrages_eau) || [], b = G.b;
+ const hex = c => "#" + c.slice(0, 3).map(v => v.toString(16).padStart(2, "0")).join(""), cadre = (g, f) => AD.couperAuCadre(g, b).map(f);
+ const lb = k => ARM_LBL[k].split(" ")[0].toLowerCase(), FCAT = {toutes:"aucune classe sans pont", roue_log:"chenillé seul à gué", log:"logistique bloquée sans pont", aucune:"franchissable par les trois classes", autre:"autre combinaison"};
+ return [
+  {nom:`Relief – paliers hypsométriques de ${RL.hypso.pas} m`, items:RL.hypso.paliers.flatMap((p, q) => polys(m(c => AD.palier(RL.hypso, c) === q), `${Math.round(p.de)} à ${Math.round(p.a)} m`, "Palier d'altitude (relief Terrarium, maille de 500 m)", hex(p.couleur), 0.45))},
+  {nom:"Relief – lignes de crête", items:RL.cretes.map(c => it(`${c.nom} (${num(c.len, 1)} km)`, `Culmine à ${Math.round(c.alt_max)} m ; creux d'au moins ${D.R.creux_min_crete_m} m à 1 km de part et d'autre (seuil fictif)`, {ligne:c.g}, DIVC.ligneCrete, 0, 3))},
+  {nom:`Relief – dénivelée locale (rayon ${num(RL.commandement.rayon_m/1000, 1)} km)`, items:[1, 2, 3, 4].flatMap(q => polys(m(c => AD.classeCmd(RL.commandement.val[c]) === q), q === 4 ? `≥ ${AD.CLASSES_CMD[3]} m` : `${AD.CLASSES_CMD[q-1]} à ${AD.CLASSES_CMD[q]} m`, "Altitude moins le point le plus bas des environs", hex(CMDC[q]), 0.45))},
+  {nom:`Vues à longue portée (${num(D.vuesLongues.portee_m/1000)} km, portée fictive)`, items:[1, 2, 3].flatMap(q => polys(m(c => D.vuesLongues.cnt[c] === q || (q === 3 && D.vuesLongues.cnt[c] > 3)), q === 3 ? "Vu de 3 points hauts ou plus" : `Vu de ${q} point(s) haut(s)`, "Depuis les points hauts (PH), observateur à " + P.vue.hauteur_observateur_m + " m", hex(VLC[q]), 0.35))},
+  {nom:"Cours d'eau par franchissabilité", items:D.coursEau.flatMap(ce => ce.troncons.flatMap(ri => cadre(G.rivs[ri].g, g => it(ce.nom, `${ce.bloque.length ? "Sans pont, ne passent pas : " + ce.bloque.map(lb).join(", ") : "Franchissable sans pont par toutes les classes"} (${FCAT[AD.categorieFranch(ce.bloque)]})\nPonts : ${ce.ponts.length}, gués : ${ce.gues.length}, barrages et seuils : ${ce.barrages.map(q => ouv[q].t + (ouv[q].nm ? " " + ouv[q].nm : "")).join(", ") || "aucun"}`, {ligne:g}, FRANCH[AD.categorieFranch(ce.bloque)].c, 0, 5))))},
+  {nom:"Littoral et zones humides", items:[...(G.objets.cote || []).flatMap(l => cadre(l, g => it("Trait de côte", `${num(LT.cote_km, 1)} km dans la zone ; mer ${num(LT.mer_km2, 1)} km²`, {ligne:g}, DIVC.cote, 0, 4))),
+   ...LT.marais.map(x => it(`${x.type}${x.nm ? " – " + x.nm : ""}`, `${num(x.area, 1)} km²`, {polys:x.g}, DIVC.marais, 0.35, 1)), ...LT.lagunes.map(x => it(`Lagune${x.nm ? " – " + x.nm : ""}`, `${num(x.area, 1)} km²`, {polys:x.g}, DIVC.lagune, 0.45, 1)),
+   ...LT.embouchures.map(e => it(`${e.delta ? "Delta" : "Embouchure"} – ${e.nom}`, `${e.bras} bras atteignant la mer`, {pt:[e.lon, e.lat]}, DIVC.delta))]},
+  {nom:"Routes par classe", items:G.ways.filter(w => !w.rail && AD.classeRoute(w.hw) >= 0).flatMap(w => { const K = AD.CLASSES_ROUTE[AD.classeRoute(w.hw)]; return cadre(w.g, g => it(`${K.t}${w.nm ? " – " + w.nm : ""}`, K.t, {ligne:g}, ROUTEC[K.k].c, 0, Math.max(1, Math.round(ROUTEC[K.k].w)))); })},
+  {nom:"Voies ferrées, gares, triages, nœuds ferroviaires", items:[...(G.objets.fer || []).flatMap(l => cadre(l.g, g => it(l.nm || "Voie ferrée", l.electrifiee ? "Électrifiée" : "Non électrifiée (ou non renseignée)", {ligne:g}, DIVC.fer, 0, 3))),
+   ...RS.fer.gares.map(x => it(x.nm || "Gare", "Gare", {pt:[x.lon, x.lat]}, DIVC.gare)), ...RS.fer.triages.map(x => it(x.nm || "Triage", x.voies ? `${x.voies} voies de triage` : "Triage", {pt:[x.lon, x.lat]}, DIVC.gare)),
+   ...RS.fer.noeuds.map(x => it(`${x.nom} (${x.branches} branches)`, "Nœud ferroviaire : voies principales qui sortent d'un cercle de 500 m (fictif)", {pt:[x.lon, x.lat]}, DIVC.fer))]},
+  {nom:"Nœuds routiers (branches)", items:RS.noeuds.map(x => it(`${x.nom} (${x.branches} branches)`, `${x.voies.join(", ")}\nTronçons qui sortent d'un cercle de ${num(D.R.rayon_noeud_m)} m (fictif)`, {pt:[x.lon, x.lat]}, DIVC.noeud))},
+  {nom:"Aérodromes et pistes", items:IF.aerodromes.flatMap(a => [it(`${a.nom}${a.nm ? " – " + a.nm : ""}`, a.pistes.map(p => `Piste ${p.ref || "?"} : ${p.longueur_m} m, ${p.revetement}`).join("\n") || "Piste non cartographiée", {pt:[a.lon, a.lat]}, DIVC.aero),
+   ...(a.g ? [it(`${a.nom} – emprise`, "Emprise OpenStreetMap", {polys:[a.g]}, DIVC.aero, 0.2, 1)] : []), ...a.pistes.map(p => it(`Piste ${p.ref || "?"}`, `${p.longueur_m} m, ${p.revetement}`, {ligne:p.g}, DIVC.aero, 0, 4))])},
+  {nom:"Ports", items:IF.ports.map(p => it(`${p.nom}${p.nm ? " – " + p.nm : ""}`, "Port", p.g ? {polys:[p.g]} : {pt:[p.lon, p.lat]}, DIVC.port, 0.3, 1))},
+  {nom:"Barrages, seuils, digues (terrain plus bas que la retenue : APPROXIMATIF)", items:IF.ouvrages.flatMap(o => [it(`${{barrage:"Barrage", seuil:"Seuil", digue:"Digue"}[o.t]}${o.nm ? " – " + o.nm : ""}`, `${o.hauteur_m ? "Hauteur " + o.hauteur_m + " m. " : ""}${o.aval && o.aval.cote_m != null ? `Cote du plan d'eau ≈ ${Math.round(o.aval.cote_m)} m (${o.aval.origine}).` : ""}`, o.g ? {ligne:o.g} : {pt:[o.lon, o.lat]}, DIVC.barrage, 0, 4),
+   ...(o.aval && o.aval.cells.length ? polys((z => m(c => z.has(c)))(new Set(o.aval.cells)), `Plus bas que la retenue${o.nm ? " – " + o.nm : ""}`, `APPROXIMATIF : terrain plus bas que la cote du plan d'eau (${Math.round(o.aval.cote_m)} m), relié à l'aval, à moins de ${num(D.R.distance_aval_barrage_m/1000)} km. Relief au pas de 250 m, ni volume, ni débit, ni temps d'arrivée : ce n'est pas une zone d'inondation calculée.`, DIVC.aval, 0.3) : [])])},
+  {nom:"Lignes électriques de 60 kV et plus", items:IF.lignes.flatMap(l => cadre(l.g, g => it(`${num(l.kv)} kV${l.nm ? " – " + l.nm : ""}`, `${num(l.km, 1)} km dans la zone`, {ligne:g}, DIVC.ht, 0, 2)))},
+  {nom:"Localités par emprise", items:LO.liste.flatMap(x => [it(`${x.nom || "Localité sans nom"} (${num(x.area, 1)} km²)`, `Emprise bâtie : classe ${AD.libelleClasseLoc(x.classe, LO.classes)} (limites fictives)`, {pt:[x.lon, x.lat]}, LOCC[Math.min(3, x.classe)])])}
  ];
 }
 
@@ -1153,6 +1319,7 @@ async function idbDo(mode, fn){
 // zone enregistrée = document terrain-gtia v3, exactement le contenu du fichier exporté (moteur-terrain.js, CONTRAT-JSON.md)
 function record(){ return documentTerrain(); }
 let saveT = null;
+let RENOMME = null;   // {id, ancien} : zone ouverte renommée par le champ « Nom » depuis son ouverture (voir $("nom").onchange)
 function save(){
  if (!G) return;
  clearTimeout(saveT);
@@ -1193,23 +1360,37 @@ async function restore(z, fit){
  {
   try { await calculer(ouvrirTerrainEtapes(z), "Calcul de la zone"); }   // chemin unique (fichier ou zone enregistrée) : moteur-terrain.js
   catch(e) { console.error(e); status("Ouverture impossible : " + e.message, true); return; }
-  if (!G.t) G.t = z.t || Date.now(); showParams(); $("nom").value = G.nom;
+  if (!G.t) G.t = z.t || Date.now(); showParams(); $("nom").value = G.nom; RENOMME = null;
   $("echelon").value = G.echelon === "DIV" ? "DIV" : "GTIA"; majEchelon();   // l'échelon affiché suit la zone ouverte
   if (G.echelon === "DIV") AD.completer(P);
   majClasses(); renderAll(); majCoupures(); majSaisiesEau(); majParent();
   // zone Division (120 × 40 km) : cadrée à droite du panneau sur ordinateur, pour la voir en entier
   // (légende sur la carte repliée à l'ouverture, sans mémoriser ce choix : dépliée, elle masquerait le sud-ouest de la zone ; son en-tête
   // reste sous la zone grâce à la marge du bas)
-  const lg = $("mapLeg"), divPC = G.echelon === "DIV" && innerWidth > 760 && !$("panel").classList.contains("hidden");
-  if (divPC && fit && lg) lg.classList.add("ferme");
-  const pad = divPC ? {top:70, bottom:lg && lg.offsetHeight ? Math.min(lg.offsetHeight + 40, innerHeight/4) : 40, left:Math.min(400, innerWidth/3), right:30} : 20;
-  if (fit) map.fitBounds([[G.b.w, G.b.s], [G.b.e, G.b.n]], {padding:pad, duration:0});
-  if (G.echelon === "DIV") { try { await majDiv(); } catch(e) { console.error(e); status("Analyse divisionnaire impossible : " + e.message, true); return; } }
+  if (fit) cadrerZone();
+  if (G.echelon === "DIV") { try { await majDiv(); } catch(e) { console.error(e); status("Faits de terrain Division impossibles à calculer : " + e.message, true); return; } }
   else majPanneauDiv();
   const nc = G.coupures.length, perdus = G.coupures.filter(x => x.i < 0).length;
   status(`Zone « ${G.nom} » chargée : ${G.n}×${G.ny || G.n} mailles de ${G.cell} m, ${G.feats.length} points de franchissement` + (nc ? `, ${nc} coupure(s)` + (perdus ? ` dont ${perdus} sans ouvrage correspondant` : "") : "") + ". " + CG.fondPourZone(G.b, $("base")));
   listZones();
  }
+}
+// cadre la carte sur la zone ouverte (ouverture d'une zone, fin d'une analyse Division). Zone Division sur ordinateur : légende repliée,
+// sauf si legende est vrai (l'utilisateur vient de la déplier) : la zone est alors cadrée à droite de la légende, qui n'en cache plus l'ouest
+function cadrerZone(legende){
+ const lg = $("mapLeg"), divPC = G.echelon === "DIV" && innerWidth > 760 && !$("panel").classList.contains("hidden");
+ if (divPC && lg && !legende) lg.classList.add("ferme");
+ const ouverte = divPC && lg && !lg.classList.contains("ferme") && lg.offsetWidth > 0;
+ const pad = !divPC ? 20 : ouverte ? {top:70, bottom:40, left:Math.min(lg.getBoundingClientRect().right + 20, innerWidth/2), right:30}
+  : {top:70, bottom:lg && lg.offsetHeight ? Math.min(lg.offsetHeight + 40, innerHeight/4) : 40, left:Math.min(400, innerWidth/3), right:30};
+ map.fitBounds([[G.b.w, G.b.s], [G.b.e, G.b.n]], {padding:pad, duration:0});
+}
+// légende de la carte dépliée ou repliée (rendu-terrain.js) : zone Division vue en entier → recadrée à côté de la légende (ou de nouveau
+// sur toute la largeur) ; une vue rapprochée n'est pas touchée. Sans effet en GTIA.
+function legendeBasculee(ouverte){
+ if (!G || G.echelon !== "DIV" || innerWidth <= 760 || $("panel").classList.contains("hidden")) return;
+ const B = map.getBounds(), m = 0.02*(G.b.e - G.b.w);
+ if (B.getWest() <= G.b.w + m && B.getEast() >= G.b.e - m) cadrerZone(ouverte);
 }
 function exportFile(){
  const out = documentTerrain();   // contrat v3 (CONTRAT-JSON.md) : même contenu que la zone enregistrée
@@ -1238,8 +1419,13 @@ $("demoDivBtn").onclick = async e => { e.preventDefault(); status("Chargement de
 $("exp").onclick = () => G ? exportFile() : status("Analysez ou chargez d'abord une zone.", true);
 $("impBtn").onclick = () => $("imp").click();
 $("imp").onchange = e => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ""; };
-$("nom").onchange = () => { if (G && $("nom").value.trim()) { G.nom = $("nom").value.trim(); majZoneCourante(); clearTimeout(saveT);
- idbDo("readwrite", s => s.put(record())).then(listZones).catch(e => status("Sauvegarde dans le navigateur impossible : " + e.message, true)); } };
+// champ « Nom » modifié : la zone ouverte est renommée (et enregistrée) ; son nom d'avant est gardé (RENOMME) tant qu'aucune autre zone
+// n'est ouverte ou analysée, pour le lui rendre si ce nom saisi sert en fait à une nouvelle analyse (nomPourAnalyse, ci-dessous)
+const sauverNom = () => { majZoneCourante(); clearTimeout(saveT); const r = record();   // contenu pris tout de suite : une analyse lancée juste après remplace G
+ return idbDo("readwrite", s => s.put(r)).then(listZones).catch(e => status("Sauvegarde dans le navigateur impossible : " + e.message, true)); };
+$("nom").onchange = () => { const v = $("nom").value.trim(); if (!G || !v || v === G.nom) return;
+ if (!RENOMME || RENOMME.id !== G.id) RENOMME = {id:G.id, ancien:G.nom};
+ G.nom = v; if (v === RENOMME.ancien) RENOMME = null; sauverNom(); };
 
 /* ---------- lancement ---------- */
 // analyse en cours, mémorisée pour pouvoir la reprendre (les tuiles OSM déjà reçues sont en cache)
@@ -1268,8 +1454,23 @@ function majReprise(){
  $("resumeDrop").onclick = async () => { pendSet(null); try { await osmPurge(tileKeys(elargir(p.b, 500), p.echelon === "DIV" ? "structurant" : undefined)); } catch(e) {} majReprise(); status("Analyse interrompue abandonnée, tuiles en cache effacées."); };
 }
 $("stopBtn").onclick = () => { if (ABORT) { ABORT.abort(); $("progTxt").textContent = "Arrêt en cours…"; } };
+// nom de la prochaine analyse : celui que l'utilisateur a saisi. Le champ « Nom » affiche aussi le nom de la zone ouverte (pour la renommer) :
+// ce nom-là n'est jamais repris pour une nouvelle zone, qui reçoit alors son nom automatique (MGRS du centre et taille, selon l'échelon).
+// Défaut corrigé le 01/12/2026 : une zone Division analysée vers 47,26° N 38,5° E prenait le nom de la zone GTIA ouverte avant elle
+// (« Zone 47,260N 0,077O – 20 km ») au lieu de « Division <MGRS> – 120 × 40 km » ; test : tests/donnees.js, « nom automatique ».
+// Nom saisi puis « Analyser la zone » : l'événement « change » du champ part avant le clic et renomme la zone ouverte ; le nom saisi
+// (différent du nom qu'avait la zone ouverte à son ouverture) va alors à la nouvelle zone, et la zone ouverte reprend son ancien nom
+// (rendre = {id, ancien}, appliqué par $("go").onclick). Test : tests/donnees.js, « nom saisi au clavier ».
+const nomPourAnalyse = () => {
+ const v = $("nom").value.trim();
+ if (!G || v !== G.nom) return {nom:v, rendre:null};
+ if (RENOMME && RENOMME.id === G.id && v !== RENOMME.ancien) return {nom:v, rendre:RENOMME};
+ return {nom:"", rendre:null};
+};
 $("go").onclick = () => {
- const c = map.getCenter(), nom = $("nom").value.trim();
+ if (ABORT) return;
+ const c = map.getCenter(), {nom, rendre} = nomPourAnalyse();
+ if (rendre && G && G.id === rendre.id) { G.nom = rendre.ancien; RENOMME = null; sauverNom(); }   // la zone ouverte garde son nom
  if (echelonChoisi() === "DIV") { const E = ECHELONS.DIV; analyser({c:[c.lng, c.lat], echelon:"DIV", size:E.front_km, cell:E.maille_m, nom, b:bboxDivision(c), t:Date.now()}); return; }
  const size = +$("size").value, cell = +$("cell").value;
  analyser({c:[c.lng, c.lat], size, cell, nom, b:bboxFrom(c, size*1000), t:Date.now()});
@@ -1303,11 +1504,12 @@ async function analyser(job){
    prog(0.93, "Calcul : réseau, mobilité, goulets, intervisibilité…"); await pause(30); arretSi();
    const ctr = job.c, now = new Date(), nom = job.nom || `Division ${CG.mgrs(ctr[0], ctr[1], 2)} – 120 × 40 km`;
    nouvelleZone(b, f, {id:"z" + now.getTime().toString(36), t:now.getTime(), nom, date:now.toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"}), echelon:"DIV", profil_osm:E.profil_osm});
-   P = AD.completer(withDefaultsTerrain({}, "DIV"));   // paramètres d'échelle de la Division et réglages divisionnaires (fictifs, rubrique « Analyse divisionnaire »)
+   P = AD.completer(withDefaultsTerrain({}, "DIV"));   // paramètres d'échelle de la Division et seuils de description des faits (fictifs, P.division)
    enCours = true;
-   buildNetwork(); await calculer(computeEtapes(), "Calcul"); finirTerrain(); await calculer(AD.analyseEtapes(), "Analyse divisionnaire");
+   buildNetwork(); await calculer(computeEtapes(), "Calcul"); finirTerrain(); await calculer(AD.analyseEtapes(), "Faits de terrain Division");
    enCours = false; ptA = null; setAB([]); UNDO.length = 0; majUndo(); majClasses(); renderAll(); majCoupures(); majSaisiesEau(); majParent(); majPanneauDiv(); showParams();
-   $("nom").value = nom;
+   $("nom").value = nom; RENOMME = null;
+   cadrerZone();   // zone de 120 × 40 km vue en entier (la vue gardait le zoom de la zone ouverte avant, GTIA par exemple)
    prog(0.99, "Enregistrement dans le navigateur…");
    await idbDo("readwrite", s => s.put(record())).catch(e => { console.error(e); status("Sauvegarde dans le navigateur impossible : " + e.message, true); });
    pendSet(null); osmPurge(keys).catch(e => console.warn(e));
@@ -1328,7 +1530,7 @@ async function analyser(job){
   if (job.parent) G.parent = lireParent(job.parent);   // sous-zone ouverte depuis une zone Division (contrat v4 : champ parent)
   G.F = F; enCours = true;
   buildNetwork(); await calculer(computeEtapes(), "Calcul"); enCours = false; ptA = null; setAB([]); UNDO.length = 0; majUndo(); majClasses(); renderAll(); majCoupures(); majSaisiesEau(); majParent(); majPanneauDiv();
-  $("nom").value = nom;
+  $("nom").value = nom; RENOMME = null;
   prog(0.99, "Enregistrement dans le navigateur…");
   await idbDo("readwrite", s => s.put(record())).catch(e => { console.error(e); status("Sauvegarde dans le navigateur impossible : " + e.message, true); });
   pendSet(null); osmPurge(keys).catch(e => console.warn(e));
@@ -1373,7 +1575,7 @@ function navInit(panes, start){
 
 /* ---------- panneau en onglets : Zone, Carte, Outils, Synthèse (ordinateur : onglets en haut ; téléphone : barre du bas) ---------- */
 (function(){
- const panel = $("panel"), where = {"Zone (centrée sur la carte)":"zone", "Zones enregistrées":"zone", "Arme et vue":"carte", "Couches":"carte", "Analyse divisionnaire":"carte", "Points de franchissement":"carte", "Coupures d'ouvrages":"outil", "Franchissement des cours d'eau sans pont":"outil", "Outil (toucher la carte)":"outil", "Synthèse":"synth"};
+ const panel = $("panel"), where = {"Zone (centrée sur la carte)":"zone", "Zones enregistrées":"zone", "Arme et vue":"carte", "Couches":"carte", "Faits de terrain (Division)":"carte", "Points de franchissement":"carte", "Coupures d'ouvrages":"outil", "Franchissement des cours d'eau sans pont":"outil", "Outil (toucher la carte)":"outil", "Synthèse":"synth"};
  let key = "zone";                                                   // présentation : onglet Zone ; titre et arme : toujours visibles
  [...panel.children].forEach(el => { if (el.tagName === "H2") key = where[el.textContent.trim()] || key; if (el.tagName === "DETAILS") key = "synth"; el.dataset.p = el.id === "armRow" || el.tagName === "H1" ? "tete" : key; });
  if (matchMedia("(max-width:760px)").matches) return;

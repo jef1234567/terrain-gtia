@@ -152,8 +152,16 @@ section("paramètres Division : 3 classes, valeurs d'échelle fictives et signal
  ok(!("fantassin" in p) && ["chenille", "roue", "logistique"].every(k => JSON.stringify(p[k]) === JSON.stringify(g[k])), "pas de fantassin ; chenillé, roue, logistique identiques au GTIA");
  ok(p.largeur_couloir_m === 3000 && p.vue.portee_m === 15000 && g.largeur_couloir_m === 500 && g.vue.portee_m === 5000, "valeurs d'échelle propres à la Division, GTIA inchangé");
  ok(/FICTIVES/.test(p._sources.echelon_division) && /à vérifier/.test(p._sources.echelon_division) && !g._sources.echelon_division, "_sources.echelon_division : valeurs fictives, à vérifier");
- const q = M.withDefaultsTerrain({largeur_couloir_m:4000, fantassin:{vitesse_tout_terrain_kmh:5}}, "DIV");
- ok(q.largeur_couloir_m === 4000 && !("fantassin" in q), "complément clé par clé ; clé fantassin ignorée en Division");
+ const q = M.withDefaultsTerrain({seuil_goulet_pct:4, fantassin:{vitesse_tout_terrain_kmh:5}}, "DIV");
+ ok(q.seuil_goulet_pct === 4 && q.regroupement_ouvrages_m === 200 && !("fantassin" in q), "complément clé par clé ; clé fantassin ignorée en Division");
+ // réglages des couloirs et des axes (déductions tactiques) : non réglables en Division depuis le 01/12/2026 (faits seulement), GTIA inchangé
+ const q2 = M.withDefaultsTerrain({largeur_couloir_m:4000, surface_min_couloir_km2:30, ecart_max_axe_m:5000, seuil_goulet_pct:4}, "DIV"), g2 = M.withDefaultsTerrain({largeur_couloir_m:800});
+ ok(q2.largeur_couloir_m === 3000 && q2.surface_min_couloir_km2 === 9 && q2.ecart_max_axe_m === 10000 && q2.seuil_goulet_pct === 4 && g2.largeur_couloir_m === 800,
+  "Division : largeur_couloir_m, surface_min_couloir_km2, ecart_max_axe_m d'un fichier ignorés (valeurs de DEF_TERRAIN_DIV) ; GTIA : réglables comme avant");
+ const d2 = M.parametresDocDiv(q2);
+ ok(M.PARAMS_DEDUCTIONS.every(k => !(k in d2)) && !/largeur_couloir_m|ecart_max_axe_m/.test(JSON.stringify(d2)) && d2.seuil_goulet_pct === 4,
+  "paramètres écrits dans un document Division : sans réglage de couloir ni d'axe");
+ ok(JSON.stringify(M.withDefaultsTerrain(d2, "DIV")) === JSON.stringify(q2), "relus, ils redonnent le même jeu complet (empreinte inchangée)");
  ok(JSON.stringify(M.withDefaultsTerrain({})) === JSON.stringify(M.DEF_TERRAIN), "withDefaultsTerrain sans échelon : DEF_TERRAIN inchangé");
 }
 
@@ -162,8 +170,20 @@ section("données : profil OpenStreetMap structurant, tuiles du rectangle, pente
 {
  const q = M.osmQuery("1,2,3,4", "structurant"), qc = M.osmQuery("1,2,3,4");
  ok(/motorway\|motorway_link\|trunk\|trunk_link\|primary\|primary_link\|secondary\|secondary_link\)\$/.test(q) && /"railway"="rail"/.test(q) && /river\|canal\|riverbank/.test(q)
-  && /forest\|residential\|industrial\|commercial/.test(q) && /natural"~"\^\(water\|wood\)/.test(q) && /coastline/.test(q) && /motorway_junction/.test(q), "requête structurante : autoroutes, routes principales et secondaires, fer, rivières et canaux, eau, forêts, bâti, côte, échangeurs");
- ok(!/tertiary|track|residential\|track|stream|ditch|hedge|wetland|meadow|vineyard|level_crossing|ford/.test(q), "requête structurante : sans routes tertiaires, pistes, ruisseaux, haies, marais, prairies, vignes, passages à niveau ni gués");
+  && /forest\|residential\|industrial\|commercial/.test(q) && /natural"~"\^\(water\|wood\|wetland\)/.test(q) && /coastline/.test(q) && /motorway_junction/.test(q), "requête structurante : autoroutes, routes principales et secondaires, fer, rivières et canaux, eau, zones humides, forêts, bâti, côte, échangeurs");
+ // faits complémentaires de l'échelon Division (mission 2, 01/12/2026) : gares et triages, aérodromes et pistes, ports, barrages, seuils et digues,
+ // lignes électriques de 60 kV et plus (filtre sur la tension), localités (nœuds), gués
+ ok(/"railway"~"\^\(station\|yard\)\$"/.test(q) && /"aeroway"="aerodrome"/.test(q) && /"aeroway"="runway"/.test(q) && /"harbour"="yes"/.test(q) && /port\)\$/.test(q)
+  && /dam\|weir/.test(q) && /"man_made"="dyke"/.test(q) && /"power"="line"\]\["voltage"~/.test(q) && /node\["place"~"\^\(city\|town\|village\)\$"\]/.test(q) && /node\["ford"="yes"\]/.test(q),
+  "requête structurante : gares, triages, aérodromes, pistes, ports, barrages, seuils, digues, lignes électriques, localités, gués");
+ ok(!/tertiary|track|residential\|track|stream|ditch|hedge|meadow|vineyard|level_crossing|hamlet|locality|minor_line|"power"="(cable|minor_line|tower)"/.test(q), "requête structurante : sans routes tertiaires, pistes, ruisseaux, haies, prairies, vignes, passages à niveau, hameaux, lieux-dits ni petites lignes électriques");
+ // filtre de tension des lignes électriques : 60 kV et plus seulement (valeurs OSM en volts, listes séparées par « ; »)
+ { const re = new RegExp(q.match(/"voltage"~"([^"]+)"/)[1]);
+   ok(["63000", "90000", "225000", "400000", "225000;63000", "150000"].every(v => re.test(v)) && !["20000", "15000", "400", "1000", "6300", "1000000"].some(v => re.test(v)), "lignes électriques : 63, 90, 150, 225, 400 kV pris ; 20 kV, 15 kV, basse tension écartés"); }
+ // taille de la requête : texte et corps POST encodé (une requête par tuile ; le volume des réponses n'est pas mesurable sans vrai serveur)
+ { const qr = M.osmQuery(M.bbStr(M.bboxDivision(D.CENTRE)), "structurant"), corps = "data=" + encodeURIComponent(qr);
+   console.log(`   mesure : requête structurante ${qr.length} caractères, corps POST ${corps.length} octets (requête complète GTIA : ${M.osmQuery(M.bbStr(M.bboxDivision(D.CENTRE))).length} caractères)`);
+   ok(corps.length < 2000 && qr.length < 1200, `requête structurante raisonnable : ${qr.length} caractères, corps POST ${corps.length} octets (< 2 000)`); }
  ok(qc === M.osmQuery("1,2,3,4", "complet") && qc.includes(M.OSM_FILTRES) && M.OSM_VER === "q2", "requête complète (GTIA) inchangée, cache « q2 »");
  // tuiles : zones carrées GTIA identiques à l'ancien découpage ; rectangle Division en 6 × 2
  const ancien = b => { const wM = M.distM([b.w, (b.n + b.s)/2], [b.e, (b.n + b.s)/2]), k = wM > 21500 ? Math.ceil(wM/10500 - 0.05) : 1, t = [];
@@ -176,7 +196,7 @@ section("données : profil OpenStreetMap structurant, tuiles du rectangle, pente
  const aire = T.reduce((s, t) => s + (t.e - t.w)*(t.n - t.s), 0), ext = {w:Math.min(...T.map(t => t.w)), e:Math.max(...T.map(t => t.e)), s:Math.min(...T.map(t => t.s)), n:Math.max(...T.map(t => t.n))};
  ok(T.length === 12 && Math.abs(aire - (bd.e - bd.w)*(bd.n - bd.s)) < 1e-9 && ["w", "e", "s", "n"].every(k => Math.abs(ext[k] - bd[k]) < 1e-12), "rectangle Division + marge : 12 tuiles (6 × 2) qui pavent exactement le rectangle, rien au-delà");
  const lx = M.distM([T[0].w, T[0].s], [T[0].e, T[0].s]), ly = M.distM([T[0].w, T[0].s], [T[0].w, T[0].n]);
- ok(lx > 19000 && lx < 21000 && ly > 19000 && ly < 21000 && keys.every(k => k.startsWith("d1|")), `tuiles d'environ 20 km (${Math.round(lx)} × ${Math.round(ly)} m), cache « d1 » séparé du GTIA`);
+ ok(lx > 19000 && lx < 21000 && ly > 19000 && ly < 21000 && keys.every(k => k.startsWith("d2|")), `tuiles d'environ 20 km (${Math.round(lx)} × ${Math.round(ly)} m), cache « d2 » séparé du GTIA (« d1 » avant l'ajout des faits complémentaires : requête différente)`);
  // pentes sur un rectangle : plan incliné connu, et carré identique à l'ancien appel
  const b = M.bboxRect({lng:2, lat:47}, 6000, 2000), pente = 0.05, kx = 111320*Math.cos(47*Math.PI/180);
  const elev = (lon, lat) => 100 + pente*(lon - b.w)*kx;
@@ -196,6 +216,13 @@ section("démonstration Division (terrain-div-demo.json) : contenu, coupure humi
  ok(Math.abs(km([b.w, mid], [b.e, mid]) - 120) < 0.5 && Math.abs(km([b.w, b.s], [b.w, b.n]) - 40) < 0.2, "emprise de 120 km (ouest-est) sur 40 km (sud-nord)");
  M.chargerTerrain(JSON.parse(txt)); const G = M.G, N = G.n*G.ny;
  ok(JSON.stringify(M.documentTerrain()) === txt, "rouverte puis réexportée : document identique octet pour octet");
+ // faits seulement (décision du 01/12/2026) : ni couloirs de mobilité, ni axes d'approche, ni leurs réglages dans le document Division ;
+ // la zone GTIA (terrain-demo.json) les garde (contrôlé ci-dessous)
+ const PA = doc.resultats.par_arme, cles = Object.values(PA).flatMap(Object.keys);
+ ok(Object.keys(PA).join() === "chenille,roue,logistique" && !cles.some(k => /couloir|axe/.test(k)) && !/largeur_couloir_m|surface_min_couloir_km2|ecart_max_axe_m|axes_approche|couloirs_mobilite/.test(txt)
+  && cles.includes("goulets") && cles.includes("zones_coupees"), "document Division : ni couloirs_mobilite, ni couloirs, ni axes_approche, ni réglages de couloir ou d'axe (goulets et zones coupées gardés)");
+ { const g3 = JSON.parse(fs.readFileSync(path.join(ROOT, "terrain-demo.json"), "utf8")), a3 = g3.resultats.par_arme.roue;
+  ok("couloirs_mobilite" in a3 && "couloirs" in a3 && "axes_approche" in a3 && g3.parametres.largeur_couloir_m === 500 && g3.parametres.ecart_max_axe_m === 2000, "document GTIA (terrain-demo.json) : couloirs, axes et réglages inchangés"); }
  // relief : une ligne de hauteurs ouest-est au nord (sommet de chaque colonne dans la bande nord, au moins 150 m au-dessus de la médiane)
  const el = [...G.el].sort((a, c) => a - c), med = el[N >> 1]; let cols = 0;
  for (let i = 0; i < G.n; i++) { let jm = 0; for (let j = 0; j < G.ny; j++) if (G.el[j*G.n + i] > G.el[jm*G.n + i]) jm = j; if (jm <= 20) cols++; }
@@ -204,7 +231,10 @@ section("démonstration Division (terrain-div-demo.json) : contenu, coupure humi
  const comps = (k, s) => M.labelMask(Uint8Array.from(G.L[k], v => v >= s ? 1 : 0)).comps.filter(c => c.length >= 20);
  ok(comps("foret", 0.5).length === 2, "deux massifs forestiers (" + comps("foret", 0.5).map(c => c.length*0.25 + " km²").join(", ") + ")");
  ok(comps("bati", 0.5).length >= 3, "trois villes au moins (" + comps("bati", 0.5).length + " zones bâties de plus de 5 km²)");
- ok(comps("eau", 0.5).length === 1, "un grand plan d'eau (" + comps("eau", 0.5).map(c => c.length*0.25 + " km²").join() + ")");
+ // eau : la mer (au nord-est, ajoutée avec le littoral de démonstration) est à 0 m ou moins ; les plans d'eau au-dessus
+ const mer = cs => cs.filter(c => G.el[c] <= 0).length >= cs.length/2, ce = comps("eau", 0.5);
+ ok(ce.filter(c => !mer(c)).length === 1, "un grand plan d'eau hors mer (" + ce.filter(c => !mer(c)).map(c => c.length*0.25 + " km²").join() + ")");
+ ok(ce.filter(mer).length === 1 && ce.filter(mer).every(cs => cs.every(c => (c % G.n) >= 200 && ((c/G.n) | 0) <= 20)), "une mer au nord-est (" + ce.filter(mer).map(c => c.length*0.25 + " km²").join() + ")");
  // réseau
  const hw = new Set(G.ways.map(w => w.hw).filter(Boolean));
  ok(["motorway", "motorway_link", "primary", "secondary"].every(h => hw.has(h)) && G.ways.some(w => w.rail) && G.feats.filter(x => x.type === "echangeur").length >= 3, "réseau : autoroutes et bretelles, routes principales et secondaires, voie ferrée, échangeurs");

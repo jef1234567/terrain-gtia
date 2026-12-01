@@ -24,7 +24,6 @@
 <script src="lib/maplibre-gl.js"></script>
 <script src="commun.js"></script>
 <script src="moteur-terrain.js"></script>
-<script src="analyse-division.js"></script>
 <script src="doctrine.js"></script>
 <script src="moteur-ennemi.js"></script>
 <script src="rendu-lisse.js"></script>
@@ -1068,7 +1067,7 @@ async function exporterJSON(){
 async function exporterKML(){
  if (!G) return status("Ouvrez d'abord un terrain.", true);
  try {
-  const k = RE.kml(etatExport(), await resultatsTous(), {G, doctrine:D, titre:"Ennemi – " + G.nom, note:"Outil Ennemi GTIA, démonstrateur. Doctrine FICTIVE. Coordonnées MGRS dans les descriptions."});
+  const k = RE.kml(etatExport(), await resultatsTous(), {G, doctrine:D, titre:"Ennemi – " + G.nom, note:(G.echelon === "DIV" ? "Outil Ennemi, échelon Division" : "Outil Ennemi GTIA") + ", démonstrateur. Doctrine FICTIVE. Coordonnées MGRS dans les descriptions."});
   CG.telecharger("ennemi-" + CG.nomFichier(G.nom) + ".kml", k, "application/vnd.google-earth.kml+xml");
   status("Export KML enregistré.");
  } catch(err) { if (err === ARRETE) status("Export KML arrêté.", true); else { console.error(err); status("Export KML impossible : " + err.message, true); } }

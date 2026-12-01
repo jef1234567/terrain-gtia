@@ -6,7 +6,11 @@
    - API exposée : NAV.zone(nom, id, echelon) → affiche le nom de la zone ouverte et le mémorise pour les autres outils ;
                      echelon = "DIV" pour une zone Division (mémorisé avec la zone, clé "terrain-gtia-zone-courante-echelon"),
                      absent pour une zone GTIA ;
-                   NAV.occupe = () => bool → si vrai au moment du clic, demande confirmation avant de quitter (calcul en cours, travail non enregistré).
+                   NAV.occupe = () => bool → si vrai au moment du clic, demande confirmation avant de quitter (calcul en cours, travail non enregistré) ;
+                   NAV.affichage(echelon) → échelon affiché par cette page seulement (outil Terrain : échelon choisi dans le sélecteur, avant même
+                     l'analyse) ; sans appel, l'échelon affiché est celui de la zone courante partagée.
+   - Le bandeau et le titre de la page disent l'échelon (01/12/2026) : marque « Terrain GTIA » ou « Terrain Division » ; titre de la page
+     suivi de « – Division » sur une zone Division (sauf si la page le gère elle-même, outil Terrain : NAV.affichage).
    - Échelon Division (01/12/2026) : Terrain, Ennemi et Radars s'ouvrent sur la même zone Division ; l'outil Implantation n'existe
      pas à cet échelon : son onglet est grisé quand la zone courante est une zone Division, et un clic propose d'ouvrir Implantation
      sur une zone GTIA (implantation.html écarte alors les zones Division). Le bandeau signale « Division » à côté du nom de la zone.
@@ -36,12 +40,17 @@
   maj();
  };
 
+ var ECH_AFF = null, TITRE0 = null;   // échelon affiché imposé par la page (NAV.affichage) ; titre d'origine de la page
+ NAV.affichage = function(echelon){ ECH_AFF = echelon === "DIV" ? "DIV" : "GTIA"; maj(); };
  // échelon de la zone courante partagée : "DIV" ou "GTIA"
  NAV.echelon = function(){ return lire(KE) === "DIV" ? "DIV" : "GTIA"; };
 
  function maj(){
   if (!NAV.el) return;
   var nom = NOM_LOCAL || lire(KN), z = NAV.el.querySelector(".no-zone"), div = !NOM_LOCAL && NAV.echelon() === "DIV";
+  var aff = ECH_AFF ? ECH_AFF === "DIV" : div, t = NAV.el.querySelector(".no-marque-t");
+  if (t) t.textContent = aff ? "Terrain Division" : "Terrain GTIA";
+  if (!ECH_AFF && TITRE0 != null) document.title = div ? TITRE0.replace(/\s*\bGTIA\b/, "") + " – Division" : TITRE0;
   z.innerHTML = nom ? '<span>Zone</span>' + (div ? '<em class="no-div" title="Zone Division : 120 × 40 km, maille 500 m">Division</em>' : '') + '<b title="' + esc(nom) + '">' + esc(nom) + '</b>' : '<span>Aucune zone ouverte</span>';
   NAV.el.querySelectorAll(".no-onglets a[data-gtia]").forEach(function(a){
    a.classList.toggle("indispo", div);   // grisé mais cliquable : le clic propose d'ouvrir l'outil sur une zone GTIA
@@ -65,10 +74,11 @@
  function monter(){
   if (document.getElementById("navOutils")) return;
   var ici = page(), h = document.createElement("nav");
+  TITRE0 = document.title;
   h.id = "navOutils"; h.setAttribute("aria-label", "Outils");
   h.innerHTML =
    '<button class="no-menu" type="button" aria-label="Menu des outils">☰</button>' +
-   '<a class="no-marque" href="app.html" title="Accueil"><i></i>Terrain GTIA <small>aide à l\'analyse · démonstrateur</small></a>' +
+   '<a class="no-marque" href="app.html" title="Accueil"><i></i><span class="no-marque-t">Terrain GTIA</span> <small>aide à l\'analyse · démonstrateur</small></a>' +
    '<div class="no-onglets">' + OUTILS.map(function(o){
      return '<a href="' + o.f + '" data-f="' + o.f + '" data-t="' + o.t + '" data-d="' + esc(o.d) + '"' + (o.gtia ? ' data-gtia="1"' : '') + ' title="' + esc(o.d) + '"' + (o.f === ici ? ' class="on" aria-current="page"' : '') +
       '><span class="n">' + o.n + '</span>' + o.t + '</a>'; }).join("") + '</div>' +

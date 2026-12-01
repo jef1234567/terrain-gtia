@@ -18,7 +18,12 @@
    - TROIS VILLES : Ville-Ouest (nord-ouest), Ville-Centre (à cheval sur la rivière, avec une zone industrielle), Ville-Est (nord-est) ;
    - RÉSEAU : autoroute A1 ouest-est au sud de la rivière, autoroute A2 vers le nord depuis l'échangeur central, échangeurs (bretelles et nœuds
      motorway_junction), routes principales N1, N2 (par le col), N3 (ouest-est au nord), routes secondaires D1 et D2, voie ferrée ouest-est
-     au nord de la rivière et embranchement nord-sud ; passages dénivelés au-dessus de l'autoroute et viaducs au-dessus de la voie ferrée. */
+     au nord de la rivière et embranchement nord-sud ; passages dénivelés au-dessus de l'autoroute et viaducs au-dessus de la voie ferrée ;
+   - FAITS COMPLÉMENTAIRES DE L'ÉCHELON DIVISION (objets du profil structurant, faits.objets_div) : littoral au nord-est (trait de côte, mer
+     d'environ 20 km², delta à trois bras d'un fleuve côtier, marais du delta, lagune, port), gares de Ville-Ouest, Ville-Centre et Ville-Est,
+     triage de quatre voies près de la bifurcation, deux aérodromes (piste revêtue de 2,5 km, piste en herbe de 0,9 km), barrage et retenue
+     sur l'affluent, seuil sur la rivière, digue à Ville-Centre, lignes électriques de 400 kV et 225 kV, localités (nœuds place=*), un village
+     au col, un gué sur l'affluent. */
 "use strict";
 const fs = require("fs"), path = require("path");
 const ROOT = path.resolve(__dirname, "..");
@@ -42,7 +47,9 @@ const RELIEF_SRC = `(function(b){
   const col = 1 - 0.85*Math.exp(-((x - 57)/3.5)*((x - 57)/3.5)); // col de la ligne de hauteurs
   const yc = 32 + 1.5*Math.sin(x/13), dc = (y - yc)/1.3;
   z += 260*col*Math.exp(-dc*dc);                                // ligne de hauteurs
-  return z;
+  // littoral au nord-est : le terrain descend vers la mer sur 4 km (sd > 0 : côté mer du trait de côte de démonstration)
+  const sd = (x - 122)*0.59 + (y - 33)*0.807, w = Math.max(0, Math.min(1, -sd/4));
+  return w*z + (1 - w)*(sd > 0 ? -3 : 1);
  };
 })`;
 
@@ -140,6 +147,42 @@ function osmDemo(b){
  const F = {railway:"rail", name:"Voie ferrée de démonstration"};
  voie(F, [[35, 0], {pont:"Pont ferroviaire", p:[35, yr(35)]}, {h:"RJ", p:[35, 21]}]);
  voie(F, [[0, 21], {h:"RJ", p:[35, 21]}, {pont:"Pont ferroviaire sur l'affluent", p:[xa(21), 21]}, [120, 21]]);
+
+ /* ---------- faits complémentaires de l'échelon Division (objets_div) ---------- */
+ const noeud = (tags, p) => els.push({type:"node", id:nid++, lat:lat(p[1]), lon:lon(p[0]), tags});
+ // gares et triage (voies service=yard, sans nœud commun avec la ligne)
+ noeud({railway:"station", name:"Gare de Ville-Ouest"}, [15, 21]); noeud({railway:"station", name:"Gare de Ville-Centre"}, [55, 21]); noeud({railway:"station", name:"Gare de Ville-Est"}, [100, 21]);
+ for (let k = 0; k < 4; k++) way({railway:"rail", service:"yard", name:"Triage de la bifurcation"}, [[36.4, 20.72 - 0.06*k], [39.2, 20.72 - 0.06*k]]);
+ // aérodromes : piste revêtue de 2,5 km, piste en herbe de 0,9 km
+ surface({aeroway:"aerodrome", name:"Aérodrome de démonstration", "aerodrome:type":"public"}, [[40.6, 9.6], [44.4, 9.6], [44.4, 11.4], [40.6, 11.4]]);
+ way({aeroway:"runway", ref:"05/23", surface:"asphalt", width:"45"}, [[41.2, 10.2], [43.6, 10.8]]);
+ surface({aeroway:"aerodrome", name:"Aérodrome du plateau"}, [[64.3, 28.2], [65.7, 28.2], [65.7, 28.9], [64.3, 28.9]]);
+ way({aeroway:"runway", ref:"09/27", surface:"grass"}, [[64.55, 28.55], [65.45, 28.55]]);
+ // barrage et retenue sur l'affluent, seuil sur la rivière, digue de Ville-Centre
+ surface({natural:"water", water:"reservoir", name:"Retenue de démonstration"}, [[69.4, 28.05], [71.3, 28.05], [71.4, 29.4], [71, 30.5], [69.9, 30.5], [69.4, 29.3]]);
+ way({waterway:"dam", name:"Barrage de démonstration", height:"25"}, [[69.3, 28], [71.4, 28]]);
+ way({waterway:"weir", name:"Seuil de démonstration"}, [[45, yr(45) - 0.12], [45, yr(45) + 0.12]]);
+ way({man_made:"dyke", name:"Digue de Ville-Centre"}, Array.from({length:17}, (_, i) => { const x = 51 + i*0.5; return [x, yr(x) - 0.3]; }));
+ // lignes électriques (60 kV et plus : seules prises par le profil structurant)
+ way({power:"line", voltage:"400000", name:"Ligne 400 kV de démonstration"}, Array.from({length:31}, (_, i) => [i*4, 12 + i*0.6]));
+ way({power:"line", voltage:"225000;63000", ref:"225 kV démonstration"}, Array.from({length:21}, (_, i) => [55 + i*0.25, i*2]));
+ // localités (nœuds place=*) et un village au col
+ noeud({place:"city", name:"Ville-Centre", population:"60000"}, [55, 16.8]); noeud({place:"town", name:"Ville-Ouest", population:"25000"}, [15, 26]);
+ noeud({place:"town", name:"Ville-Est", population:"18000"}, [100, 26]); noeud({place:"village", name:"Village-du-Col"}, [55.6, 35.6]);
+ surface({landuse:"residential", name:"Village-du-Col"}, cercle(55.6, 35.6, 0.7, 16));
+ noeud({place:"village", name:"Port-Est"}, [118.4, 33.4]); surface({landuse:"residential"}, cercle(118.4, 33.4, 0.6, 14));
+ // gué sur l'affluent
+ noeud({ford:"yes", name:"Gué de démonstration"}, [xa(22.6), 22.6]);
+ // littoral au nord-est : trait de côte (terre à gauche, mer à droite), delta à trois bras d'un fleuve côtier, marais, lagune, port
+ way({natural:"coastline"}, Array.from({length:14}, (_, i) => { const t = i/13; return [122 - 13*t, 33 + 9.5*t]; }));
+ way({waterway:"river", name:"Fleuve côtier de démonstration", width:"40", depth:"2"}, [[109.6, 33.6], [110.8, 34.6], [112, 35.6], [112.9, 36.6]]);
+ for (const [nb, fin] of [["bras nord", [113.25, 39.6]], ["bras central", [114.6, 38.6]], ["bras sud", [115.8, 37.65]]])
+  way({waterway:"river", name:"Fleuve côtier de démonstration", width:"25", depth:"1.5"}, [[112.9, 36.6], [(112.9 + fin[0])/2 + (nb === "bras central" ? 0 : 0.2), (36.6 + fin[1])/2], fin]);
+ surface({natural:"wetland", wetland:"marsh", name:"Marais du delta"}, [[112.4, 36.3], [113.6, 36.0], [115.6, 36.9], [116.3, 37.2], [114.4, 38.6], [113.0, 39.5], [112.3, 38.4]]);
+ surface({natural:"wetland", wetland:"reedbed"}, [[110.5, 34.9], [111.5, 34.7], [111.8, 35.4], [110.9, 35.6]]);
+ surface({natural:"water", water:"lagoon", name:"Lagune de démonstration"}, [[116.2, 34.7], [118.0, 34.9], [118.0, 35.6], [116.6, 35.5]]);
+ surface({landuse:"port", name:"Port de démonstration"}, [[118.8, 33.9], [119.8, 33.9], [119.8, 34.4], [118.8, 34.4]]);
+ noeud({harbour:"yes", name:"Port de démonstration"}, [119.4, 34.5]);
  return els;
 }
 

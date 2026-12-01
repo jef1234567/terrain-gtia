@@ -88,26 +88,43 @@ node["ford"="yes"];
    Autoroutes, routes principales (trunk, primary) et secondaires (secondary), avec leurs bretelles ; voies ferrées (rail) ;
    rivières et canaux (avec les rivières dessinées en surface, pour la largeur mesurée) ; plans d'eau et réservoirs ; forêts ;
    zones bâties (habitat, industrie, commerce) ; trait de côte (mer) ; échangeurs autoroutiers (points de franchissement).
-   Pas de routes tertiaires, de dessertes, de pistes, de ruisseaux, de haies, de prairies, de vignes, de marais, de passages à niveau ni de gués.
+   Faits complémentaires de l'échelon Division (01/12/2026, mission 2) : gares et triages (railway=station, railway=yard ; les voies de
+   triage service=yard viennent avec railway=rail), aérodromes et pistes (aeroway=aerodrome, runway), ports (harbour=yes, landuse=port),
+   barrages, seuils et digues (waterway=dam, weir ; man_made=dyke), lignes électriques de 60 kV et plus (power=line avec voltage),
+   localités (place=city, town, village : nœuds seulement), zones humides (natural=wetland, qui alimentent aussi la couche « marais »),
+   lagunes (natural=water + water=lagoon, déjà pris par natural=water), gués (ford=yes, nœuds). Ces objets sont gardés à part
+   (extractFactsEtapes, option objets : faits.objets_div du document v4) ; ils ne changent pas la mobilité, sauf les zones humides (marais).
+   Pas de routes tertiaires, de dessertes, de pistes, de ruisseaux, de haies, de prairies, de vignes ni de passages à niveau ;
+   pas de hameaux ni de lieux-dits (place=hamlet, locality : trop nombreux à cette échelle).
    Les mares et bassins (water=pond…) restent : l'expression de filtre d'Overpass qui les exclurait n'a pas pu être essayée sur un vrai serveur ;
-   à la maille de 500 m ils ne pèsent presque rien (part d'eau de la maille). */
+   à la maille de 500 m ils ne pèsent presque rien (part d'eau de la maille).
+   Taille de la requête mesurée par tests/division.js (texte et corps POST encodé) ; volume des réponses NON MESURÉ sur un vrai serveur. */
 const OSM_FILTRES_DIV = `way["highway"~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link)$"];
 way["railway"="rail"];
-way["waterway"~"^(river|canal|riverbank)$"];
+nwr["railway"~"^(station|yard)$"];
+way["waterway"~"^(river|canal|riverbank|dam|weir)$"];
+node["waterway"~"^(dam|weir)$"];
+way["man_made"="dyke"];
 way["natural"="coastline"];
-way["natural"~"^(water|wood)$"];
-way["landuse"~"^(forest|residential|industrial|commercial|retail|reservoir)$"];
-relation["natural"~"^(water|wood)$"];
+way["natural"~"^(water|wood|wetland)$"];
+way["landuse"~"^(forest|residential|industrial|commercial|retail|reservoir|port)$"];
+relation["natural"~"^(water|wood|wetland)$"];
 relation["waterway"="riverbank"];
-relation["landuse"~"^(forest|residential|industrial|commercial|reservoir)$"];
+relation["landuse"~"^(forest|residential|industrial|commercial|reservoir|port)$"];
+nwr["aeroway"="aerodrome"];
+way["aeroway"="runway"];
+nwr["harbour"="yes"];
+way["power"="line"]["voltage"~"^([6-9][0-9]|[1-9][0-9]{2})[0-9]{3}(;|$)"];
+node["place"~"^(city|town|village)$"];
 node["highway"="motorway_junction"];
+node["ford"="yes"];
 `;
 /* Profils de téléchargement : filtres Overpass, version de cache (une requête différente = des tuiles différentes en cache) et taille des tuiles.
    Tuiles DIV de 20 km : la requête structurante est bien plus légère que la requête complète ; 121 × 41 km (zone et marge de 500 m) = 6 × 2 tuiles d'environ 20 km.
    Taille non éprouvée sur les vrais serveurs (le conteneur de développement ne les atteint pas) : à ajuster si les serveurs refusent. */
 const PROFILS_OSM = {
  complet:{nom:"complet", ver:OSM_VER, filtres:OSM_FILTRES, tuile_m:10500, seuil_m:21500},
- structurant:{nom:"structurant", ver:"d1", filtres:OSM_FILTRES_DIV, tuile_m:21000, seuil_m:22000}
+ structurant:{nom:"structurant", ver:"d2", filtres:OSM_FILTRES_DIV, tuile_m:21000, seuil_m:22000}
 };
 const profilOSM = p => typeof p === "string" ? PROFILS_OSM[p] || PROFILS_OSM.complet : p || PROFILS_OSM.complet;
 const osmQuery = (bb, profil) => `[out:json][timeout:90][maxsize:536870912][bbox:${bb}];(   // demande modeste : mieux acceptée par un serveur chargé
@@ -333,6 +350,72 @@ function assemble(members){
 
 /* ---------- faits bruts : rasterisation et voies ---------- */
 const LAYER_LBL = {foret:"forêts", eau:"eau et mer", bati:"bâti", marais:"marais", vigne:"vignes et vergers", prairie:"prairies", ruisseau:"ruisseaux", autoroute:"autoroutes", fer:"voies ferrées", haie:"haies", route:"routes"};
+/* ---------- objets complémentaires de l'échelon Division (faits.objets_div du document v4) ----------
+   Gardés à part, géométries simplifiées (Douglas-Peucker, SIMPL_DIV_M) et coordonnées arrondies à 1e-5° (≈ 1 m) : ils servent à l'affichage,
+   aux fiches et à l'export KML, pas à la mobilité (seules les zones humides, rastérisées dans la couche « marais », jouent sur elle).
+   Contenu : voir CONTRAT-JSON.md (faits.objets_div). */
+const SIMPL_DIV_M = 25;        // tolérance de simplification des tracés (m) : choix d'affichage de l'outil, pas une valeur doctrinale
+const RAYON_NOEUD_FER_M = 500; // FICTIF : rayon du cercle autour d'un nœud ferroviaire ; branches = voies qui sortent de ce cercle
+const r5 = v => Math.round(v*1e5)/1e5;
+// Douglas-Peucker sur [[lon, lat], …] (distances en mètres, projection locale)
+function simplifierLL(pts, tol){
+ if (pts.length < 3) return pts.map(p => [r5(p[0]), r5(p[1])]);
+ const kx = 111320*Math.cos(pts[0][1]*Math.PI/180), X = pts.map(p => [p[0]*kx, p[1]*110574]), garde = new Uint8Array(pts.length), pile = [[0, pts.length - 1]];
+ garde[0] = garde[pts.length - 1] = 1;
+ while (pile.length) { const [a, b] = pile.pop(); let dm = 0, im = -1; const A = X[a], B = X[b], dx = B[0] - A[0], dy = B[1] - A[1], l2 = dx*dx + dy*dy;
+  for (let i = a + 1; i < b; i++) { const u = l2 ? Math.max(0, Math.min(1, ((X[i][0] - A[0])*dx + (X[i][1] - A[1])*dy)/l2)) : 0, d = Math.hypot(A[0] + u*dx - X[i][0], A[1] + u*dy - X[i][1]); if (d > dm) { dm = d; im = i; } }
+  if (dm > tol) { garde[im] = 1; pile.push([a, im], [im, b]); } }
+ return pts.filter((_, i) => garde[i]).map(p => [r5(p[0]), r5(p[1])]);
+}
+const centreLL = pts => { let x = 0, y = 0; for (const p of pts) { x += p[0]; y += p[1]; } return [r5(x/pts.length), r5(y/pts.length)]; };
+const longueurLL = g => { let l = 0; for (let q = 1; q < g.length; q++) l += distM(g[q-1], g[q]); return l; };
+// tension la plus haute d'une étiquette voltage OSM (« 400000;225000 ») en kV ; 0 si illisible
+const tensionKV = v => Math.max(0, ...String(v || "").split(/[;,]/).map(x => +x.trim()).filter(x => isFinite(x) && x > 0))/1000;
+function objetsDivVides(){ return {fer:[], gares:[], triages:[], noeuds_fer:[], aerodromes:[], pistes:[], ports:[], ouvrages_eau:[], lignes_ht:[], lieux:[], marais:[], lagunes:[], cote:[]}; }
+/* lecture d'un objet OSM dans les objets complémentaires O ; fer : {adj, pos} (graphe des voies principales, pour les nœuds ferroviaires) */
+function objetDiv(O, el, t, fer){
+ const nm = t.name || "", pt = el.type === "node" ? [r5(el.lon), r5(el.lat)] : null;
+ const ligne = () => el.type === "way" && el.geometry ? el.geometry.filter(Boolean).map(p => [p.lon, p.lat]) : [];
+ const anneaux = () => el.type === "way" ? [ligne()].filter(r => r.length > 3) : el.type === "relation" ? assemble((el.members || []).filter(m => m.role !== "inner")).map(r => r.map(p => [p.lon, p.lat])) : [];
+ const position = () => { if (pt) return pt; const a = anneaux(); if (a.length) return centreLL([].concat(...a)); const l = ligne(); return l.length ? centreLL(l) : null; };
+ if (t.railway === "rail" && el.type === "way") { const g = ligne(); if (g.length < 2) return;
+  if (t.service === "yard") { O._voiesTriage.push({nm, c:centreLL(g), l:longueurLL(g)}); return; }
+  if (t.service) return;   // embranchements, voies de service : ni ligne, ni nœud
+  O.fer.push({nm:nm || t.ref || "", usage:t.usage || "", electrifiee:yes(t.electrified) ? 1 : 0, g:simplifierLL(g, SIMPL_DIV_M)});
+  if (el.nodes && el.nodes.length === el.geometry.length) { let prev = null;
+   el.geometry.forEach((p, i) => { if (!p) { prev = null; return; } const id = el.nodes[i]; fer.pos.set(id, [p.lon, p.lat]);
+    if (prev !== null && prev !== id) { if (!fer.adj.has(id)) fer.adj.set(id, new Set()); if (!fer.adj.has(prev)) fer.adj.set(prev, new Set()); fer.adj.get(id).add(prev); fer.adj.get(prev).add(id); }
+    prev = id; }); }
+  return; }
+ if (t.railway === "station" || t.railway === "yard") { const p = position(); if (p) (t.railway === "station" ? O.gares : O.triages).push({nm, lon:p[0], lat:p[1], voies:null}); return; }
+ if (t.aeroway === "aerodrome") { const p = position(), a = anneaux(); if (p) O.aerodromes.push({nm, icao:t.icao || "", type:t["aerodrome:type"] || t.aerodrome || "", militaire:t.military || t.landuse === "military" ? 1 : 0, lon:p[0], lat:p[1], g:a.length ? simplifierLL(a[0], SIMPL_DIV_M) : null}); return; }
+ if (t.aeroway === "runway" && el.type === "way") { let g = ligne(); if (g.length < 2) return;
+  if (g.length > 3 && g[0][0] === g[g.length-1][0] && g[0][1] === g[g.length-1][1]) {   // piste dessinée en surface : grand axe = deux sommets les plus éloignés
+   let best = [g[0], g[1]], bd = 0; for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) { const d = distM(g[i], g[j]); if (d > bd) { bd = d; best = [g[i], g[j]]; } } g = best; }
+  O.pistes.push({ref:t.ref || nm, surface:t.surface || "", longueur_m:Math.round(longueurLL(g)), largeur_m:metresOSM(t.width) || null, g:simplifierLL(g, SIMPL_DIV_M)}); return; }
+ if (t.harbour === "yes" || t.landuse === "port") { const p = position(), a = anneaux(); if (p) O.ports.push({nm, lon:p[0], lat:p[1], g:a.length ? simplifierLL(a[0], SIMPL_DIV_M) : null}); return; }
+ if (t.waterway === "dam" || t.waterway === "weir" || t.man_made === "dyke") { const p = position(); if (!p) return; const g = ligne();
+  O.ouvrages_eau.push({t:t.waterway === "dam" ? "barrage" : t.waterway === "weir" ? "seuil" : "digue", nm, hauteur_m:metresOSM(t.height) || null, lon:p[0], lat:p[1], g:g.length > 1 ? simplifierLL(g, SIMPL_DIV_M) : null}); return; }
+ if (t.power === "line" && el.type === "way") { const g = ligne(); if (g.length > 1) O.lignes_ht.push({kv:tensionKV(t.voltage), nm:nm || t.ref || "", g:simplifierLL(g, SIMPL_DIV_M)}); return; }
+ if (t.place && el.type === "node") { O.lieux.push({nm, t:t.place, population:+t.population > 0 ? +t.population : null, lon:pt[0], lat:pt[1]}); return; }
+ if (t.natural === "wetland") { const a = anneaux().map(r => simplifierLL(r, SIMPL_DIV_M)).filter(r => r.length > 3); if (a.length) O.marais.push({t:t.wetland || "", nm, g:a}); return; }
+ if (t.natural === "water" && t.water === "lagoon") { const a = anneaux().map(r => simplifierLL(r, SIMPL_DIV_M)).filter(r => r.length > 3); if (a.length) O.lagunes.push({nm, g:a}); }
+}
+// fin de lecture : triages (voies service=yard regroupées à moins de 1 km), nœuds ferroviaires (voies qui sortent d'un cercle de RAYON_NOEUD_FER_M)
+function finirObjetsDiv(O, fer){
+ for (const v of O._voiesTriage) { let t = O.triages.find(x => distM([x.lon, x.lat], v.c) <= 1000);
+  if (!t) { t = {nm:v.nm, lon:v.c[0], lat:v.c[1], voies:0, longueur_m:0, _k:0}; O.triages.push(t); }
+  t.voies = (t.voies || 0) + 1; t.longueur_m = Math.round((t.longueur_m || 0) + v.l); t._k = (t._k || 0) + 1; t.nm = t.nm || v.nm; }
+ for (const t of O.triages) { delete t._k; if (t.longueur_m == null) t.longueur_m = null; }
+ delete O._voiesTriage;
+ // nœuds : sommets de degré ≥ 3 du graphe des voies principales, regroupés (cercle) ; branches = arcs qui sortent du cercle
+ const cand = [...fer.adj].filter(([, s]) => s.size >= 3).map(([id]) => id), pris = new Set();
+ for (const id of cand) { if (pris.has(id)) continue; const c0 = fer.pos.get(id), dedans = new Set(), pile = [id]; dedans.add(id);
+  while (pile.length) { const u = pile.pop(); for (const v of fer.adj.get(u)) if (!dedans.has(v) && distM(c0, fer.pos.get(v)) <= RAYON_NOEUD_FER_M) { dedans.add(v); pile.push(v); } }
+  let br = 0; for (const u of dedans) { if (fer.adj.get(u).size >= 3) pris.add(u); for (const v of fer.adj.get(u)) if (!dedans.has(v)) br++; }
+  if (br >= 3) O.noeuds_fer.push({lon:r5(c0[0]), lat:r5(c0[1]), branches:br}); }
+ return O;
+}
 // alt : altitudes par maille (n×ny, sortie de slopes), utilisées pour la mer sans trait de côte (facultatif)
 // opts (socle Division) : {ny : nombre de lignes (défaut n), S : pixels du raster fin par maille (défaut S = 4)} ; n = nombre de colonnes.
 // Renvoie aussi Wy (hauteur du raster fin) et S ; sans opts, résultat identique à celui d'avant le socle.
@@ -347,12 +430,15 @@ function* extractFactsEtapes(els, b, n, cell, alt, opts){
  const fillG = (g, rings) => { g.beginPath(); for (const r of rings) { r.forEach((p, i) => i ? g.lineTo(X(p), Y(p)) : g.moveTo(X(p), Y(p))); g.closePath(); } g.fill("evenodd"); };
  const strokeG = (g, pts, w) => { g.lineWidth = w; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p), Y(p)) : g.moveTo(X(p), Y(p))); g.stroke(); };
  const ways = [], pnodes = [], cote = [], rivs = [], rus = [];
+ // échelon Division (opts.objets) : objets complémentaires gardés à part (faits.objets_div) ; sans l'option, rien ne change
+ const OBJ = opts && opts.objets ? Object.assign(objetsDivVides(), {_voiesTriage:[]}) : null, FER = {adj:new Map(), pos:new Map()};
  // surfaces d'eau de rivière (rivière dessinée en surface) : mesure de la largeur des tronçons sur le tracé (mesureLargeurEau, moteur)
  const surfRiv = [], estSurfRiv = t => t.waterway === "riverbank" || (t.natural === "water" && /^(river|canal)$/.test(t.water || ""));
  const r6 = v => Math.round(v*1e6)/1e6;
  for (let q0 = 0; q0 < els.length; q0++) {
   if ((q0 & 2047) === 2047) yield ["lecture des objets OpenStreetMap", 0.1*q0/els.length];
   const el = els[q0], t = el.tags || {};
+  if (OBJ) objetDiv(OBJ, el, t, FER);
   if (el.type === "node") {
    if (t.highway === "motorway_junction") pnodes.push({id:el.id, t:"echangeur", lon:el.lon, lat:el.lat, nm: t.ref ? "sortie " + t.ref + (t.name ? " – " + t.name : "") : (t.name || "")});
    else if (t.railway === "level_crossing") pnodes.push({id:el.id, t:"pn", lon:el.lon, lat:el.lat, nm:""});
@@ -363,6 +449,7 @@ function* extractFactsEtapes(els, b, n, cell, alt, opts){
   if (el.type === "way" && el.geometry && t.natural === "coastline") { // tronçons continus (Overpass laisse des trous hors du cadre)
    let run = [];
    for (const q of el.geometry.concat([null])) { if (q) run.push([X(q), Y(q)]); else { if (run.length > 1) cote.push(run); run = []; } }
+   if (OBJ) { let r = []; for (const q of el.geometry.concat([null])) { if (q) r.push([q.lon, q.lat]); else { if (r.length > 1) OBJ.cote.push(simplifierLL(r, SIMPL_DIV_M)); r = []; } } }
    continue;
   }
   if (el.type === "way" && el.geometry) {
@@ -384,7 +471,7 @@ function* extractFactsEtapes(els, b, n, cell, alt, opts){
     if (br) ways.push({rail:1, br:1, tu:0, nm:t.name || "", g:g()});
    }
    if (t.barrier === "hedge") stroke("haie", pts, 1.2);
-   if (t.waterway && t.waterway !== "riverbank" && !tu && !br) { // busé ou pont-canal : pas d'obstacle ; riverbank = surface (ci-dessus)
+   if (t.waterway && t.waterway !== "riverbank" && t.waterway !== "dam" && t.waterway !== "weir" && !tu && !br) {   // barrage, seuil : ouvrages (objets Division), pas des cours d'eau // busé ou pont-canal : pas d'obstacle ; riverbank = surface (ci-dessus)
     if (t.waterway === "river" || t.waterway === "canal") {
      const w = metresOSM(t.width), p = metresOSM(t.depth);   // en mètres, 0 = non renseignée (règle verdictEau du moteur : valeur supposée)
      stroke("eau", pts, Math.max(1.2, (w || EAU_TRACE_M[t.waterway === "river" ? "r" : "c"])*pxm));
@@ -426,7 +513,9 @@ function* extractFactsEtapes(els, b, n, cell, alt, opts){
   L[k] = f;
   if (BIT[k]) { const bk = BIT[k]; for (let y = 0; y < Wy; y++) { const r0 = y*W; for (let p = r0; p < r0 + W; p++) if (d[p*4+3] > 64) M[p] |= bk; if ((y & 127) === 127) yield [lbl, a0 + da*0.95]; } }
  }
- return {L, M, W, Wy, S:SF, ways, pnodes, rivs, rus};
+ const res = {L, M, W, Wy, S:SF, ways, pnodes, rivs, rus};
+ if (OBJ) res.objets_div = finirObjetsDiv(OBJ, FER);
+ return res;
 }
 /* mer : le trait de côte OSM a la terre à gauche et la mer à droite dans le sens de la ligne.
    On découpe le cadre (zone entière, toutes tuiles assemblées) en régions séparées par le trait de côte, puis chaque région est déclarée
@@ -532,12 +621,12 @@ function* slopesEtapes(elev, b, n, cell, ny){
    Utilisé par l'analyse Division d'index.html et par la fabrication de la démonstration Division (tests/fabriquer-demo-div.js) :
    les deux passent par les mêmes fonctions. L'analyse GTIA d'index.html garde son propre enchaînement (inchangé).
    dims = {n (colonnes), ny (lignes), cell (m), S (pixels par maille, défaut 4)} ; « yield [texte, avancement 0-1] ».
-   Renvoie {n, ny, cell, sl, el, gx, gy, L, M, W, Wy, S, ways, pnodes, rivs, rus, F} (à passer à nouvelleZone de moteur-terrain.js). */
+   Renvoie {n, ny, cell, sl, el, gx, gy, L, M, W, Wy, S, ways, pnodes, rivs, rus, objets_div, F} (à passer à nouvelleZone de moteur-terrain.js). */
 function* plageEtapes(gen, a, z){ let r; while (!(r = gen.next()).done) yield [r.value[0], a + (z - a)*(r.value[1] || 0)]; return r.value; }
 function* faitsZoneEtapes(els, elev, b, dims){
  const n = dims.n, ny = dims.ny || n, cell = dims.cell, SF = dims.S || S;
  const rel = yield* plageEtapes(slopesEtapes(elev, b, n, cell, ny), 0, 0.3);
- const fx = yield* plageEtapes(extractFactsEtapes(els, b, n, cell, rel.el, {ny, S:SF}), 0.3, 0.9);
+ const fx = yield* plageEtapes(extractFactsEtapes(els, b, n, cell, rel.el, {ny, S:SF, objets:true}), 0.3, 0.9);
  const F = yield* barriersEtapes(fx.M, n, fx.W, 0.9, 0.1, ny, SF);
  return Object.assign({n, ny, cell}, rel, fx, {F});
 }

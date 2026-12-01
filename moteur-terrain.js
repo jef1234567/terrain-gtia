@@ -577,8 +577,9 @@ function surfaceHeights(){
  return H;
 }
 // mailles vues depuis une maille (rayons vers le pourtour du carré de portée, angle maximal cumulé)
-function viewshed(o, H, hObs = P.vue.hauteur_observateur_m, hTgt = P.vue.hauteur_cible_m){
- const {n, cell, el} = G, ny = G.ny || n, V = P.vue, Rc = Math.ceil(V.portee_m/cell);
+// portee (m, facultatif) : portée à la place de P.vue.portee_m (vues à longue portée de l'échelon Division, analyse-division.js)
+function viewshed(o, H, hObs = P.vue.hauteur_observateur_m, hTgt = P.vue.hauteur_cible_m, portee){
+ const {n, cell, el} = G, ny = G.ny || n, V = portee > 0 ? {portee_m:portee} : P.vue, Rc = Math.ceil(V.portee_m/cell);
  const oi = o % n, oj = (o/n) | 0, z0 = el[o] + hObs, kc = 0.87/(2*6371000);
  const vis = new Uint8Array(n*ny); vis[o] = 1;
  const ray = (ti, tj) => {
@@ -771,7 +772,8 @@ function lireTerrain(o){
   const L = {}; for (const k of LAYERS) if (gr["fraction_" + k]) L[k] = dec(gr["fraction_" + k]);
   return {id:o.id || idFichier(o), t:o.t || null, nom:o.nom, date:o.date, version:v, parametres:o.parametres, echelon:ech, parent:v >= 4 ? lireParent(o.parent) : null,
    faits:{b:f.bbox, n:nx, ny, cell:f.maille_m, W, Wy, S:Sf, profil_osm:f.profil_osm || null, sl:dec(gr.pente_pct), el:dec(gr.altitude_m), gx:dec(gr.gradient_est), gy:dec(gr.gradient_sud),
-    L:ensureLayers(L, nx, ny), M:dec(f.obstacles_fins.donnees), ways:f.voies || [], pnodes:f.points || [], rivs:f.cours_eau || null, rus:f.ruisseaux || null},
+    L:ensureLayers(L, nx, ny), M:dec(f.obstacles_fins.donnees), ways:f.voies || [], pnodes:f.points || [], rivs:f.cours_eau || null, rus:f.ruisseaux || null,
+    objets:v >= 4 && f.objets_div && typeof f.objets_div === "object" && !Array.isArray(f.objets_div) ? f.objets_div : null},
    couloirs:o.couloirs || [], obs:o.obs || [], vus:o.vus || [], coupures:o.coupures || [], journal:o.journal_coupures || o.journal || [], saisiesEau:Array.isArray(o.saisies_eau) ? o.saisies_eau : []};
  }
  const f = o.faits;
@@ -797,6 +799,7 @@ function* preparerTerrainEtapes(o, params){
  if (f.ny !== f.n) G.ny = f.ny;
  if (f.S !== S) G.S = f.S;
  if (f.profil_osm) G.profil_osm = f.profil_osm;
+ if (f.objets) G.objets = f.objets;   // objets complémentaires de l'échelon Division (v4, faits.objets_div), absents des fichiers plus anciens
  dimsG();
  idsCoursEau(G.rivs);
  P = withDefaultsTerrain(params !== undefined ? params : z.parametres, G.echelon);
@@ -818,6 +821,7 @@ function nouvelleZone(b, faits, meta){
  if (m.echelon === "DIV") G.echelon = "DIV";
  if (m.parent) G.parent = lireParent(m.parent);
  if (m.profil_osm) G.profil_osm = m.profil_osm;
+ if (f.objets_div) G.objets = f.objets_div;
  G.ny = f.ny || f.n; G.S = f.S || S; G.Wy = f.Wy || G.ny*G.S;
  if (f.F) G.F = f.F;
  return G;
@@ -855,19 +859,26 @@ function documentTerrain(){
   ...(v4 ? {echelon:G.echelon === "DIV" ? "DIV" : ECHELON_DEFAUT, parent:G.parent || null} : {}),
   note:v4 ? "Contrat : CONTRAT-JSON.md (version 4). Grilles de nx×ny mailles (nx colonnes d'ouest en est, ny lignes du nord au sud), ligne 0 au nord, colonne 0 à l'ouest, indice j*nx + i. Tableaux binaires {type, b64} encodés en base64 (petit-boutiste). Seuils fictifs ou de seconde main (voir parametres._sources). Les résultats sont recalculés à l'ouverture."
    : "Contrat : CONTRAT-JSON.md. Grilles de n×n mailles, ligne 0 au nord, colonne 0 à l'ouest. Tableaux binaires {type, b64} encodés en base64 (petit-boutiste). Seuils fictifs ou de seconde main (voir parametres._sources). Les résultats sont recalculés à l'ouverture.",
-  parametres:P,
+  parametres:G.echelon === "DIV" ? parametresDocDiv(P) : P,   // Division : sans les réglages des couloirs et axes (PARAMS_DEDUCTIONS)
   faits:{
    ...(v4 ? {bbox:G.b, n:G.n, nx:G.n, ny:G.ny, maille_m:G.cell, sur_echantillonnage:G.S, W:G.W, Wy:G.Wy, profil_osm:G.profil_osm || (G.echelon === "DIV" ? "structurant" : "complet")}
     : {bbox:G.b, n:G.n, maille_m:G.cell, sur_echantillonnage:S, W:G.W}),
    grilles:{altitude_m:encC(G.el), pente_pct:encC(G.sl), gradient_est:encC(G.gx), gradient_sud:encC(G.gy),
     ...Object.fromEntries(LAYERS.map(k => ["fraction_" + k, encC(G.L[k])]))},
    obstacles_fins:{bits:BIT, donnees:encC(G.M)},
-   voies:G.ways, points:G.pnodes, cours_eau:G.rivs || null, ruisseaux:G.rus || null
+   voies:G.ways, points:G.pnodes, cours_eau:G.rivs || null, ruisseaux:G.rus || null,
+   ...(v4 && G.objets ? {objets_div:G.objets} : {})   // objets complémentaires de l'échelon Division (CONTRAT-JSON.md) ; absents : rien n'est écrit
   },
   resultats:{
    sol:P.sol_humide ? "humide" : "sec",
    legende_classes:{0:"eau", 1:"NO-GO", 2:"SLOW-GO", 3:"GO"},
-   par_arme:Object.fromEntries(AR.map(k => [k, {
+   // échelon Division : ni couloirs de mobilité, ni axes d'approche (déductions tactiques ; décision du 01/12/2026, l'analyse terrain Division
+   // ne contient que des faits). Le moteur les calcule toujours (G.corr, G.axm : préférence de l'outil Ennemi), ils ne sont pas exportés.
+   par_arme:Object.fromEntries(AR.map(k => [k, G.echelon === "DIV" ? {
+    classes:encC(G.cls[k]), vitesse_kmh:encC(G.v[k]), couvert:encC(G.cov[k]),
+    pourcentages_hors_eau:{GO:pct(G.cls[k], 3), SLOW_GO:pct(G.cls[k], 2), NO_GO:pct(G.cls[k], 1)},
+    goulets:G.gou[k].map(g => ({ouvrage:g.f, id_ouvrage:G.feats[g.f].id, isole_pct:g.pct})),
+    zones_coupees:{pct:G.isoPct[k], masque:encC(G.iso[k])}} : {
     classes:encC(G.cls[k]), vitesse_kmh:encC(G.v[k]), couloirs_mobilite:encC(G.corr[k]), couvert:encC(G.cov[k]),
     pourcentages_hors_eau:{GO:pct(G.cls[k], 3), SLOW_GO:pct(G.cls[k], 2), NO_GO:pct(G.cls[k], 1)},
     couloirs:G.zs[k].map(zinfo),
@@ -972,6 +983,20 @@ function* computeEtapes(){
  computeVue(); computeObs(); computeVus();
 }
 function compute(){ for (const _ of computeEtapes()); }
+// couloirs de mobilité d'une classe à une largeur et une surface minimale données (même définition que ceux du calcul ci-dessus : mailles GO
+// sans eau, ouverture morphologique par un disque, zones d'au moins surfMinKm2) ; masque de N mailles, rien n'est gardé dans G.
+// Sert à l'outil Ennemi en Division (doctrine.axes.couloirs ; moteur-ennemi.js, ME.couloirsDiv) : jamais affiché dans l'outil Terrain.
+function couloirsMobilite(k, largeurM, surfMinKm2){
+ dimsG(); const n = G.n, ny = G.ny, N = n*ny, cl = G.cls[k], L = G.L, go = new Uint8Array(N), notGo = new Uint8Array(N);
+ for (let c = 0; c < N; c++) { go[c] = cl[c] === 3 && L.eau[c] < 0.02; notGo[c] = !go[c]; }
+ const r = largeurM/2/G.cell, D = chamfer(notGo, n, ny), ctr = new Uint8Array(N);
+ for (let c = 0; c < N; c++) ctr[c] = D[c] >= r;
+ const D2 = chamfer(ctr, n, ny), corr = new Uint8Array(N);
+ for (let c = 0; c < N; c++) corr[c] = go[c] && D2[c] <= r;
+ const mask = new Uint8Array(N);
+ for (const cells of labelMask(corr).comps) if (cells.length*G.cell*G.cell/1e6 >= surfMinKm2) for (const c of cells) mask[c] = 1;
+ return mask;
+}
 function computeVue(){
  const {n, cell, L, el} = G, ny = G.ny || n, N = n*ny, V = P.vue, H = surfaceHeights();
  // points hauts : mailles découvertes qui dominent le plus leur voisinage (1 km), espacées
@@ -1115,9 +1140,22 @@ const DEF_TERRAIN_DIV = (() => {
  Object.assign(r.vue, {portee_m:15000, nb_points_hauts:12, ecart_points_hauts_m:10000});   // FICTIF : observation lointaine (jumelles, optiques de véhicule), à vérifier
  return r;
 })();
+// Réglages des couloirs de mobilité et des axes d'approche du moteur (déductions tactiques). Échelon Division (décision du 01/12/2026 : l'analyse
+// terrain Division ne contient que des faits) : ni écrits dans le document (parametresDocDiv), ni affichés, ni réglables (withDefaultsTerrain
+// reprend toujours les valeurs FICTIVES de DEF_TERRAIN_DIV) ; ils restent dans P pour le moteur, dont l'outil Ennemi utilise les couloirs (G.corr).
+// Empreinte du terrain inchangée (ME.empreinteTerrain complète les paramètres du document par withDefaultsTerrain).
+const PARAMS_DEDUCTIONS = ["largeur_couloir_m", "surface_min_couloir_km2", "ecart_max_axe_m"];
+const SOURCE_ECHELON_DIV_DOC = "Échelon Division (socle du 01/12/2026) : seuil_goulet_pct, regroupement_ouvrages_m et vue.* sont des valeurs FICTIVES d'échelle (maille de 500 m), sans source doctrinale : à vérifier. Vitesses, pentes et seuils de franchissement : ceux du GTIA (eux-mêmes fictifs ou de seconde main). Faits de terrain seulement : aucun réglage de couloir ni d'axe.";
+// paramètres écrits dans un document (et affichés dans « Modèle et paramètres ») d'une zone Division
+function parametresDocDiv(p){
+ const r = JSON.parse(JSON.stringify(p)); for (const k of PARAMS_DEDUCTIONS) delete r[k];
+ if (r._sources && r._sources.echelon_division) r._sources.echelon_division = SOURCE_ECHELON_DIV_DOC;
+ return r;
+}
 // complète un jeu de paramètres ancien ou partiel (clés inconnues ignorées, sous-objets complétés clé par clé) ;
 // echelon "DIV" : complété par DEF_TERRAIN_DIV (pas de clé fantassin) ; sinon par DEF_TERRAIN (comportement d'origine)
 function withDefaultsTerrain(p, echelon){
+ if (echelon === "DIV" && p && typeof p === "object") { p = Object.assign({}, p); for (const k of PARAMS_DEDUCTIONS) delete p[k]; }   // Division : valeurs de DEF_TERRAIN_DIV, non réglables
  const r = JSON.parse(JSON.stringify(echelon === "DIV" ? DEF_TERRAIN_DIV : DEF_TERRAIN));
  const fusion = (r, p) => { for (const k in p || {}) {
   if (k === "_sources" || !(k in r)) continue;

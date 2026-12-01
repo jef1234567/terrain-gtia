@@ -1,7 +1,7 @@
 {
-  "name": "Analyse terrain et ennemi GTIA",
-  "short_name": "Terrain GTIA",
-  "description": "Outils d'aide à l'analyse au niveau GTIA : terrain, préparation de mission face à l'ennemi, conduite.",
+  "name": "Analyse terrain",
+  "short_name": "Analyse terrain",
+  "description": "Outils d'aide à l'analyse aux échelons GTIA et Division : terrain, ennemi (préparation de mission, conduite), radars, implantation (GTIA).",
   "lang": "fr",
   "start_url": "./app.html",
   "scope": "./",
