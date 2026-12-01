@@ -343,15 +343,24 @@ test("outil terrain, échelon Division : analyse divisionnaire, sous-zone GTIA, 
  T.ok(["aa", "cd", "coupure", "crete", "fz", "massif", "msr"].every(k => kinds.split(",").includes(k)), "couches tracées : couloirs de division, axes, coupure, massifs, lignes de hauteurs, fuseaux, MSR (" + kinds + ")");
  T.ok(await p.evaluate(() => map.getSource("divp")._data.features.filter(f => f.properties.k === "zc").length === G.div.zonesCles.length && G.div.zonesCles.length >= 5), "zones clés candidates étiquetées K1…");
  T.ok(/Zone clé candidate/.test(await p.textContent("#mapLeg")) && /MSR candidat/.test(await p.textContent("#mapLeg")), "légende sur la carte : produits divisionnaires");
+ T.ok(/Plan d'eau majeur/.test(await p.textContent("#mapLeg")) && await p.evaluate(() => map.getSource("divv")._data.features.some(f => f.properties.k === "plan")), "plan d'eau majeur : contour tracé et entrée de légende");
+ T.ok(await p.evaluate(() => { const d = $("mapLeg"), f = d.classList.contains("ferme"); d.classList.remove("ferme");
+  const sp = [...document.querySelectorAll("#mapLeg .leg-div>span")], ok = sp.length >= 8 && sp.every(s => s.clientWidth > 0 && s.scrollWidth <= s.clientWidth + 1); d.classList.toggle("ferme", f); return ok; }), "légende divisionnaire dépliée : libellés entiers (non tronqués)");
+ T.ok(await p.evaluate(() => map.getSource("frame")._data.type === "FeatureCollection" && !map.getSource("frame")._data.features.length), "cadre de la prochaine analyse masqué sur la zone Division ouverte");
+ const sw0 = await p.evaluate(() => { const q = map.project([G.b.w, G.b.s]), m = map.getContainer().getBoundingClientRect(), l = $("mapLeg").getBoundingClientRect();
+  return {x:q.x + m.left, y:q.y + m.top, leg:[l.left, l.top, l.right, l.bottom], ferme:$("mapLeg").classList.contains("ferme")}; });
+ T.ok(sw0.ferme && !(sw0.x >= sw0.leg[0] && sw0.x <= sw0.leg[2] && sw0.y >= sw0.leg[1] && sw0.y <= sw0.leg[3]), "légende repliée à l'ouverture, coin sud-ouest de la zone non masqué " + JSON.stringify(sw0));
  await p.screenshot({path:path.join(OUT, "division-carte.png")});
  // fiche d'une zone clé
  const k1 = await p.evaluate(() => { const z = G.div.zonesCles.find(z => z.type === "noeud") || G.div.zonesCles[0], q = map.project([z.lon, z.lat]), m = map.getContainer().getBoundingClientRect(); return [q.x + m.left, q.y + m.top]; });
  await p.mouse.click(...k1); await p.waitForTimeout(400);
- T.ok(/zone clé CANDIDATE/.test(await p.evaluate(() => (document.querySelector(".maplibregl-popup") || {}).textContent || "")), "fiche d'une zone clé : présentée comme candidate");
+ const pk1 = await p.evaluate(() => (document.querySelector(".maplibregl-popup") || {}).textContent || "");
+ T.ok(/zone clé CANDIDATE/.test(pk1), "fiche d'une zone clé : présentée comme candidate (« " + pk1.slice(0, 80) + " »)");
  await p.keyboard.press("Escape");
  // réglages : 2 fuseaux, compartiments, classe roue
  await p.click(".ptabs button[data-k=carte]"); await p.selectOption("#divNbF", "2"); await libre();
  T.ok(await p.evaluate(() => G.div.fuseaux.liste.length === 2 && P.division.nb_fuseaux === 2 && map.getSource("divv")._data.features.filter(f => f.properties.k === "fz").length === 1), "réglage : 2 fuseaux (1 limite), enregistré dans P.division");
+ T.ok(/Analyse divisionnaire recalculée \(nombre de fuseaux\)/.test(await p.textContent("#status")), "message d'état en français : " + await p.textContent("#status"));
  await p.check("#div-ct"); await p.waitForTimeout(200);
  T.ok(await p.evaluate(() => map.getSource("divp")._data.features.some(f => f.properties.k === "ct")), "compartiments de terrain affichés");
  await p.click("#armRow label:nth-child(2)"); await p.waitForTimeout(300);

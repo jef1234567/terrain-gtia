@@ -30,6 +30,11 @@ section("réglages divisionnaires (P.division) : défauts fictifs marqués, cont
  ok(/FICTIVES/.test(R._sources.autres), "autres seuils marqués FICTIFS");
  const R2 = M.AD.parametres({division:{nb_fuseaux:7, sens_effort:"E-O", classe_reference:"fantassin", largeur_couloir_brigade_m:"4000", inconnue:1}});
  ok(R2.nb_fuseaux === 3 && R2.sens_effort === "S-N" && R2.classe_reference === "chenille" && R2.largeur_couloir_brigade_m === 3000 && !("inconnue" in R2), "valeurs invalides ou de mauvais type écartées");
+ const R3 = M.AD.parametres({division:{largeur_couloir_brigade_m:-100, largeur_couloir_division_m:0, surface_min_compartiment_km2:-5, nb_axes_max:2.5, penalite_hors_route_msr:Infinity}});
+ ok(R3.largeur_couloir_brigade_m === 3000 && R3.largeur_couloir_division_m === 6000 && R3.surface_min_compartiment_km2 === 100 && R3.nb_axes_max === 5 && R3.penalite_hors_route_msr === 5, "valeurs hors bornes (largeur négative ou nulle, surface négative, nombre non entier, infini) : défaut repris");
+ const E3 = M.AD.ecarts({division:{largeur_couloir_brigade_m:-100, largeur_couloir_division_m:0, nb_fuseaux:4, sens_effort:"E-O", inconnue:1, nb_axes_max:3}});
+ ok(E3.map(x => x.cle).sort().join() === "inconnue,largeur_couloir_brigade_m,largeur_couloir_division_m,nb_fuseaux,sens_effort" && /500 et 40000/.test(E3.find(x => x.cle === "largeur_couloir_brigade_m").raison), "réglages écartés listés avec leur raison, pour l'avertissement (" + E3.length + ")");
+ ok(M.AD.parametres({division:{largeur_couloir_brigade_m:500, nb_points_dominants:0}}).largeur_couloir_brigade_m === 500 && M.AD.ecarts({division:M.AD.DEF}).length === 0, "bornes incluses ; réglages par défaut sans écart");
  ok(M.AD.parametres({division:{nb_fuseaux:2}}).nb_fuseaux === 2 && M.AD.parametres({division:{nb_fuseaux:1}}).nb_fuseaux === 2, "2 ou 3 fuseaux seulement");
  const pD = M.withDefaultsTerrain({division:{nb_fuseaux:2}}, "DIV"), pG = M.withDefaultsTerrain({division:{nb_fuseaux:2}});
  ok(pD.division && pD.division.nb_fuseaux === 2 && !("division" in pG), "P.division gardé sur une zone Division, ignoré en GTIA (paramètres GTIA inchangés)");
@@ -102,6 +107,11 @@ section("fuseaux de brigade");
  ok(F.liste.length === 3 && vus.size === 3, "3 fuseaux");
  ok(ordre, "fuseaux juxtaposés d'ouest en est sur chaque ligne (limites dans le sens de la profondeur)");
  ok(F.limites.length === 2 && F.limites.every(l => l.length === G.ny + 2), "deux limites nord-sud d'un bord à l'autre");
+ let pleins = true; for (let j = 0; j < G.ny; j++) { const l = new Set(); for (let i = 0; i < G.n; i++) l.add(F.lab[j*G.n + i]); if (l.size !== 3) pleins = false; }
+ ok(pleins, "chaque fuseau présent sur chaque ligne (aucun fuseau vide)");
+ // limites croisées (bandes de recherche recouvertes) : remises dans l'ordre ouest → est, au moins une maille d'écart, dans la zone
+ const X = M.AD.ordonnerLimites([Int32Array.from([50, 120, 10, 239]), Int32Array.from([40, 121, 10, 0]), Int32Array.from([60, 60, 239, 5])], 240, 4);
+ ok([0, 1, 2, 3].every(j => X[0][j] >= 1 && X[0][j] < X[1][j] && X[1][j] < X[2][j] && X[2][j] <= 239) && X[0][0] === 50 && X[1][0] === 51 && X[2][0] === 60, "limites croisées remises dans l'ordre (" + [0, 1, 2, 3].map(j => X.map(x => x[j]).join("/")).join(", ") + ")");
  ok(F.equilibre >= 0.85, "capacités voisines (équilibre " + Math.round(F.equilibre*100) + " %)");
  ok(F.liste.every(f => f.largeur_km > 25 && f.largeur_km < 55), "largeurs " + F.liste.map(f => fr(f.largeur_km)).join(", ") + " km");
  const sauve = JSON.stringify(M.P.division); M.P.division.nb_fuseaux = 2; const D2 = analyser();
@@ -121,7 +131,7 @@ section("zones clés candidates");
  const Z = G.div.zonesCles, t = x => Z.filter(z => z.type === x).length;
  ok(t("pont") >= 4 && t("noeud") >= 1 && t("dominant") >= 1, `ponts ${t("pont")}, nœuds routiers ${t("noeud")}, points dominants ${t("dominant")}`);
  ok(Z.every((z, i) => z.nom === "K" + (i + 1) && z.pourquoi.length > 10), "numérotées K1… et justifiées");
- ok(Z.filter(z => z.type === "dominant").every(z => !/commande ses environs de [0-9] m/.test(z.pourquoi)), "pas de « point dominant » de plaine");
+ ok(Z.filter(z => z.type === "dominant").every(z => { const m = /, (\d+) m au-dessus de l'altitude moyenne de ses environs \(rayon de 1 km\)/.exec(z.pourquoi); return m && +m[1] >= G.div.R.denivele_ligne_hauteurs_m/2; }), "pas de « point dominant » de plaine (dénivelé sur 1 km au moins égal à la moitié du seuil des lignes de hauteurs)");
 }
 section("coupures saisies par l'utilisateur : les ponts détruits changent les produits");
 {
@@ -130,6 +140,14 @@ section("coupures saisies par l'utilisateur : les ponts détruits changent les p
  ouvrir(x => { x.coupures = cps; }); const D2 = analyser();
  ok(cps.length === 4 && D2.msr.every(m => !m.ok), "quatre ponts détruits : plus aucun MSR de l'arrière vers l'avant");
  ok(D2.parArme.chenille.axes.length === 0, "ni axe d'approche pour le chenillé");
+ // état des ponts : détruits = plus des franchissements ni des zones clés ; effet propre de chaque coupure (pas celui des ponts déjà détruits)
+ const riv2 = D2.obstacles.coupures.find(c => c.nom === "Rivière de démonstration"), aff2 = D2.obstacles.coupures.find(c => c.nom === "Affluent de démonstration");
+ ok(riv2 && riv2.ponts.length === 4 && riv2.ponts_utilisables.length === 0 && ["chenille", "roue", "logistique"].every(k => riv2.isole_pct[k] === null), "rivière : 4 ponts connus, 0 utilisable, pas d'effet supplémentaire à calculer");
+ ok(D2.zonesCles.every(z => z.type !== "pont" || !cps.some(c => c.nm === M.G.feats[z.f].nm)), "ponts détruits écartés des zones clés candidates (" + D2.zonesCles.filter(z => z.type === "pont").length + " pont(s) restant(s))");
+ ok(aff2 && aff2.isole_pct.logistique < 5, "affluent : part isolée propre, sans l'effet de la rivière déjà coupée (logistique " + (aff2 && fr(aff2.isole_pct.logistique)) + " %)");
+ const f2 = vm.runInContext("AD.fiche()", ctx);
+ ok(/« Rivière de démonstration » .*0 franchissement\(s\) utilisable\(s\) sur 4 \(4 détruit\(s\) ou bloqué\(s\)\)/.test(f2) && /DÉTRUIT OU BLOQUÉ/.test(f2) && /n'est plus franchissable/.test(f2), "fiche : état des ponts de la rivière (0 utilisable sur 4, DÉTRUIT OU BLOQUÉ)");
+ ok(/aucun itinéraire de l'arrière vers l'avant \(une coupure dont tous les franchissements sont détruits/.test(f2), "fiche : absence d'axe expliquée (coupure barrée, à compléter par l'analyste)");
  ouvrir(); analyser();
 }
 section("fiche OAKOC divisionnaire");

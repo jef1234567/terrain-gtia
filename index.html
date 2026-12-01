@@ -145,6 +145,7 @@ body.panelOff #mapLeg{left:10px}
 #mapLeg .leg{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;padding:6px 0;font-size:11.5px;color:var(--ardoise-3)}
 #mapLeg .leg+.leg{border-top:1px solid var(--fond-2)}
 #mapLeg .leg>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mapLeg .leg.leg-div{grid-template-columns:1fr}   /* produits divisionnaires : une colonne, libellés entiers */
 #mapLeg img.ic{width:15px;height:15px;vertical-align:-3px}
 
 #fiche{position:absolute;inset:0;background:rgba(16,24,40,.45);z-index:5;display:none;align-items:center;justify-content:center}
@@ -536,7 +537,11 @@ const cadreZone = c => echelonChoisi() === "DIV" ? bboxDivision(c) : bboxFrom(c,
 function updateFrame(){
  $("bigInfo").style.display = echelonChoisi() === "GTIA" && +$("size").value > 20 ? "" : "none";
  const s = map.getSource("frame"); if (!s) return;
- s.setData(lineFeat(ring(cadreZone(map.getCenter()))));
+ // zone Division ouverte et cadre Division centré dans cette zone : le cadre de la prochaine analyse, décalé de la zone par le panneau,
+ // passerait pour un cadre mal recalé ; il est masqué tant que le centre de la carte reste dans la zone ouverte (échelon GTIA inchangé)
+ const c = map.getCenter();
+ if (G && G.echelon === "DIV" && echelonChoisi() === "DIV" && c.lng > G.b.w && c.lng < G.b.e && c.lat > G.b.s && c.lat < G.b.n) { s.setData(FC([])); return; }
+ s.setData(lineFeat(ring(cadreZone(c))));
 }
 map.on("move", () => { updateFrame(); vueZBouge(); });
 map.on("moveend", vueZArret);   // rendu lissé au zoom fort : vue recalculée à la résolution de l'écran (rendu-terrain.js)
@@ -586,8 +591,13 @@ $("clearObs").onclick = () => { if (!G) return; snapCtr(); G.obs = []; computeOb
 $("clearVus").onclick = () => { if (!G) return; snapCtr(); G.vus = []; computeVus(); renderCtr(); updateObsPts(); save(); };
 $("apply").onclick = () => {
  let p; try { p = JSON.parse($("params").value); } catch(e) { status("JSON invalide : " + e.message, true); return; }
- P = withDefaults(p); showParams();
- if (G && !occupe()) { buildNetwork(); calculer(computeEtapes(), "Nouveaux paramètres").then(majDivSi).then(() => { renderAll(); save(); status("Recalculé avec les nouveaux paramètres."); }); }
+ P = withDefaults(p);
+ // échelon Division : réglages divisionnaires invalides ou hors bornes remplacés par leur défaut, et signalés
+ const ec = G && G.echelon === "DIV" ? AD.ecarts(P) : [], ecTxt = ec.length ? " Réglage(s) divisionnaire(s) écarté(s), valeur par défaut reprise : " + ec.map(x => `${x.cle} = ${JSON.stringify(x.valeur)} (${x.raison})`).join(" ; ") + "." : "";
+ if (ec.length) AD.completer(P);
+ showParams();
+ if (G && !occupe()) { buildNetwork(); calculer(computeEtapes(), "Nouveaux paramètres").then(majDivSi).then(() => { renderAll(); save(); status("Recalculé avec les nouveaux paramètres." + ecTxt, !!ec.length); }); }
+ else if (ec.length) status(ecTxt.trim(), true);
 };
 $("reset").onclick = () => { $("params").value = JSON.stringify(G && G.echelon === "DIV" ? AD.completer(clone(DEF_TERRAIN_DIV)) : DEF, null, 1); $("apply").onclick(); };
 function status(t, err){ $("status").textContent = t; $("status").className = err ? "err" : ""; }
@@ -1049,10 +1059,12 @@ function majResumeDiv(){
   + `${D.zonesCles.length} zone(s) clé(s) candidate(s) ; ${D.fuseaux.liste.length} fuseaux (équilibre ${num(D.fuseaux.equilibre*100)} % en GO ${esc(ARM_LBL[D.fuseaux.classe].split(" ")[0].toLowerCase())}) ; ${D.msr.filter(m => m.ok).length} MSR candidat(s). Calcul ${num(D.ms/1000, 1)} s.`;
 }
 // réglages divisionnaires du panneau → P.division, puis recalcul des seuls produits divisionnaires (le moteur n'est pas relancé)
+const LBL_REGLAGE_DIV = {nb_fuseaux:"nombre de fuseaux", sens_effort:"sens de l'effort", classe_reference:"classe des limites de fuseau",
+ largeur_couloir_brigade_m:"largeur des couloirs de brigade", largeur_couloir_division_m:"largeur des couloirs de division"};
 function changerDiv(cle, val){
  if (!estDiv() || occupe()) { majPanneauDiv(); return; }
  AD.completer(P); P.division[cle] = val; AD.completer(P); showParams();
- majDiv().then(() => { save(); status("Analyse divisionnaire recalculée (" + cle.replace(/_/g, " ") + ")."); });
+ majDiv().then(() => { save(); status("Analyse divisionnaire recalculée (" + (LBL_REGLAGE_DIV[cle] || cle) + ")."); });
 }
 $("divNbF").onchange = e => changerDiv("nb_fuseaux", +e.target.value);
 $("divSens").onchange = e => changerDiv("sens_effort", e.target.value);
@@ -1185,7 +1197,11 @@ async function restore(z, fit){
   if (G.echelon === "DIV") AD.completer(P);
   majClasses(); renderAll(); majCoupures(); majSaisiesEau(); majParent();
   // zone Division (120 × 40 km) : cadrée à droite du panneau sur ordinateur, pour la voir en entier
-  const pad = G.echelon === "DIV" && innerWidth > 760 && !$("panel").classList.contains("hidden") ? {top:70, bottom:40, left:Math.min(400, innerWidth/3), right:30} : 20;
+  // (légende sur la carte repliée à l'ouverture, sans mémoriser ce choix : dépliée, elle masquerait le sud-ouest de la zone ; son en-tête
+  // reste sous la zone grâce à la marge du bas)
+  const lg = $("mapLeg"), divPC = G.echelon === "DIV" && innerWidth > 760 && !$("panel").classList.contains("hidden");
+  if (divPC && fit && lg) lg.classList.add("ferme");
+  const pad = divPC ? {top:70, bottom:lg && lg.offsetHeight ? Math.min(lg.offsetHeight + 40, innerHeight/4) : 40, left:Math.min(400, innerWidth/3), right:30} : 20;
   if (fit) map.fitBounds([[G.b.w, G.b.s], [G.b.e, G.b.n]], {padding:pad, duration:0});
   if (G.echelon === "DIV") { try { await majDiv(); } catch(e) { console.error(e); status("Analyse divisionnaire impossible : " + e.message, true); return; } }
   else majPanneauDiv();

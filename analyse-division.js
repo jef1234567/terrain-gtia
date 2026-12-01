@@ -50,10 +50,36 @@ const DEF = {
  ecart_noeuds_routiers_m:6000,            // FICTIF : nœuds routiers plus proches regroupés
  penalite_hors_route_msr:5                // FICTIF : coût ×5 hors route pour le tracé des MSR (classe logistique)
 };
-// réglages complets : P.division complété par DEF (clés inconnues ignorées, types contrôlés) ; ne modifie pas p
+// bornes des réglages numériques [min, max, entier] (saisie par le JSON des paramètres) ; hors bornes : valeur par défaut reprise.
+// Bornes de cohérence de l'outil (maille de 500 m, zone de 120 × 40 km), pas des valeurs doctrinales. Largeurs : mêmes bornes que le panneau.
+const BORNES = {largeur_couloir_brigade_m:[500, 40000], largeur_couloir_division_m:[500, 40000], pas_depart_axes_m:[500, 120000],
+ nb_axes_max:[1, 20, 1], nb_points_dominants:[0, 20, 1], nb_noeuds_routiers:[0, 20, 1], penalite_hors_couloir_axe:[1, 100], penalite_hors_route_msr:[1, 100],
+ rayon_ligne_hauteurs_m:[500, 20000]};
+// valeur d'un réglage acceptée ? (clé connue, même type que le défaut, nombre fini dans ses bornes ; sans bornes : strictement positif)
+function valide(k, v){
+ if (k === "_sources" || !(k in DEF) || typeof v !== typeof DEF[k]) return false;
+ if (typeof v !== "number") return true;
+ if (!isFinite(v)) return false;
+ if (!(k in BORNES)) return v > 0;
+ const [lo, hi, entier] = BORNES[k];
+ return v >= lo && v <= hi && (!entier || Number.isInteger(v));
+}
+// réglages de p.division écartés par parametres (clé inconnue, mauvais type, hors bornes) : [{cle, valeur, raison}] ; pour avertir l'utilisateur
+function ecarts(p){
+ const d = p && p.division && typeof p.division === "object" ? p.division : {}, out = [];
+ for (const k in d) { if (k === "_sources" || valide(k, d[k])) continue;
+  const B = BORNES[k];
+  out.push({cle:k, valeur:d[k], raison:!(k in DEF) ? "réglage inconnu" : typeof d[k] !== typeof DEF[k] ? "type attendu : " + (typeof DEF[k] === "number" ? "nombre" : typeof DEF[k] === "boolean" ? "vrai / faux" : "texte")
+   : !B ? "nombre strictement positif attendu" : `attendu entre ${B[0]} et ${B[1]}${B[2] ? ", entier" : ""}`}); }
+ if (d.nb_fuseaux != null && d.nb_fuseaux !== 2 && d.nb_fuseaux !== 3 && valide("nb_fuseaux", d.nb_fuseaux)) out.push({cle:"nb_fuseaux", valeur:d.nb_fuseaux, raison:"2 ou 3 fuseaux seulement"});
+ if (d.sens_effort != null && d.sens_effort !== "S-N" && d.sens_effort !== "N-S") out.push({cle:"sens_effort", valeur:d.sens_effort, raison:"« S-N » ou « N-S »"});
+ if (d.classe_reference != null && !["chenille", "roue", "logistique"].includes(d.classe_reference)) out.push({cle:"classe_reference", valeur:d.classe_reference, raison:"chenille, roue ou logistique"});
+ return out.filter((x, i, a) => a.findIndex(y => y.cle === x.cle) === i);
+}
+// réglages complets : P.division complété par DEF (clés inconnues ignorées, types et bornes contrôlés) ; ne modifie pas p
 function parametres(p){
  const r = JSON.parse(JSON.stringify(DEF)), d = p && p.division && typeof p.division === "object" ? p.division : {};
- for (const k in d) if (k !== "_sources" && k in r && typeof d[k] === typeof r[k]) r[k] = d[k];
+ for (const k in d) if (valide(k, d[k])) r[k] = d[k];
  r.nb_fuseaux = r.nb_fuseaux >= 3 ? 3 : 2;
  if (r.sens_effort !== "N-S") r.sens_effort = "S-N";
  if (!["chenille", "roue", "logistique"].includes(r.classe_reference)) r.classe_reference = "chenille";
@@ -164,6 +190,9 @@ function* axesEtapes(k, cb, cd, R, a0, da){
 
 /* ---------- 3. obstacles majeurs ---------- */
 const OBS = {coupure:1, coupure_partielle:2, plan_eau:3, massif:4, agglomeration:5, crete:6};
+// état d'un ouvrage saisi par l'utilisateur (G.coupe) : 0 intact, 1 détruit ou bloqué, 2 dégradé
+const etatOuvrage = f => G.coupe && G.coupe[f] ? G.coupe[f] : 0;
+const ETAT_LBL = {1:"détruit ou bloqué", 2:"dégradé"};
 function obstacles(R){
  const {n, ny, N, km} = dims(), L = G.L, AR = armes(), mask = new Uint8Array(N), a2 = km*km;
  // coupures humides : cours d'eau regroupés par nom (tronçons OSM), verdict sans pont par classe, pondéré par la longueur
@@ -178,8 +207,9 @@ function obstacles(R){
   const bloque = AR.filter(k => no[k] >= lg/2); if (!bloque.length) continue;
   const r0 = G.rivs[ris[0]], V = valeursEau(r0), g = ris.map(ri => G.rivs[ri].g);
   const ponts = []; G.feats.forEach((f, i) => { if ((f.type === "pont" && f.maj) || f.type === "gue") if (g.some(x => distLigne([f.lon, f.lat], x) <= Math.max(300, G.cell*0.6))) ponts.push(i); });
+  // ponts_utilisables : franchissements ni détruits ni bloqués par l'utilisateur (un pont dégradé reste utilisable, plus lentement)
   coupures.push({nom:r0.nm || (r0.k === "c" ? "Canal sans nom" : "Cours d'eau sans nom"), canal:r0.k === "c", km:lg, largeur_m:V.largeur.v, profondeur_m:V.profondeur.v,
-   origine:V.largeur.o, bloque, majeure:bloque.length === AR.length, ponts, cells:[...cells], troncons:ris});
+   origine:V.largeur.o, bloque, majeure:bloque.length === AR.length, ponts, ponts_utilisables:ponts.filter(f => etatOuvrage(f) !== 1), cells:[...cells], troncons:ris});
  }
  coupures.sort((a, b) => b.majeure - a.majeure || b.km - a.km);
  for (const c of coupures) for (const x of c.cells) if (!mask[x] || mask[x] > (c.majeure ? 1 : 2)) mask[x] = c.majeure ? OBS.coupure : OBS.coupure_partielle;
@@ -218,17 +248,18 @@ function obstacles(R){
  return {mask, coupures, plans, massifs, agglos, cretes};
 }
 // effet de la destruction (ou du blocage) de tous les franchissements d'une coupure : part de la zone isolée, par classe
-// (mailles reliées au reste de la zone sans coupure, isolées après ; les coupures déjà saisies par l'utilisateur restent appliquées)
+// (mailles reliées au reste de la zone dans l'état actuel, coupures déjà saisies par l'utilisateur comprises, isolées après : seul l'effet
+// propre de cette coupure est compté, pas celui des ouvrages déjà coupés ailleurs)
 // (une classe qui passe la coupure à gué n'est pas isolée : 0 sans calcul ; G.coupe n'est modifié que le temps d'un calcul)
 function* effetCoupuresEtapes(ob, a0, da){
  const {N} = dims(), AR = armes(), base = {}, nb = AR.length*(1 + ob.coupures.length); let q = 0;
  const pas = t => [t, a0 + da*(q++)/nb];
- for (const k of AR) { yield pas("Coupures humides : connexité sans coupure, " + ARM_LBL[k].toLowerCase()); base[k] = composantes(k, true); }
+ for (const k of AR) { yield pas("Coupures humides : connexité dans l'état actuel, " + ARM_LBL[k].toLowerCase()); base[k] = composantes(k, false); }
  const sauve = G.coupe;
  for (const c of ob.coupures) { c.isole_pct = {};
   for (const k of AR) {
    yield pas(`Coupure « ${c.nom} » : ponts détruits, ${ARM_LBL[k].toLowerCase()}`);
-   if (!c.ponts.length) { c.isole_pct[k] = null; continue; }
+   if (!c.ponts_utilisables.length) { c.isole_pct[k] = null; continue; }
    if (!c.bloque.includes(k)) { c.isole_pct[k] = 0; continue; }
    const cp = new Uint8Array(G.feats.length); if (sauve) cp.set(sauve); c.ponts.forEach(f => cp[f] = 1);
    let b; G.coupe = cp; try { b = composantes(k, false); } finally { G.coupe = sauve; }
@@ -252,6 +283,16 @@ function compartiments(ob, R){
 // limites nord-sud tracées par programmation dynamique : chaque ligne avance d'au plus une maille vers l'est ou l'ouest ; coût d'une maille
 // élevé dans un couloir de division ou de brigade, sur un axe ou une route (une limite ne partage pas un axe), faible sur un obstacle ;
 // écart à la position d'équilibre pénalisé (largeurs voisines). Fuseau f = mailles entre la limite f-1 et la limite f.
+// après rééquilibrage, les bandes de recherche de deux limites voisines peuvent se recouvrir et les limites se croiser : sur chaque ligne,
+// une limite est gardée au moins une maille à l'est de la précédente (colonnes 1 à n − 1), pour qu'aucun fuseau ne soit vide ou discontinu
+// (limites : tableaux de ny colonnes, d'ouest en est ; modifiés sur place)
+function ordonnerLimites(limites, n, ny){
+ const L = limites.length;
+ for (let j = 0; j < ny; j++) {
+  for (let l = 0; l < L; l++) limites[l][j] = Math.max(1 + l, Math.min(n - L + l, limites[l][j]));
+  for (let l = 1; l < L; l++) if (limites[l][j] <= limites[l-1][j]) limites[l][j] = limites[l-1][j] + 1; }
+ return limites;
+}
 function fuseaux(R, k, cb, cd, axs, ob){
  const {n, ny, N, km} = dims(), nb = R.nb_fuseaux, cl = G.cls[k], cout = new Float32Array(N), surAxe = new Uint8Array(N);
  for (const a of axs) for (const c of a.cells) surAxe[c] = 1;
@@ -276,7 +317,7 @@ function fuseaux(R, k, cb, cd, axs, ob){
  // équilibrage : la position d'équilibre de chaque limite est déplacée vers le fuseau le moins riche en GO (quatre essais, le meilleur est gardé)
  let x0s = Array.from({length:nb - 1}, (_, l) => Math.round((l + 1)*n/nb)), best = null;
  for (let it = 0; it < 4; it++) {
-  const limites = x0s.map(limite), lab = etiquettes(limites), go = goDe(lab), eq = Math.min(...go)/Math.max(1e-9, Math.max(...go));
+  const limites = ordonnerLimites(x0s.map(limite), n, ny), lab = etiquettes(limites), go = goDe(lab), eq = Math.min(...go)/Math.max(1e-9, Math.max(...go));
   if (!best || eq > best.eq) best = {limites, lab, eq};
   const parCol = go.reduce((s, v) => s + v, 0)/n;
   x0s = x0s.map((x, l) => Math.max(B, Math.min(n - B, Math.round(x - (go[l] - go[l + 1])/2/Math.max(parCol, 1e-9)*0.6)))); }
@@ -315,7 +356,7 @@ function zonesCles(R, ob){
  // points dominants : points hauts du moteur (vue la plus étendue d'abord)
  // (commandement d'au moins la moitié de denivele_ligne_hauteurs_m : un point haut de plaine n'est pas un point dominant)
  G.hp.filter(h => h.prom >= R.denivele_ligne_hauteurs_m/2).sort((a, b) => b.pct - a.pct).slice(0, R.nb_points_dominants).forEach(h => { const ll = cellLL(h.c);
-  out.push({type:"dominant", lon:ll[0], lat:ll[1], score:h.pct, pourquoi:`point dominant à ${Math.round(h.el)} m, commande ses environs de ${Math.round(h.prom)} m, voit ${Math.round(h.pct)} % de la zone`}); });
+  out.push({type:"dominant", lon:ll[0], lat:ll[1], score:h.pct, pourquoi:`point dominant à ${Math.round(h.el)} m, ${Math.round(h.prom)} m au-dessus de l'altitude moyenne de ses environs (rayon de ${(Math.max(2, Math.round(1000/G.cell))*G.cell/1000).toLocaleString("fr-FR")} km), voit ${Math.round(h.pct)} % de la zone`}); });
  // nœuds routiers : nœuds OSM où se rejoignent au moins trois routes structurantes distinctes, regroupés à moins de ecart_noeuds_routiers_m
  const POIDS = {motorway:3, trunk:2, primary:2, secondary:1}, parNoeud = new Map();
  G.ways.forEach((w, wi) => { if (w.rail || !w.nd || w.br || w.tu) return; const base = String(w.hw || "").replace(/_link$/, ""), p = POIDS[base]; if (!p) return;
@@ -332,10 +373,11 @@ function zonesCles(R, ob){
  grp.filter(g => g.routes.size >= 3).sort((a, b) => b.score - a.score).slice(0, R.nb_noeuds_routiers).forEach(g => out.push({type:"noeud", lon:g.ll[0], lat:g.ll[1], score:g.score,
   pourquoi:`nœud routier : ${[...g.routes.keys()].filter(x => !/^voie \d+$/.test(x)).slice(0, 5).join(", ") || g.routes.size + " routes"} (${g.routes.size} routes structurantes)`}));
  // ponts des coupures humides (majeures d'abord) : rares, ou goulets, ou dont la destruction isole une part notable de la zone
- for (const c of ob.coupures) for (const f of c.ponts) { const F = G.feats[f]; if (F.type !== "pont") continue;
-  const gou = AR.filter(k => F.g && F.g[k] != null), autres = c.ponts.length - 1;
+ // (ponts détruits ou bloqués par l'utilisateur écartés : ils ne sont plus des franchissements ; un pont dégradé reste candidat, état signalé)
+ for (const c of ob.coupures) for (const f of c.ponts_utilisables) { const F = G.feats[f]; if (F.type !== "pont") continue;
+  const gou = AR.filter(k => F.g && F.g[k] != null), autres = c.ponts_utilisables.length - 1;
   out.push({type:"pont", lon:F.lon, lat:F.lat, f, score:(c.majeure ? 10 : 5) + (gou.length ? 10 : 0) + 6/Math.max(1, autres),
-   pourquoi:`pont sur la coupure « ${c.nom} »${F.nm ? " (" + F.nm + ")" : ""} : ${autres ? autres + " autre(s) franchissement(s) de la coupure dans la zone" : "seul franchissement de la coupure dans la zone"}` + (gou.length ? `, goulet unique pour ${gou.map(k => ARM_LBL[k].split(" ")[0].toLowerCase()).join(", ")}` : "")}); }
+   pourquoi:`pont${etatOuvrage(f) ? " " + ETAT_LBL[etatOuvrage(f)] : ""} sur la coupure « ${c.nom} »${F.nm ? " (" + F.nm + ")" : ""} : ${autres ? autres + " autre(s) franchissement(s) utilisable(s) de la coupure dans la zone" : "seul franchissement utilisable de la coupure dans la zone"}` + (gou.length ? `, goulet unique pour ${gou.map(k => ARM_LBL[k].split(" ")[0].toLowerCase()).join(", ")}` : "")}); }
  const ordre = {pont:0, noeud:1, dominant:2};
  out.sort((a, b) => ordre[a.type] - ordre[b.type] || b.score - a.score);
  out.forEach((z, i) => z.nom = "K" + (i + 1));
@@ -377,7 +419,7 @@ function fiche(fmt){
  const lbl = k => ARM_LBL[k].split(" ")[0].toLowerCase();
  const fu = (lon, lat) => { const c = cellAt({lng:lon, lat}); return c >= 0 ? D.fuseaux.liste[D.fuseaux.lab[c] - 1].nom : "hors zone"; };
  const ou = (lon, lat) => { const [x, y] = posKm(lon, lat); return `x ${nf(x)} km, y ${nf(y)} km, ${fu(lon, lat)}, ${mg(lon, lat)}`; };
- const desF = f => { const F = G.feats[f]; return `${F.type === "pont" ? "pont" : F.type}${F.nm ? " « " + F.nm + " »" : ""} (${ou(F.lon, F.lat)})`; };
+ const desF = f => { const F = G.feats[f]; return `${F.type === "pont" ? "pont" : F.type}${F.nm ? " « " + F.nm + " »" : ""}${etatOuvrage(f) ? " – " + ETAT_LBL[etatOuvrage(f)].toUpperCase() : ""} (${ou(F.lon, F.lat)})`; };
  const sens = R.sens_effort === "N-S" ? "du nord vers le sud" : "du sud vers le nord";
  T.push(`FICHE TERRAIN DIVISION (OAKOC) – ${G.nom}`);
  T.push(`Zone de ${nf(n*km)} km de front (ouest-est) sur ${nf(ny*km)} km de profondeur, centrée sur ${mg((b.w + b.e)/2, (b.s + b.n)/2)} ; maille ${G.cell} m ; analyse du ${G.date}.`);
@@ -388,13 +430,15 @@ function fiche(fmt){
  const hp = G.hp.slice().sort((a, b) => b.pct - a.pct);
  T.push(`- Points hauts (observateur à ${P.vue.hauteur_observateur_m} m, portée ${nf(P.vue.portee_m/1000)} km) : ` + (hp.length ? hp.slice(0, 6).map(h => { const ll = cellLL(h.c); return `${Math.round(h.el)} m, voit ${nf(h.pct)} % de la zone (${ou(...ll)})`; }).join(" ; ") : "aucun") + ".");
  const cr = D.obstacles.cretes;
- T.push(`- Lignes de hauteurs : ` + (cr.length ? cr.map(c => `orientée ${c.axe}, ≈ ${nf(c.len)} km, culmine à ${Math.round(c.alt_max)} m, commande ses environs de ${Math.round(c.commandement_m)} m en moyenne (centre ${ou(c.lon, c.lat)})`).join(" ; ") : "aucune au seuil retenu") + ".");
+ T.push(`- Lignes de hauteurs : ` + (cr.length ? cr.map(c => `orientée ${c.axe}, ≈ ${nf(c.len)} km, culmine à ${Math.round(c.alt_max)} m, en moyenne ${Math.round(c.commandement_m)} m au-dessus de l'altitude moyenne de ses environs (rayon de ${nf(R.rayon_ligne_hauteurs_m/1000)} km) (centre ${ou(c.lon, c.lat)})`).join(" ; ") : "aucune au seuil retenu") + ".");
+ T.push(`  (Le dénivelé d'un point dominant, zones clés « point dominant », est mesuré sur un rayon de ${(Math.max(2, Math.round(1000/G.cell))*G.cell/1000).toLocaleString("fr-FR")} km ; celui d'une ligne de hauteurs sur ${nf(R.rayon_ligne_hauteurs_m/1000)} km : un rayon plus grand prend en compte les fonds de vallée et donne une valeur plus forte.)`);
  T.push(`- À compléter : observation adverse probable, zones d'engagement à longue portée, angles morts significatifs.`);
  T.push(``, `A – AXES D'APPROCHE ET COULOIRS DE MOBILITÉ`);
  T.push(`(couloir de brigade : zone GO d'au moins ${nf(R.largeur_couloir_brigade_m)} m de large et ${nf(R.surface_min_couloir_brigade_km2)} km² ; de division : ${nf(R.largeur_couloir_division_m)} m et ${nf(R.surface_min_couloir_division_km2)} km² ; axe : meilleur itinéraire de l'arrière vers l'avant, « division » s'il emprunte des couloirs de division sur au moins la moitié de sa longueur, « brigade » pour des couloirs de brigade, sinon « restreint »)`);
  for (const k of AR) { const a = D.parArme[k];
   T.push(`- ${ARM_LBL[k]} : ${a.cd.zs.length} couloir(s) de division (${nf(a.cd.zs.reduce((s, z) => s + z.area, 0))} km²), ${a.cb.zs.length} couloir(s) de brigade (${nf(a.cb.zs.reduce((s, z) => s + z.area, 0))} km²).`);
-  T.push(`  Axes : ` + (a.axes.length ? a.axes.map(x => `${x.nom} (${x.niveau}) du x ${nf(x.depart[0])} km au x ${nf(x.arrivee[0])} km, ≈ ${nf(x.km)} km dont ${nf(x.km_route)} sur route` + (x.ponts.length ? `, franchit ${x.ponts.map(f => G.feats[f].nm || "un pont").join(", ")}` : "") + (x.goulets.length ? ", passe par un goulet unique" : "")).join(" ; ") : "aucun itinéraire de l'arrière vers l'avant") + "."); }
+  T.push(`  Axes : ` + (a.axes.length ? a.axes.map(x => `${x.nom} (${x.niveau}) : départ à x ${nf(x.depart[0])} km, y ${nf(x.depart[1])} km, arrivée à x ${nf(x.arrivee[0])} km, y ${nf(x.arrivee[1])} km ; ≈ ${nf(x.km)} km dont ${nf(x.km_route)} km sur route` + (x.ponts.length ? `, franchit ${x.ponts.map(f => G.feats[f].nm || "un pont").join(", ")}` : "") + (x.goulets.length ? ", passe par un goulet unique" : "")).join(" ; ") : "aucun itinéraire de l'arrière vers l'avant" + (D.obstacles.coupures.some(c => c.bloque.includes(k) && c.ponts.length && !c.ponts_utilisables.length)
+     ? " (une coupure dont tous les franchissements sont détruits ou bloqués barre la zone ; l'outil ne trace pas d'axe jusqu'à l'obstacle : à compléter par l'analyste)" : "")) + "."); }
  T.push(`- À compléter : axes retenus pour ami et ennemi, direction de l'effort principal.`);
  T.push(``, `K – TERRAIN CLÉ (CANDIDATS proposés par l'outil, à juger par l'analyste)`);
  for (const z of D.zonesCles) T.push(`- ${z.nom} : ${z.pourquoi} (${ou(z.lon, z.lat)}).`);
@@ -402,8 +446,10 @@ function fiche(fmt){
  T.push(`- À compléter : terrain clé et terrain décisif retenus et justification.`);
  T.push(``, `O – OBSTACLES`);
  const O = D.obstacles;
- for (const c of O.coupures) T.push(`- Coupure humide ${c.majeure ? "MAJEURE" : "partielle"} « ${c.nom} » : ≈ ${nf(c.km)} km dans la zone, largeur ${nf(c.largeur_m)} m, profondeur ${nf(c.profondeur_m, 1)} m ; infranchissable sans pont pour ${c.bloque.map(lbl).join(", ")} ; ${c.ponts.length} franchissement(s) : ${c.ponts.map(desF).join(" ; ") || "aucun"}.`
-  + (c.ponts.length ? ` Si tous sont détruits : ${AR.map(k => `${lbl(k)} ${nf(c.isole_pct[k] || 0, 1)} %`).join(", ")} de la zone isolée.` : ""));
+ for (const c of O.coupures) T.push(`- Coupure humide ${c.majeure ? "MAJEURE" : "partielle"} « ${c.nom} » : ≈ ${nf(c.km)} km dans la zone, largeur ${nf(c.largeur_m)} m, profondeur ${nf(c.profondeur_m, 1)} m ; infranchissable sans pont pour ${c.bloque.map(lbl).join(", ")} ; ${c.ponts_utilisables.length} franchissement(s) utilisable(s)`
+  + (c.ponts.length > c.ponts_utilisables.length ? ` sur ${c.ponts.length} (${c.ponts.length - c.ponts_utilisables.length} détruit(s) ou bloqué(s))` : "") + ` : ${c.ponts.map(desF).join(" ; ") || "aucun"}.`
+  + (c.ponts_utilisables.length ? ` Si ${c.ponts_utilisables.length === c.ponts.length ? "tous sont détruits" : "les franchissements encore utilisables sont détruits"} : ${AR.map(k => `${lbl(k)} ${nf(c.isole_pct[k] || 0, 1)} %`).join(", ")} de la zone isolée en plus de l'état actuel.`
+     : c.ponts.length ? ` Tous ses franchissements sont détruits ou bloqués : la coupure n'est plus franchissable par ${c.bloque.map(lbl).join(", ")}.` : ""));
  if (!O.coupures.length) T.push(`- Aucune coupure humide au seuil retenu (${nf(R.longueur_min_coupure_km)} km).`);
  for (const p of O.plans) T.push(`- Plan d'eau de ${nf(p.area, 1)} km² (${ou(p.lon, p.lat)}).`);
  for (const m of O.massifs) T.push(`- Massif ${m.nature} de ${nf(m.area)} km², ≈ ${nf(m.len)} × ${nf(m.wid, 1)} km, orienté ${m.axe} (${ou(m.lon, m.lat)}) ; NO-GO : ${m.classes.map(([k, f]) => `${lbl(k)} ${nf(f*100)} %`).join(", ")}.`);
@@ -452,6 +498,6 @@ function sousZone(c, coteKm, b){
  return {w, e:w + dLon, s, n:s + dLat, centre:{lng:w + dLon/2, lat:s + dLat/2}};
 }
 
-return {DEF, OBS, parametres, completer, analyseEtapes, analyse, fiche, polysRect, sousZone, composantes4, posKm};
+return {DEF, OBS, BORNES, parametres, ecarts, completer, ordonnerLimites, analyseEtapes, analyse, fiche, polysRect, sousZone, composantes4, posKm};
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = {AD};

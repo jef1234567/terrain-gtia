@@ -214,7 +214,7 @@ function majLegCarte(){
  if (coche("lay-vop") && G.obs.length) lig.push(sw("background:rgba(255,120,0,.6)", "Vu de mes observateurs"));
  if (coche("lay-vus") && G.vus.length) lig.push(sw("background:rgba(200,0,120,.55)", "D'où l'on voit mes points"));
  if (lig.length) h += `<div class="leg">${lig.join("")}</div>`;
- const ld = typeof legendeDiv === "function" ? legendeDiv(sw, trait) : []; if (ld.length) h += `<div class="leg">${ld.join("")}</div>`;
+ const ld = typeof legendeDiv === "function" ? legendeDiv(sw, trait) : []; if (ld.length) h += `<div class="leg leg-div">${ld.join("")}</div>`;   // une colonne : libellés entiers
  const pts = [...document.querySelectorAll(".ptt")].filter(c => c.checked).map(c => c.value).filter(k => G.feats && G.feats.some(f => f.type === k))
   .map(k => `<span><img class="ic" src="${iconeURL(k)}" alt="">${PT[k].court || PT[k].t}</span>`);
  if (coche("lay-gou") && G.gou && G.gou[cls].length) pts.push(`<span><span class="dot" style="background:none;box-shadow:0 0 0 2px #d50000;border-color:transparent"></span>Goulet unique</span>`);
@@ -409,7 +409,7 @@ function renderAll(){
    Aplats et hachures dans une image (couche « divr », sous les routes), traits vectoriels (couche « divv » : couloirs, obstacles,
    compartiments, limites de fuseau, axes d'approche, MSR) et étiquettes dessinées sur canevas (couche « divp » : zones clés K, compartiments T,
    fuseaux Bde, têtes de flèche des axes) : pas de serveur de polices. Couches à cocher dans la rubrique « Analyse divisionnaire ». */
-const DIVC = {cb:"#2f80ed", cd:"#0b3d91", aa:"#e65100", msr:"#7b1fa2", fz:"#111111", ct:"#c2185b", massif:"#1b5e20", agglo:"#37474f", crete:"#8d4e1a", coupure:"#00acc1", zc:"#c62828"};
+const DIVC = {cb:"#2f80ed", cd:"#0b3d91", aa:"#e65100", msr:"#7b1fa2", fz:"#111111", ct:"#c2185b", massif:"#1b5e20", agglo:"#37474f", crete:"#8d4e1a", coupure:"#00acc1", zc:"#c62828", plan:"#0d47a1"};
 const estDiv = () => !!G && G.echelon === "DIV";
 const divOn = id => estDiv() && !!G.div && !!$(id) && $(id).checked;
 // étiquette (texte blanc sur fond coloré) ou tête de flèche, dessinée sur canevas et ajoutée à la carte une seule fois
@@ -455,6 +455,14 @@ function renderDiv(){
  const remplir = (mask, col, pat) => { const up = masqueLisse(mask, n, C, ny, Cy); for (let y = 0; y < Cy; y++) for (let x = 0; x < C; x++) { const p = y*C + x; if (up[p] || (pat && !pat(x, y))) continue;
   d[p*4] = col[0]; d[p*4+1] = col[1]; d[p*4+2] = col[2]; d[p*4+3] = col[3]; rien = false; } };
  const hach = (pas, sens) => (x, y) => ((sens > 0 ? x + y : x + C - y) % pas) < 2;
+ // étiquettes en bulle (T, Bde, MSR, AA) : toutes affichées ; chacune prend la première position candidate qui ne tombe pas sur une étiquette
+ // déjà posée (zones clés et flèches d'axe d'abord), boîte d'environ 5 × 2,5 km (taille d'une bulle sur la vue d'ensemble de la zone)
+ const kmx = 111.32*Math.cos((G.b.n + G.b.s)/2*Math.PI/180), occ = [];
+ const libre = ll => occ.every(o => Math.abs(o[0] - ll[0])*kmx >= 5 || Math.abs(o[1] - ll[1])*111.32 >= 2.5);
+ const bulle = (cands, props) => { const ll = cands.find(libre) || cands[0]; occ.push(ll); point(ll, props); };
+ if (divOn("div-zc")) D.zonesCles.forEach(z => occ.push([z.lon, z.lat]));
+ if (divOn("div-aa")) A.axes.forEach(a => occ.push(a.coords[a.coords.length - 1]));
+ const surLigne = (c, fr) => fr.map(f => c[Math.min(c.length - 1, Math.floor((c.length - 1)*f))]);
  const N = n*ny, masque = f => { const m = new Uint8Array(N); for (let c = 0; c < N; c++) if (f(c)) m[c] = 1; return m; };
  if (divOn("div-cb")) { remplir(A.cb.mask, [47,128,237,46]); contour(A.cb.mask, {k:"cb", c:DIVC.cb, w:1.6, o:0.9}); }
  if (divOn("div-cd")) contour(A.cd.mask, {k:"cd", c:DIVC.cd, w:3.2, halo:1});
@@ -463,18 +471,22 @@ function renderDiv(){
   remplir(mm, [27,94,32,150], hach(9, 1)); contour(mm, {k:"massif", c:DIVC.massif, w:2});
   remplir(ma, [55,71,79,170], hach(6, -1)); contour(ma, {k:"agglo", c:DIVC.agglo, w:1.6});
   remplir(mc, [141,78,26,120]); contour(mc, {k:"crete", c:DIVC.crete, w:2.4, halo:1});
+  const mp = masque(c => M[c] === AD.OBS.plan_eau); remplir(mp, [13,71,161,150]); contour(mp, {k:"plan", c:DIVC.plan, w:2});   // plans d'eau majeurs
   for (const cp of O.coupures) for (const ri of cp.troncons) ligne(G.rivs[ri].g, {k:"coupure", o:cp.majeure ? 0.55 : 0.3}); }
  if (divOn("div-ct")) { const lab = D.compartiments.lab;
-  D.compartiments.liste.forEach((t, i) => { contour(masque(c => lab[c] === i + 1), {k:"ct", c:DIVC.ct, w:1.8, tir:1, o:0.95}); point([t.lon, t.lat], {k:"ct", i, ic:etiquetteDiv(t.nom, DIVC.ct, "bulle"), ordre:1}); }); }
+  D.compartiments.liste.forEach((t, i) => { contour(masque(c => lab[c] === i + 1), {k:"ct", c:DIVC.ct, w:1.8, tir:1, o:0.95}); bulle([[0, 0], [0, 3], [0, -3], [6, 0], [-6, 0]].map(([dx, dy]) => [t.lon + dx/kmx, t.lat + dy/111.32]).filter(ll => cellAt({lng:ll[0], lat:ll[1]}) >= 0 && lab[cellAt({lng:ll[0], lat:ll[1]})] === i + 1).concat([[t.lon, t.lat]]), {k:"ct", i, ic:etiquetteDiv(t.nom, DIVC.ct, "bulle"), ordre:1}); }); }
  if (divOn("div-fz")) { const F = D.fuseaux;
   F.limites.forEach(l => ligne(l, {k:"fz", c:DIVC.fz, w:2.8, halo:1}));
-  F.liste.forEach((f, i) => { let s = 0, q = 0; const j = D.R.sens_effort === "N-S" ? ny - 3 : 2; for (let x = 0; x < n; x++) if (F.lab[j*n + x] === f.f) { s += x; q++; }
-   if (q) point([G.b.w + (s/q + 0.5)/n*(G.b.e - G.b.w), G.b.n - (j + 0.5)/ny*(G.b.n - G.b.s)], {k:"fz", i, ic:etiquetteDiv("Bde " + f.f, "#1d2430", "bulle"), ordre:2}); }); }
+  F.liste.forEach((f, i) => { const av = D.R.sens_effort === "N-S" ? ny - 3 : 2, ar = ny - 1 - av;   // près du bord avant, sinon plus en profondeur
+   const cands = [av, Math.round(av + (ar - av)*0.12), Math.round(av + (ar - av)*0.25), ar, Math.round((av + ar)/2)].map(j => { let s = 0, q = 0;
+    for (let x = 0; x < n; x++) if (F.lab[j*n + x] === f.f) { s += x; q++; }
+    return q ? [G.b.w + (s/q + 0.5)/n*(G.b.e - G.b.w), G.b.n - (j + 0.5)/ny*(G.b.n - G.b.s)] : null; }).filter(Boolean);
+   if (cands.length) bulle(cands, {k:"fz", i, ic:etiquetteDiv("Bde " + f.f, "#1d2430", "bulle"), ordre:2}); }); }
  if (divOn("div-msr")) D.msr.forEach((m, i) => { if (!m.ok) return; ligne(m.coords, {k:"msr", i, c:DIVC.msr, w:4, halo:1});
-  point(m.coords[Math.floor(m.coords.length*0.35)], {k:"msr", i, ic:etiquetteDiv(m.nom, DIVC.msr, "bulle"), ordre:3}); });
+  bulle(surLigne(m.coords, [0.35, 0.5, 0.2, 0.65, 0.8]), {k:"msr", i, ic:etiquetteDiv(m.nom, DIVC.msr, "bulle"), ordre:3}); });
  if (divOn("div-aa")) A.axes.forEach((a, i) => { const c = a.coords, z = c.length - 1; ligne(c, {k:"aa", i, c:DIVC.aa, w:a.niveau === "division" ? 4.2 : a.niveau === "brigade" ? 3.2 : 2.4, tir:1});
   const q = Math.max(0, z - 3), kx = Math.cos(c[z][1]*Math.PI/180), rot = (Math.atan2((c[z][0] - c[q][0])*kx, c[z][1] - c[q][1])*180/Math.PI + 360) % 360;
-  point(c[z], {k:"aa", i, ic:etiquetteDiv("", DIVC.aa, "fleche"), rot, ordre:4}); point(c[Math.floor(z*0.6)], {k:"aa", i, ic:etiquetteDiv(a.nom, DIVC.aa, "bulle"), ordre:4}); });
+  point(c[z], {k:"aa", i, ic:etiquetteDiv("", DIVC.aa, "fleche"), rot, ordre:4}); bulle(surLigne(c, [0.6, 0.45, 0.3, 0.75, 0.2, 0.85]), {k:"aa", i, ic:etiquetteDiv(a.nom, DIVC.aa, "bulle"), ordre:4}); });
  if (divOn("div-zc")) D.zonesCles.forEach((z, i) => point([z.lon, z.lat], {k:"zc", i, ic:etiquetteDiv(z.nom, DIVC.zc, "losange"), anc:z.type === "pont" ? "bottom-left" : "center", ordre:5}));
  map.getSource("divv").setData(FC(L)); map.getSource("divp").setData(FC(Pts));
  if (rien) vis("divr", false); else { I.g.putImageData(I.im, 0, 0); setImage("divr", I.c, 1, "roads-casing"); vis("divr", true); }
@@ -488,7 +500,8 @@ function legendeDiv(sw, trait){
  if (on("div-cb")) out.push(sw(`background:rgba(47,128,237,.3);border:1px solid ${DIVC.cb}`, "Couloir de brigade"));
  if (on("div-aa")) out.push(trait(DIVC.aa, "Axe d'approche (AA)", true));
  if (on("div-ob")) out.push(sw(`background:${DIVC.coupure};opacity:.7`, "Coupure humide"), sw(`background:repeating-linear-gradient(45deg,${DIVC.massif} 0 2px,transparent 2px 5px);border:1px solid ${DIVC.massif}`, "Massif"),
-  sw(`background:repeating-linear-gradient(-45deg,${DIVC.agglo} 0 2px,transparent 2px 4px);border:1px solid ${DIVC.agglo}`, "Agglomération"), sw(`background:rgba(141,78,26,.5);border:1px solid ${DIVC.crete}`, "Ligne de hauteurs"));
+  sw(`background:repeating-linear-gradient(-45deg,${DIVC.agglo} 0 2px,transparent 2px 4px);border:1px solid ${DIVC.agglo}`, "Agglomération"), sw(`background:rgba(141,78,26,.5);border:1px solid ${DIVC.crete}`, "Ligne de hauteurs"),
+  sw(`background:rgba(13,71,161,.6);border:1px solid ${DIVC.plan}`, "Plan d'eau majeur"));
  if (on("div-ct")) out.push(trait(DIVC.ct, "Compartiment (T)", true));
  if (on("div-zc")) out.push(sw(`background:${DIVC.zc};transform:rotate(45deg) scale(.8)`, "Zone clé candidate (K)"));
  if (on("div-msr")) out.push(trait(DIVC.msr, "MSR candidat"));
