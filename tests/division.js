@@ -162,8 +162,20 @@ section("données : profil OpenStreetMap structurant, tuiles du rectangle, pente
 {
  const q = M.osmQuery("1,2,3,4", "structurant"), qc = M.osmQuery("1,2,3,4");
  ok(/motorway\|motorway_link\|trunk\|trunk_link\|primary\|primary_link\|secondary\|secondary_link\)\$/.test(q) && /"railway"="rail"/.test(q) && /river\|canal\|riverbank/.test(q)
-  && /forest\|residential\|industrial\|commercial/.test(q) && /natural"~"\^\(water\|wood\)/.test(q) && /coastline/.test(q) && /motorway_junction/.test(q), "requête structurante : autoroutes, routes principales et secondaires, fer, rivières et canaux, eau, forêts, bâti, côte, échangeurs");
- ok(!/tertiary|track|residential\|track|stream|ditch|hedge|wetland|meadow|vineyard|level_crossing|ford/.test(q), "requête structurante : sans routes tertiaires, pistes, ruisseaux, haies, marais, prairies, vignes, passages à niveau ni gués");
+  && /forest\|residential\|industrial\|commercial/.test(q) && /natural"~"\^\(water\|wood\|wetland\)/.test(q) && /coastline/.test(q) && /motorway_junction/.test(q), "requête structurante : autoroutes, routes principales et secondaires, fer, rivières et canaux, eau, zones humides, forêts, bâti, côte, échangeurs");
+ // faits complémentaires de l'échelon Division (mission 2, 01/12/2026) : gares et triages, aérodromes et pistes, ports, barrages, seuils et digues,
+ // lignes électriques de 60 kV et plus (filtre sur la tension), localités (nœuds), gués
+ ok(/"railway"~"\^\(station\|yard\)\$"/.test(q) && /"aeroway"="aerodrome"/.test(q) && /"aeroway"="runway"/.test(q) && /"harbour"="yes"/.test(q) && /port\)\$/.test(q)
+  && /dam\|weir/.test(q) && /"man_made"="dyke"/.test(q) && /"power"="line"\]\["voltage"~/.test(q) && /node\["place"~"\^\(city\|town\|village\)\$"\]/.test(q) && /node\["ford"="yes"\]/.test(q),
+  "requête structurante : gares, triages, aérodromes, pistes, ports, barrages, seuils, digues, lignes électriques, localités, gués");
+ ok(!/tertiary|track|residential\|track|stream|ditch|hedge|meadow|vineyard|level_crossing|hamlet|locality|minor_line|"power"="(cable|minor_line|tower)"/.test(q), "requête structurante : sans routes tertiaires, pistes, ruisseaux, haies, prairies, vignes, passages à niveau, hameaux, lieux-dits ni petites lignes électriques");
+ // filtre de tension des lignes électriques : 60 kV et plus seulement (valeurs OSM en volts, listes séparées par « ; »)
+ { const re = new RegExp(q.match(/"voltage"~"([^"]+)"/)[1]);
+   ok(["63000", "90000", "225000", "400000", "225000;63000", "150000"].every(v => re.test(v)) && !["20000", "15000", "400", "1000", "6300", "1000000"].some(v => re.test(v)), "lignes électriques : 63, 90, 150, 225, 400 kV pris ; 20 kV, 15 kV, basse tension écartés"); }
+ // taille de la requête : texte et corps POST encodé (une requête par tuile ; le volume des réponses n'est pas mesurable sans vrai serveur)
+ { const qr = M.osmQuery(M.bbStr(M.bboxDivision(D.CENTRE)), "structurant"), corps = "data=" + encodeURIComponent(qr);
+   console.log(`   mesure : requête structurante ${qr.length} caractères, corps POST ${corps.length} octets (requête complète GTIA : ${M.osmQuery(M.bbStr(M.bboxDivision(D.CENTRE))).length} caractères)`);
+   ok(corps.length < 2000 && qr.length < 1200, `requête structurante raisonnable : ${qr.length} caractères, corps POST ${corps.length} octets (< 2 000)`); }
  ok(qc === M.osmQuery("1,2,3,4", "complet") && qc.includes(M.OSM_FILTRES) && M.OSM_VER === "q2", "requête complète (GTIA) inchangée, cache « q2 »");
  // tuiles : zones carrées GTIA identiques à l'ancien découpage ; rectangle Division en 6 × 2
  const ancien = b => { const wM = M.distM([b.w, (b.n + b.s)/2], [b.e, (b.n + b.s)/2]), k = wM > 21500 ? Math.ceil(wM/10500 - 0.05) : 1, t = [];
@@ -176,7 +188,7 @@ section("données : profil OpenStreetMap structurant, tuiles du rectangle, pente
  const aire = T.reduce((s, t) => s + (t.e - t.w)*(t.n - t.s), 0), ext = {w:Math.min(...T.map(t => t.w)), e:Math.max(...T.map(t => t.e)), s:Math.min(...T.map(t => t.s)), n:Math.max(...T.map(t => t.n))};
  ok(T.length === 12 && Math.abs(aire - (bd.e - bd.w)*(bd.n - bd.s)) < 1e-9 && ["w", "e", "s", "n"].every(k => Math.abs(ext[k] - bd[k]) < 1e-12), "rectangle Division + marge : 12 tuiles (6 × 2) qui pavent exactement le rectangle, rien au-delà");
  const lx = M.distM([T[0].w, T[0].s], [T[0].e, T[0].s]), ly = M.distM([T[0].w, T[0].s], [T[0].w, T[0].n]);
- ok(lx > 19000 && lx < 21000 && ly > 19000 && ly < 21000 && keys.every(k => k.startsWith("d1|")), `tuiles d'environ 20 km (${Math.round(lx)} × ${Math.round(ly)} m), cache « d1 » séparé du GTIA`);
+ ok(lx > 19000 && lx < 21000 && ly > 19000 && ly < 21000 && keys.every(k => k.startsWith("d2|")), `tuiles d'environ 20 km (${Math.round(lx)} × ${Math.round(ly)} m), cache « d2 » séparé du GTIA (« d1 » avant l'ajout des faits complémentaires : requête différente)`);
  // pentes sur un rectangle : plan incliné connu, et carré identique à l'ancien appel
  const b = M.bboxRect({lng:2, lat:47}, 6000, 2000), pente = 0.05, kx = 111320*Math.cos(47*Math.PI/180);
  const elev = (lon, lat) => 100 + pente*(lon - b.w)*kx;
@@ -204,7 +216,10 @@ section("démonstration Division (terrain-div-demo.json) : contenu, coupure humi
  const comps = (k, s) => M.labelMask(Uint8Array.from(G.L[k], v => v >= s ? 1 : 0)).comps.filter(c => c.length >= 20);
  ok(comps("foret", 0.5).length === 2, "deux massifs forestiers (" + comps("foret", 0.5).map(c => c.length*0.25 + " km²").join(", ") + ")");
  ok(comps("bati", 0.5).length >= 3, "trois villes au moins (" + comps("bati", 0.5).length + " zones bâties de plus de 5 km²)");
- ok(comps("eau", 0.5).length === 1, "un grand plan d'eau (" + comps("eau", 0.5).map(c => c.length*0.25 + " km²").join() + ")");
+ // eau : la mer (au nord-est, ajoutée avec le littoral de démonstration) est à 0 m ou moins ; les plans d'eau au-dessus
+ const mer = cs => cs.filter(c => G.el[c] <= 0).length >= cs.length/2, ce = comps("eau", 0.5);
+ ok(ce.filter(c => !mer(c)).length === 1, "un grand plan d'eau hors mer (" + ce.filter(c => !mer(c)).map(c => c.length*0.25 + " km²").join() + ")");
+ ok(ce.filter(mer).length === 1 && ce.filter(mer).every(cs => cs.every(c => (c % G.n) >= 200 && ((c/G.n) | 0) <= 20)), "une mer au nord-est (" + ce.filter(mer).map(c => c.length*0.25 + " km²").join() + ")");
  // réseau
  const hw = new Set(G.ways.map(w => w.hw).filter(Boolean));
  ok(["motorway", "motorway_link", "primary", "secondary"].every(h => hw.has(h)) && G.ways.some(w => w.rail) && G.feats.filter(x => x.type === "echangeur").length >= 3, "réseau : autoroutes et bretelles, routes principales et secondaires, voie ferrée, échangeurs");

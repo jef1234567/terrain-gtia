@@ -431,7 +431,7 @@ test("outil terrain, échelon Division : faits de terrain seulement, sous-zone G
  // étiquettes : masquage par collision (MapLibre) ; aucune étiquette affichée n'en recouvre une autre
  const col = await p.evaluate(() => { const L = map.getLayer("divp"), f = map.queryRenderedFeatures({layers:["divp"]}), bx = [];
   for (const x of f) { const q = map.project(x.geometry.coordinates), im = map.style.getImage(x.properties.ic), w = im ? im.data.width/im.pixelRatio : 0, h = im ? im.data.height/im.pixelRatio : 0;
-   bx.push(x.properties.anc === "bottom" ? [q.x - w/2, q.y - h, q.x + w/2, q.y] : [q.x - w/2, q.y - h/2, q.x + w/2, q.y + h/2]); }
+   const a = x.properties.anc; bx.push(a === "bottom" ? [q.x - w/2, q.y - h, q.x + w/2, q.y] : a === "top" ? [q.x - w/2, q.y, q.x + w/2, q.y + h] : a === "left" ? [q.x, q.y - h/2, q.x + w, q.y + h/2] : a === "right" ? [q.x - w, q.y - h/2, q.x, q.y + h/2] : [q.x - w/2, q.y - h/2, q.x + w/2, q.y + h/2]); }
   let rec = 0; for (let i = 0; i < bx.length; i++) for (let j = i + 1; j < bx.length; j++) { const a = bx[i], b = bx[j]; if (a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1) rec++; }
   return {ov:map.getLayoutProperty("divp", "icon-allow-overlap"), ign:map.getLayoutProperty("divp", "icon-ignore-placement"), n:f.length, tot:map.getSource("divp")._data.features.length, rec}; });
  T.ok(col.ov === false && col.ign === false && col.n >= 1 && col.rec === 0, `étiquettes masquées par collision : ${col.n} affichées sur ${col.tot}, ${col.rec} recouvrement(s)`);
@@ -490,6 +490,102 @@ test("outil terrain, échelon Division : faits de terrain seulement, sous-zone G
  const g3 = await gel();
  console.log(`   mesure : ouverture de la démonstration Division avec analyse divisionnaire ${tOuv} ms ; gel maximal (tâche longue) ${Math.round(g1)} ms à l'ouverture, ${Math.round(Math.max(g2, g3))} ms sur tout le scénario`);
  T.ok(Math.max(g1, g2, g3) < 1000, `gel maximal de l'interface < 1 s (${Math.round(Math.max(g1, g2, g3))} ms)`);
+ T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
+
+/* ---------- échelon Division : faits complémentaires (mission 2, 01/12/2026) ----------
+   Couches à cocher (relief : teintes hypsométriques, lignes de crête, dénivelée locale, vues à longue portée ; eau : cours d'eau par
+   franchissabilité, littoral et zones humides ; réseaux : routes par classe, voies ferrées, gares et triages, nœuds ; infrastructures :
+   aérodromes, ports, barrages et zone plus basse que la retenue, lignes électriques ; localités par emprise), légende lisible et sans
+   libellé tronqué, étiquettes sans recouvrement (vue d'ensemble de 120 km et littoral au zoom), fiche au clic sur les étiquettes, les traits
+   et les mailles, portée réglable, export KML et fiche factuelle. Aucune déduction tactique. Captures tests/out/division-faits-*.png. */
+// boîte d'une étiquette de la couche « divp » à l'écran, selon son ancrage
+const boiteDivp = () => { const out = []; for (const x of map.queryRenderedFeatures({layers:["divp"]})) { const q = map.project(x.geometry.coordinates), im = map.style.getImage(x.properties.ic), w = im ? im.data.width/im.pixelRatio : 0, h = im ? im.data.height/im.pixelRatio : 0, a = x.properties.anc;
+ out.push({k:x.properties.k, i:x.properties.i, b:a === "bottom" ? [q.x - w/2, q.y - h, q.x + w/2, q.y] : a === "top" ? [q.x - w/2, q.y, q.x + w/2, q.y + h] : a === "left" ? [q.x, q.y - h/2, q.x + w, q.y + h/2] : [q.x - w/2, q.y - h/2, q.x + w/2, q.y + h/2]}); } return out; };
+test("outil terrain, échelon Division : faits complémentaires, couches, légende, fiches, KML (PC)", async T => {
+ const ctx = await contexte(T, false, {acceptDownloads:true}); await H.brancherRelief(ctx, H.reliefSynthetique());
+ await ctx.addInitScript(() => { window.__gel = []; try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__gel.push(e.duration); }).observe({type:"longtask", buffered:true}); } catch(e) {} });
+ const p = await page(ctx, T), gel = () => p.evaluate(() => Math.max(0, ...window.__gel));
+ await p.setViewportSize({width:1600, height:900});
+ await p.goto(T.base + "index.html"); await prets(p); await p.waitForTimeout(500);
+ await p.setInputFiles("#imp", path.join(H.ROOT, "terrain-div-demo.json"));
+ await p.waitForFunction(() => G && G.div && !BUSY, null, {timeout:120000}); await p.waitForTimeout(600);
+ await p.click(".ptabs button[data-k=carte]");
+ const IDS = ["div-hyp", "div-cr", "div-cmd", "div-ph", "div-vl", "div-fr", "div-lit", "div-rt", "div-fer", "div-nd", "div-aero", "div-port", "div-bar", "div-ht", "div-loc", "div-ob", "div-ct"];
+ const cases = await p.evaluate(ids => ids.map(id => { const e = document.getElementById(id); return e && {id, on:e.checked, t:e.closest("label").textContent.trim()}; }), IDS);
+ T.ok(cases.every(Boolean) && !cases.some(c => /couloir|axe|fuseau|MSR|clé|effort/i.test(c.t)), "17 couches factuelles à cocher, aucune déduction tactique (" + cases.filter(Boolean).length + ")");
+ T.ok(["div-fr", "div-lit", "div-rt", "div-loc", "div-ob", "div-ph"].every(id => cases.find(c => c.id === id).on) && ["div-hyp", "div-cmd", "div-vl", "div-fer", "div-nd", "div-aero", "div-port", "div-bar", "div-ht"].every(id => !cases.find(c => c.id === id).on), "cochées à l'ouverture : cours d'eau, littoral, routes par classe, localités, obstacles, points hauts (vue d'ensemble lisible)");
+ T.ok(await p.evaluate(() => map.getLayoutProperty("roads", "visibility") === "none" && map.getSource("divv")._data.features.some(f => f.properties.k === "route")), "routes par classe à la place du réseau ordinaire");
+ const coul = await p.evaluate(() => { const f = map.getSource("divv")._data.features.filter(x => x.properties.k === "coupure"), c = nm => [...new Set(f.filter(x => G.div.coursEau[x.properties.i].nom === nm).map(x => x.properties.c))].join();
+  return {riv:c("Rivière de démonstration"), aff:c("Affluent de démonstration"), cot:c("Fleuve côtier de démonstration")}; });
+ T.ok(coul.riv === "#c62828" && coul.aff === "#f9a825" && coul.cot === "#c62828", "cours d'eau colorés selon leur franchissabilité : rivière et fleuve côtier rouges (aucune classe sans pont), affluent jaune (logistique) " + JSON.stringify(coul));
+ // toutes les couches
+ for (const id of IDS) await p.check("#" + id);
+ await p.waitForFunction(() => !BUSY, null, T_MAP); await p.waitForTimeout(900);
+ const tr = await p.evaluate(() => ({v:[...new Set(map.getSource("divv")._data.features.map(f => f.properties.k))].sort().join(), pt:[...new Set(map.getSource("divp")._data.features.map(f => f.properties.k))].sort().join(),
+  f:[...new Set(map.getSource("divf")._data.features.map(f => f.properties.k))].sort().join(), r:["divhyp", "divcmd", "divvl", "divr"].filter(l => map.getLayer(l) && map.getLayoutProperty(l, "visibility") === "visible").join()}));
+ T.ok(["aval", "coupure", "cote", "fer", "ht", "ligneCrete", "ouv", "piste", "route"].every(k => tr.v.split(",").includes(k)), "traits : cours d'eau, routes, voies ferrées, lignes électriques, côte, lignes de crête, ouvrages, pistes, zone en aval (" + tr.v + ")");
+ T.ok(["aero", "emb", "gare", "loc", "nf", "nr", "ouv", "ph", "port", "triage", "ct"].every(k => tr.pt.split(",").includes(k)), "étiquettes : points hauts, localités, aérodromes, ports, barrages, gares, triages, nœuds, embouchure, compartiments (" + tr.pt + ")");
+ T.ok(tr.f === "aero,lagune,marais,port" && tr.r === "divhyp,divcmd,divvl,divr", "surfaces (marais, lagunes, aérodromes, ports) et images (teintes, dénivelée, vues, obstacles) affichées (" + tr.f + " ; " + tr.r + ")");
+ // légende : une colonne, libellés entiers, lisible
+ const lg = await p.evaluate(() => { const d = $("mapLeg"); d.classList.remove("ferme"); const sp = [...document.querySelectorAll("#mapLeg .leg-div>span")];
+  return {n:sp.length, tronques:sp.filter(s => !(s.clientWidth > 0 && s.scrollWidth <= s.clientWidth + 1)).map(s => s.textContent), taille:Math.min(...sp.map(s => parseFloat(getComputedStyle(s).fontSize))), txt:sp.map(s => s.textContent).join(" | ")}; });
+ T.ok(lg.n >= 25 && !lg.tronques.length && lg.taille >= 11, `légende divisionnaire : ${lg.n} entrées, aucune tronquée, police ${lg.taille} px (${JSON.stringify(lg.tronques)})`);
+ T.ok(/paliers de 50 m/.test(lg.txt) && /Cours d'eau : aucune classe sans pont/.test(lg.txt) && /Cours d'eau : logistique bloquée/.test(lg.txt) && /Autoroute/.test(lg.txt) && /Ligne électrique/.test(lg.txt) && /approx/.test(lg.txt) && !/couloir|axe d'approche|fuseau|MSR|clé/i.test(lg.txt), "légende : paliers, franchissabilité, routes, lignes électriques, zone en aval « approx. », rien de tactique");
+ await p.screenshot({path:path.join(OUT, "division-faits-legende.png")});
+ await p.evaluate(() => $("mapLeg").classList.add("ferme")); await p.waitForTimeout(300);
+ const rec = bx => { let r = 0; for (let i = 0; i < bx.length; i++) for (let j = i + 1; j < bx.length; j++) { const a = bx[i].b, b = bx[j].b; if (a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1) r++; } return r; };
+ const b1 = await p.evaluate(`(${boiteDivp.toString()})()`);
+ T.ok(b1.length >= 15 && rec(b1) === 0, `vue d'ensemble (120 km), toutes couches : ${b1.length} étiquettes affichées, ${rec(b1)} recouvrement(s)`);
+ await p.screenshot({path:path.join(OUT, "division-faits-toutes-couches.png")});
+ // fiches au clic : étiquettes
+ const clic = async (k, nm) => { const xy = await p.evaluate(([k, nm]) => { const libre = x => { const q = map.project(x.geometry.coordinates); return !map.queryRenderedFeatures([[q.x - 6, q.y - 6], [q.x + 6, q.y + 6]], {layers:["cuts", "feats", "hp"].filter(l => map.getLayer(l))}).length; };   // hors ouvrage (fiche d'ouvrage prioritaire)
+   const f = map.queryRenderedFeatures({layers:["divp"]}).filter(x => x.properties.k === k).find(libre); if (!f) return null;
+   const q = map.project(f.geometry.coordinates), m = map.getContainer().getBoundingClientRect(), a = f.properties.anc; return [q.x + m.left + (a === "left" ? 12 : 0), q.y + m.top + (a === "top" ? 8 : a === "bottom" ? -8 : 0)]; }, [k, nm]);
+  if (!xy) return ""; await p.keyboard.press("Escape"); await p.evaluate(() => document.querySelectorAll(".maplibregl-popup").forEach(e => e.remove()));
+  await p.mouse.click(...xy); await p.waitForTimeout(350); return p.evaluate(() => (document.querySelector(".maplibregl-popup") || {}).textContent || ""); };
+ const fa = await clic("aero"); T.ok(/AD\d/.test(fa) && /Piste .* m/.test(fa) && /(revêtue|herbe)/.test(fa), "fiche d'un aérodrome : pistes, longueur, revêtement (« " + fa.slice(0, 90) + " »)");
+ const fl = await clic("loc"); T.ok(/Emprise bâtie d'un seul tenant : [\d,]+ km²/.test(fl) && /classe/.test(fl), "fiche d'une localité : nom, emprise, classe (« " + fl.slice(0, 90) + " »)");
+ const fo = await clic("ouv"); T.ok(/(Barrage|Seuil)/.test(fo) && (/Seuil/.test(fo) || (/APPROXIMATIF/.test(fo) && /Cote du plan d'eau/.test(fo))), "fiche d'un barrage ou d'un seuil (cote, zone plus basse APPROXIMATIVE) (« " + fo.slice(0, 90) + " »)");
+ const fg = await clic("gare"); T.ok(/Gare/.test(fg), "fiche d'une gare");
+ const fn = await clic("nr"); T.ok(/Nœud routier NR\d+/.test(fn) && /\d branches/.test(fn) && /fictif/.test(fn), "fiche d'un nœud routier : nombre de branches, rayon fictif (« " + fn.slice(0, 90) + " »)");
+ // fiches au clic : traits (route, rivière) et maille (zone plus basse que la retenue)
+ await p.keyboard.press("Escape"); await p.evaluate(() => document.querySelectorAll(".maplibregl-popup").forEach(e => e.remove()));
+ const clicLL = async (x, y) => { const xy = await p.evaluate(([x, y]) => { const b = G.b, q = map.project([b.w + x/120*(b.e - b.w), b.s + y/40*(b.n - b.s)]), m = map.getContainer().getBoundingClientRect(); return [q.x + m.left, q.y + m.top]; }, [x, y]);
+  await p.evaluate(() => document.querySelectorAll(".maplibregl-popup").forEach(e => e.remove())); await p.mouse.click(...xy); await p.waitForTimeout(350); return p.evaluate(() => (document.querySelector(".maplibregl-popup") || {}).textContent || ""); };
+ await p.uncheck("#div-hyp"); await p.uncheck("#div-cmd"); await p.uncheck("#div-vl"); await p.waitForTimeout(400);
+ const fr = await clicLL(110, 8); T.ok(/Autoroute/.test(fr) && /km/.test(fr), "fiche d'un tronçon d'autoroute (« " + fr.slice(0, 80) + " »)");
+ const fe = await clicLL(33, 15 + 2.5*Math.sin(2*Math.PI*33/40)); T.ok(/Rivière de démonstration/.test(fe) && /Ponts \(4\)/.test(fe) && /Gués \(0\)/.test(fe) && /seuil/.test(fe), "fiche de la rivière : verdict par classe et inventaire (4 ponts, 0 gué, seuil) (« " + fe.slice(0, 60) + " »)");
+ const zc = await p.evaluate(() => { const o = G.div.infra.ouvrages.find(x => x.aval && x.aval.cells.length);   // maille de la zone hors de tout trait ou étiquette
+  const c = o.aval.cells.find(c => { const q = map.project(cellLL(c)); return !map.queryRenderedFeatures([[q.x - 8, q.y - 8], [q.x + 8, q.y + 8]]).some(f => /^(div|riv|cuts|feats|hp)/.test(f.layer.id) && !/^div(hyp|cmd|vl|r)$/.test(f.layer.id) && f.properties.k !== "aval"); }), [lon, lat] = cellLL(c); return AD.posKm(lon, lat); });
+ const fz = await clicLL(...zc); T.ok(/Plus bas que la retenue du barrage/.test(fz) && /approximatif/.test(fz) && /Palier d'altitude/.test(fz) && /dénivelée locale/.test(fz) && /Vue à longue portée/.test(fz), "fiche d'une maille : palier, dénivelée locale, vue à longue portée, zone plus basse que la retenue (approximatif) (« " + fz.slice(-160) + " »)");
+ // littoral au zoom : delta, marais, lagune, port, sans recouvrement d'étiquettes
+ await p.keyboard.press("Escape"); await p.evaluate(() => { document.querySelectorAll(".maplibregl-popup").forEach(e => e.remove()); const b = G.b, ll = (x, y) => [b.w + x/120*(b.e - b.w), b.s + y/40*(b.n - b.s)]; map.fitBounds([ll(104, 30), ll(120, 40)], {duration:0, padding:{left:400, right:40, top:60, bottom:40}}); });
+ await p.waitForTimeout(1200);
+ const b2 = await p.evaluate(`(${boiteDivp.toString()})()`);
+ T.ok(b2.some(x => x.k === "emb") && b2.some(x => x.k === "port") && rec(b2) === 0, `littoral au zoom : embouchure (delta) et port étiquetés, ${b2.length} étiquettes, ${rec(b2)} recouvrement(s)`);
+ const fm = await clicLL(113.6, 37.4); T.ok(/Zone humide : marais/.test(fm) || /Delta/.test(fm) || /Fleuve côtier/.test(fm), "fiche dans le delta (marais, delta ou bras) (« " + fm.slice(0, 70) + " »)");
+ await p.evaluate(() => document.querySelectorAll(".maplibregl-popup").forEach(e => e.remove()));
+ await p.screenshot({path:path.join(OUT, "division-faits-littoral.png")});
+ // portée des vues à longue portée réglable
+ await p.click(".ptabs button[data-k=carte]"); await p.fill("#divPortee", "10"); await p.dispatchEvent("#divPortee", "change");
+ await p.waitForFunction(() => G.div && G.div.vuesLongues.portee_m === 10000 && !BUSY, null, {timeout:60000});
+ T.ok(await p.evaluate(() => P.division.portee_vue_longue_m === 10000 && /"portee_vue_longue_m": 10000/.test($("params").value) && $("div-vl").checked), "portée des vues à longue portée réglée à 10 km (paramètres mis à jour)");
+ await p.fill("#divPortee", "500"); await p.dispatchEvent("#divPortee", "change"); await p.waitForTimeout(300);
+ T.ok(await p.evaluate(() => P.division.portee_vue_longue_m === 10000 && /Portée refusée/.test($("status").textContent)), "portée hors bornes refusée");
+ // export KML et fiche factuelle
+ await p.evaluate(() => { const b = G.b; map.fitBounds([[b.w, b.s], [b.e, b.n]], {duration:0, padding:{left:400, right:40, top:60, bottom:40}}); });
+ await p.click(".ptabs button[data-k=synth]");
+ const [dl] = await Promise.all([p.waitForEvent("download"), p.click("#kmlBtn")]); await dl.saveAs(path.join(OUT, "division-faits.kml"));
+ const kml = fs.readFileSync(path.join(OUT, "division-faits.kml"), "utf8");
+ const dossiers = ["Relief – paliers hypsométriques de 50 m", "Relief – lignes de crête", "Relief – dénivelée locale", "Vues à longue portée (10 km", "Cours d'eau par franchissabilité", "Littoral et zones humides", "Routes par classe", "Voies ferrées, gares, triages", "Nœuds routiers", "Aérodromes et pistes", "Ports", "Barrages, seuils, digues", "Lignes électriques de 60 kV et plus", "Localités par emprise"];
+ T.ok(dossiers.every(d => kml.includes("<name>" + d)) && /APPROXIMATIF/.test(kml) && /Delta – Fleuve côtier/.test(kml) && /Gare de Ville-Centre/.test(kml) && !/Couloirs|Axes d'approche|Zones clés|MSR|Fuseaux/.test(kml), "KML : un dossier par fait complémentaire (" + dossiers.filter(d => !kml.includes("<name>" + d)).join(", ") + " manquant(s)), zone en aval APPROXIMATIVE, rien de tactique");
+ await p.click(".ptabs button[data-k=synth]"); await p.click("#ficheBtn");
+ const fi = await p.inputValue("#ficheTxt");
+ T.ok(["Paliers hypsométriques", "Lignes de crête", "Dénivelée locale", "Vues à longue portée (10 km)", "LITTORAL ET ZONES HUMIDES", "INFRASTRUCTURES", "Localités de", "Nœuds routiers", "Voies ferrées"].every(t => fi.includes(t)) && !/couloir|fuseau|MSR|zone[s]? cl|axe[s]? d'approche|effort|candidat/i.test(fi), "fiche factuelle : relief, littoral, infrastructures, localités, réseaux ; aucune déduction tactique");
+ await p.click("#ficheClose");
+ const oi = await p.evaluate(() => optsImage().legende.map(l => l[1]).join(" | "));
+ T.ok(/Localités par emprise/.test(oi) && /Lignes électriques/.test(oi) && /Routes par classe/.test(oi) && !/Teintes hypsométriques/.test(oi) && /Vues à longue portée/.test(oi), "carte en image : légende des seules couches cochées (teintes décochées, vues recochées par le réglage de portée) (" + oi + ")");
+ const g = await gel(); T.ok(g < 1000, `gel maximal de l'interface < 1 s (${Math.round(g)} ms)`);
  T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
 
 test("zone courante, travail conservé, reprise de la planification en conduite", async T => {

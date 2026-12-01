@@ -47,6 +47,14 @@ Statuts : `[ ]` à faire · `[x]` fait · `[~]` en cours · `[à valider]`
   Réussite : avec deux unités et six zones, chaque unité a au moins une zone ; test dans `tests/ennemi-div.js`.
 - [ ] **Rendu Division (Ennemi, Terrain)** : étiquettes de départ des unités placées au nord, hors du cadre de la zone ; étiquette d'isochrone « T+120 » qui touche un symbole d'unité ; raster de présence peu contrasté ; Terrain : étiquettes de points hauts en bord de cadre qui débordent un peu, delta et lagunes vérifiés seulement sur données synthétiques.
   Réussite : captures de la démonstration Division sans chevauchement.
+- [ ] **Faits complémentaires Division sur un vrai serveur Overpass** (mission 2 du 01/12/2026, essayée seulement sur la démonstration synthétique) : la requête structurante a grossi (gares, aérodromes, ports, barrages, digues, lignes de 60 kV et plus, lieux, gués, côte, zones humides ; ≈ 1,6 ko par tuile au lieu de 0,6). Volume des réponses, durée, refus et délais dépassés inconnus sur une vraie zone de 120 × 40 km ; tensions OSM multiples (« 225000;63000 ») et pistes dessinées en surface vérifiées sur données synthétiques seulement ; `railway=yard` rare dans OSM (triages reconnus surtout par les voies `service=yard`).
+  Réussite : compte rendu d'une vraie zone (côtière de préférence : delta, lagune, port) avec captures ; si une tuile est refusée, filtres allégés ou tuiles plus petites, test `tests/division.js` adapté.
+- [ ] **Zone plus basse que la retenue d'un barrage** : fait APPROXIMATIF (cote du plan d'eau = altitude médiane de la retenue ou pied + hauteur OSM, mailles de 500 m plus basses dans 10 km, sans écoulement ni volume). À confronter à une carte de zone inondable officielle sur un vrai barrage.
+  Réussite : comparaison illustrée ; libellé « approximatif » gardé ou méthode révisée sur décision du propriétaire.
+- [ ] **Seuils des faits complémentaires Division** (paliers hypsométriques, creux et longueur des crêtes, rayon de dénivelée, rayon des nœuds routiers et ferroviaires, surface et classes des localités, distance en aval des barrages, portée des vues à longue portée) : tous FICTIFS (`_sources.complements`). Le rayon des nœuds ferroviaires (500 m) est fixé à l'extraction OSM, pas réglable après coup.
+  Réussite : valeurs sourcées ou validées par l'utilisateur.
+- [ ] **Étiquettes du rendu Division recouvertes par les symboles d'ouvrages** : un pont ou un échangeur (couche des ouvrages, au-dessus) peut masquer une partie du nom d'une localité (« Ville-Centre » sur la démonstration). Les étiquettes divisionnaires ne se recouvrent pas entre elles (vérifié), mais pas encore avec les symboles d'ouvrages.
+  Réussite : capture de la démonstration sans recouvrement étiquette / symbole.
 - [ ] **Radars en Division : forêts et bâti sous la demi-maille** : une forêt ou un bâti ne masque que s'il couvre au moins la moitié d'une maille de 500 m ; un petit bois ou une lisière ne masquent pas.
   Réussite : décision du propriétaire (garder, ou masque partiel proportionnel à la surface) et test dans `tests/radars-div.js`.
 
@@ -78,6 +86,8 @@ Statuts : `[ ]` à faire · `[x]` fait · `[~]` en cours · `[à valider]`
 - [à valider] **Hébergement** : accès restreint aux outils (aujourd'hui public sur GitHub Pages) si des données sensibles sont saisies.
 
 ## Fait récemment
+
+- [x] Outil Terrain Division, faits complémentaires (mission 2, 01/12/2026) : teintes hypsométriques, lignes de crête, dénivelée locale, vues à longue portée réglable, cours d'eau par franchissabilité avec inventaire des ponts / gués / barrages, littoral et zones humides, routes par classe, voies ferrées / gares / triages, nœuds, aérodromes, ports, barrages et zone plus basse que la retenue (approximative), lignes électriques, localités par emprise ; couches à cocher, légende, fiches, KML ; `faits.objets_div` (v4) ; démonstration étendue ; tests Node et scénario PC. Faits seulement, aucune déduction tactique.
 
 - [x] Outil Radars, lot 3 (13/11/2026) : mode Contre-batterie (deux points de vue, systèmes de tir sourcés, trajectoire parabolique comparée au plancher de détection, carte repérable / peu / non repérable, meilleures positions expliquées, trajectoire tracée, calcul par tranches et allégé si besoin) ; export / import `radars-gtia` v1 (trois modes, référence terrain + empreinte ou relief, résultats recalculés identiques) et migration des `implantation-gtia` v1 ; tests Node (98 vérifications, 103 après la vérification indépendante) et trois scénarios navigateur.
 

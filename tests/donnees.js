@@ -403,11 +403,15 @@ test("échelon Division : sélecteur, rectangle 120 × 40 km, profil structurant
  T.ok(requetes.length && requetes.every(q => /motorway\|motorway_link\|trunk/.test(q) && /secondary/.test(q) && !/track|hedge|stream|meadow|level_crossing|tertiary/.test(q)), "requêtes au profil structurant (ni pistes, ni haies, ni ruisseaux, ni routes tertiaires)");
  T.ok(zooms.size === 1 && zooms.has(11), "relief en tuiles de niveau 11 seulement (" + [...zooms].join(", ") + ")");
  const g = await p.evaluate(() => ({n:G.n, ny:G.ny, cell:G.cell, S:G.S, ech:G.echelon, armes:armes().join(), fant:!!G.cls.fantassin, fantP:"fantassin" in P, largeur:P.largeur_couloir_m,
-  types:G.feats.reduce((o, f) => (o[f.type] = (o[f.type] || 0) + 1, o), {}), ponts:G.feats.filter(f => f.type === "pont" && f.maj).length, eau:G.L.eau.reduce((s, v) => s + (v >= 0.5), 0)}));
+  types:G.feats.reduce((o, f) => (o[f.type] = (o[f.type] || 0) + 1, o), {}), ponts:G.feats.filter(f => f.type === "pont" && f.maj).length, eau:AD.composantes4(G.L.eau.map(v => v >= 0.5 ? 1 : 0)).comps.filter(cs => !AD.estMer(cs)).map(cs => ({k:cs.length, y:cs.map(c => AD.posKm(...cellLL(c))[1])})).sort((a, b) => b.k - a.k),
+  mer:AD.composantes4(G.L.eau.map(v => v >= 0.5 ? 1 : 0)).comps.filter(cs => AD.estMer(cs)).length}));
  T.ok(g.n === 240 && g.ny === 80 && g.cell === 500 && g.S === 4 && g.ech === "DIV", "grille 240 × 80 mailles de 500 m, raster fin à 4 pixels par maille, échelon DIV");
  T.ok(g.armes === "chenille,roue,logistique" && !g.fant && !g.fantP && g.largeur === 3000, "trois classes (pas de fantassin), paramètres d'échelle Division");
  T.ok(g.ponts === 5 && g.types.echangeur === 5 && g.types.deniv === 4, "ouvrages de la démonstration retrouvés après découpage en tuiles : " + JSON.stringify(g.types));
- T.ok(g.eau > 40 && g.eau < 90, "eau ≥ 50 % : le lac seulement, les rivières ne sont pas élargies (" + g.eau + " mailles)");
+ // eau ≥ 50 % hors mer (littoral ajouté le 01/12/2026) : le lac, puis de petites surfaces (retenue, lagune, pointe du delta) ;
+ // aucune maille de la rivière principale (y de 10 à 20 km) : les rivières ne sont pas élargies
+ const pt = g.eau.slice(1);
+ T.ok(g.eau[0].k > 40 && g.eau[0].k < 90 && pt.length <= 4 && pt.every(x => x.k <= 25 && x.y.every(y => y > 22)) && g.mer === 1, "eau ≥ 50 % : le lac, la retenue, la lagune et le delta, une mer ; la rivière n'est pas élargie (" + g.eau.map(x => x.k).join(", ") + " mailles ; mer " + g.mer + ")");
  const z = await p.evaluate(() => idbDo("readonly", s => s.getAll()).then(a => a.map(x => ({v:x.version, e:x.echelon, nx:x.faits.nx, ny:x.faits.ny, m:x.faits.maille_m, pr:x.faits.profil_osm, cl:Object.keys(x.resultats.par_arme).join()}))));
  T.ok(z.length === 1 && z[0].v === 4 && z[0].e === "DIV" && z[0].nx === 240 && z[0].ny === 80 && z[0].m === 500 && z[0].pr === "structurant" && z[0].cl === "chenille,roue,logistique", "zone enregistrée au contrat v4 : " + JSON.stringify(z[0]));
  T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | "));

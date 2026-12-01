@@ -101,6 +101,75 @@ section("points hauts : altitude, proéminence, dénivelée");
  ok(Math.abs(pa - 200) < 1e-3 && Math.abs(pb - 50) < 1e-3 && Pr.sommet(5*n + 12) === 5*n + 8, `grille de contrôle : sommet de 300 m proéminence ${pa} m (au-dessus de la plaine), sommet de 200 m proéminence ${pb} m (au-dessus du col à 150 m), montée vers le sommet`);
  ok(M.G === sauveG || vm.runInContext("G === __g", ctx), "zone remise en place");
 }
+section("faits complémentaires (mission 2) : relief, réseaux, infrastructures, localités, littoral, cours d'eau, vues à longue portée");
+{
+ const R = D.R, xy = (lon, lat) => M.AD.posKm(lon, lat), pres = (lon, lat, x, y, tol) => { const [a, b] = xy(lon, lat); return Math.hypot(a - x, b - y) <= tol; };
+ ok(/FICTIVES/.test(R._sources.complements) && R.nb_paliers_hypsometrie === 10 && R.portee_vue_longue_m === 30000 && R.rayon_noeud_m === 500 && JSON.stringify(R.classes_localites_km2) === "[1,5,20]", "seuils des faits complémentaires : défauts marqués FICTIFS (_sources.complements)");
+ const E = M.AD.ecarts({division:{classes_localites_km2:[5, 1, 20], portee_vue_longue_m:500, nb_paliers_hypsometrie:7.5}});
+ ok(E.map(x => x.cle).sort().join() === "classes_localites_km2,nb_paliers_hypsometrie,portee_vue_longue_m" && JSON.stringify(M.AD.parametres({division:{classes_localites_km2:[2, 8, 30]}}).classes_localites_km2) === "[2,8,30]", "classes de localités : liste croissante exigée ; portée et nombre de paliers bornés");
+ // relief
+ const RL = D.relief, H = RL.hypso;
+ ok(H.pas === 50 && H.paliers.length <= R.nb_paliers_hypsometrie && H.bas <= H.min && H.haut >= H.max && H.paliers.every((p, q) => p.a - p.de === H.pas && (!q || p.de === H.paliers[q-1].a)), `paliers hypsométriques adaptés à l'amplitude (${Math.round(H.min)} à ${Math.round(H.max)} m) : ${H.paliers.length} paliers de ${H.pas} m, contigus, qui couvrent la zone (mer exclue)`);
+ ok(new Set(H.paliers.map(p => p.couleur.join())).size === H.paliers.length, "une couleur par palier");
+ { const sauve = M.G.el; ctx.__e = Float32Array.from(sauve, v => 100 + (v - 100)*0.08); vm.runInContext("var __s = G.el; G.el = __e;", ctx);
+   const H2 = vm.runInContext("AD.hypsometrie(AD.parametres(P))", ctx); vm.runInContext("G.el = __s;", ctx);
+   ok(H2.pas < H.pas && H2.paliers.length <= 10 && H2.paliers.length >= 4, `relief 12 fois moins accusé : pas plus fin (${H2.pas} m, ${H2.paliers.length} paliers)`); }
+ const C1 = RL.cretes[0];
+ ok(C1 && C1.len > 100 && C1.g.every(([lon, lat]) => Math.abs(xy(lon, lat)[1] - 32) < 3.5), `ligne de crête principale le long de la ligne de hauteurs (y ≈ 32 km) : ${C1 && fr(C1.len)} km, culmine à ${C1 && Math.round(C1.alt_max)} m`);
+ ok(RL.cretes.every(c => c.len >= R.longueur_min_crete_km && c.g.length >= 2), "lignes de crête d'au moins " + R.longueur_min_crete_km + " km (" + RL.cretes.length + ")");
+ const cm = RL.commandement.val, plaine = 72*240 + 120, ph = D.pointsHauts.find(h => h.alt > 380);
+ ok(cm[plaine] < 25 && ph && cm[ph.c] > 200 && cm.every(v => v >= 0), `dénivelée locale : plaine ${Math.round(cm[plaine])} m, point haut de la ligne de hauteurs ${ph && Math.round(cm[ph.c])} m`);
+ // réseaux
+ const RS = D.reseaux, km = k => RS.routes.find(r => r.k === k).km;
+ ok(km("autoroute") > 150 && km("autoroute") < 170 && km("voie_rapide") === 0 && km("principale") > 180 && km("principale") < 220 && km("secondaire") > 150 && km("secondaire") < 180, "routes par classe : autoroutes " + fr(km("autoroute")) + " km (A1, A2, bretelles), voies rapides 0, principales " + fr(km("principale")) + " km, secondaires " + fr(km("secondaire")) + " km");
+ const x18 = RS.noeuds.find(x => pres(x.lon, x.lat, 18, 3, 0.6));
+ ok(x18 && x18.branches === 4 && x18.voies.join() === "D2,N1", "carrefour N1 × D2 : 4 branches (" + JSON.stringify(x18) + ")");
+ ok(RS.noeuds.filter(x => x.branches === 4).length === 6 && RS.noeuds.every(x => x.branches >= 3), "6 carrefours à 4 branches, tous les nœuds à 3 branches au moins (" + RS.noeuds.length + ")");
+ ok(RS.fer.gares.map(g => g.nm).sort().join() === "Gare de Ville-Centre,Gare de Ville-Est,Gare de Ville-Ouest" && RS.fer.km > 135 && RS.fer.km < 145, "voies ferrées " + fr(RS.fer.km) + " km, trois gares");
+ ok(RS.fer.triages.length === 1 && RS.fer.triages[0].voies === 4 && RS.fer.noeuds.length === 1 && RS.fer.noeuds[0].branches === 3 && pres(RS.fer.noeuds[0].lon, RS.fer.noeuds[0].lat, 35, 21, 0.3), "triage de 4 voies ; nœud ferroviaire de la bifurcation : 3 branches (les voies de triage ne comptent pas)");
+ // infrastructures
+ const IF = D.infra, [a1, a2] = IF.aerodromes;
+ ok(IF.aerodromes.length === 2 && a1.nm === "Aérodrome de démonstration" && Math.abs(a1.piste_max_m - 2478) < 5 && a1.pistes[0].revetement === "revêtue" && a2.pistes[0].revetement === "herbe" && Math.abs(a2.piste_max_m - 900) < 5, "aérodromes : piste revêtue de 2,5 km, piste en herbe de 0,9 km");
+ ok(IF.ports.length === 1 && IF.ports[0].nm === "Port de démonstration" && !!IF.ports[0].g, "port : nœud harbour et emprise landuse=port regroupés (un seul port)");
+ const bar = IF.ouvrages.find(o => o.t === "barrage"), seuil = IF.ouvrages.find(o => o.t === "seuil"), dig = IF.ouvrages.find(o => o.t === "digue");
+ ok(bar && bar.aval && bar.aval.cote_m > 170 && bar.aval.cells.length > 0 && bar.aval.cells.every(c => M.G.el[c] < bar.aval.cote_m && M.G.L.eau[c] < 0.5 || M.G.el[c] < bar.aval.cote_m) && bar.aval.cells.every(c => M.distM([bar.lon, bar.lat], M.cellLL(c)) <= R.distance_aval_barrage_m), `barrage : cote ≈ ${bar && Math.round(bar.aval.cote_m)} m (${bar && bar.aval.origine}), terrain plus bas relié à l'aval ${bar && fr(bar.aval.area_km2)} km², à moins de ${R.distance_aval_barrage_m/1000} km`);
+ { const ret = new Set(); for (let c = 0; c < N; c++) if (M.G.L.eau[c] >= 0.5 && xy(...M.cellLL(c))[1] > 28 && Math.abs(xy(...M.cellLL(c))[0] - 70.3) < 1.2) ret.add(c);
+   ok(ret.size > 5 && bar.aval.cells.every(c => !ret.has(c)) && bar.aval.cells.some(c => xy(...M.cellLL(c))[1] < 28), "zone en aval : hors retenue, au sud du barrage (aval de l'affluent)"); }
+ ok(seuil && !seuil.aval && dig && dig.longueur_m > 7000 && !dig.aval, "seuil sur la rivière et digue de Ville-Centre : inventoriés, sans zone en aval");
+ ok(Math.abs(IF.parTension[400] - 121) < 3 && Math.abs(IF.parTension[225] - 40) < 2, "lignes électriques : 400 kV " + fr(IF.parTension[400]) + " km, 225 kV " + fr(IF.parTension[225]) + " km (tension la plus haute de « 225000;63000 »)");
+ // localités
+ const LO = D.localites, loc = nm => LO.liste.find(x => x.nom === nm);
+ ok(loc("Ville-Centre") && loc("Ville-Centre").classe === 3 && loc("Ville-Ouest").classe === 2 && loc("Ville-Est").classe === 2 && loc("Village-du-Col").classe === 1 && loc("Port-Est") && loc("Port-Est").area <= 1.5, "localités classées par emprise et nommées : " + LO.liste.map(x => `${x.nom || "?"} ${fr(x.area)} km² (classe ${x.classe})`).join(", "));
+ ok(LO.liste.every((x, q) => !q || LO.liste[q-1].area >= x.area) && M.AD.libelleClasseLoc(0, [1, 5, 20]) === "moins de 1 km²" && M.AD.libelleClasseLoc(3, [1, 5, 20]) === "20 km² et plus", "classes d'emprise lisibles, localités de la plus grande à la plus petite");
+ // littoral et zones humides
+ const LT = D.littoral;
+ ok(LT.cote_km > 8 && LT.cote_km < 11 && LT.mer_km2 > 15 && LT.mer_km2 < 30 && D.obstacles.plans.length === 1, `trait de côte ${fr(LT.cote_km)} km, mer ${fr(LT.mer_km2)} km² (la mer n'est pas comptée comme plan d'eau)`);
+ ok(LT.marais.map(m => m.type).sort().join() === "marais,roselière" && LT.marais.find(m => m.nm === "Marais du delta").area > 5 && LT.lagunes.length === 1 && LT.lagunes[0].area > 0.8 && LT.lagunes[0].area < 2, "zones humides (marais, roselière) et lagune, surfaces mesurées");
+ ok(LT.deltas.length === 1 && LT.deltas[0].nom === "Fleuve côtier de démonstration" && LT.deltas[0].bras === 3 && !LT.embouchures.some(e => e.nom === "Rivière de démonstration"), "delta du fleuve côtier : 3 bras ; la rivière sortant du cadre n'est pas une embouchure");
+ { let mar = 0; for (let c = 0; c < N; c++) if (M.G.L.marais[c] >= 0.5) mar++; ok(mar > 10, "zones humides rastérisées dans la couche « marais » (" + mar + " mailles) : elles comptent dans la mobilité"); }
+ // cours d'eau par franchissabilité, inventaire
+ const CE = D.coursEau, riv = CE.find(c => c.nom === "Rivière de démonstration"), aff = CE.find(c => c.nom === "Affluent de démonstration"), ouv = M.G.objets.ouvrages_eau;
+ ok(riv && M.AD.categorieFranch(riv.bloque) === "toutes" && riv.ponts.length === 4 && riv.gues.length === 0 && riv.barrages.map(q => ouv[q].t).join() === "seuil", "rivière : aucune classe sans pont ; 4 ponts, 0 gué, 1 seuil");
+ ok(aff && M.AD.categorieFranch(aff.bloque) === "log" && aff.ponts.length === 1 && aff.gues.length === 1 && aff.barrages.map(q => ouv[q].t).join() === "barrage", "affluent : logistique bloquée sans pont ; 1 pont, 1 gué, 1 barrage");
+ ok(["chenille,logistique,roue", "logistique,roue", "logistique", "", "chenille"].map(s => M.AD.categorieFranch(s ? s.split(",") : [])).join() === "toutes,roue_log,log,aucune,autre", "catégories de franchissabilité par classe");
+ // vues à longue portée
+ const VL = D.vuesLongues; let v15 = 0; for (let c = 0; c < N; c++) if (M.G.vueCnt[c]) v15++;
+ ok(VL.portee_m === 30000 && VL.pct_total > v15/N*100 && D.pointsHauts.every(h => h.vue_longue_pct >= h.vue_pct - 1e-9), `vues à longue portée (30 km) : ${fr(VL.pct_total)} % de la zone vue d'au moins un point haut, contre ${fr(v15/N*100)} % à la portée ordinaire (${M.P.vue.portee_m/1000} km)`);
+ { vm.runInContext("P.division.portee_vue_longue_m = 10000", ctx); const D3 = analyser(); vm.runInContext("P.division.portee_vue_longue_m = 30000", ctx);
+   ok(D3.vuesLongues.portee_m === 10000 && D3.vuesLongues.pct_total < VL.pct_total, `portée réglable : 10 km → ${fr(D3.vuesLongues.pct_total)} % vus`); analyser(); }
+ // contrat v4 : objets complémentaires stockés et relus ; zone v4 plus ancienne (sans faits.objets_div) lue comme avant
+ const doc = JSON.parse(DEMO);
+ ok(doc.faits.objets_div && ["fer", "gares", "triages", "noeuds_fer", "aerodromes", "pistes", "ports", "ouvrages_eau", "lignes_ht", "lieux", "marais", "lagunes", "cote"].every(k => Array.isArray(doc.faits.objets_div[k])), "document v4 : faits.objets_div (13 listes)");
+ ok(JSON.stringify(M.documentTerrain().faits.objets_div) === JSON.stringify(doc.faits.objets_div), "objets relus puis réécrits à l'identique");
+ const ancien = JSON.parse(DEMO); delete ancien.faits.objets_div; const txtAncien = JSON.stringify(ancien);
+ M.chargerTerrain(JSON.parse(txtAncien)); vm.runInContext("AD.completer(P)", ctx); const D4 = analyser(), f4 = vm.runInContext("AD.fiche()", ctx);
+ ok(!M.G.objets && D4.infra.aerodromes.length === 0 && D4.reseaux.fer.gares.length === 0 && D4.littoral.marais.length === 0 && D4.localites.liste.length >= 3 && D4.relief.cretes.length >= 1 && /réanalyser la zone/.test(f4), "zone v4 sans objets complémentaires : listes vides, faits du relief et des couches calculés, fiche qui le signale");
+ ok(!("objets_div" in M.documentTerrain().faits) && JSON.stringify(Object.assign(JSON.parse(JSON.stringify(M.documentTerrain())), {parametres:ancien.parametres})) === JSON.stringify(Object.assign(JSON.parse(txtAncien), {parametres:ancien.parametres})), "réexportée sans faits.objets_div : document inchangé (hors paramètres complétés)");
+ ouvrir(); analyser();
+ const fi = vm.runInContext("AD.fiche()", ctx);
+ for (const t of ["Paliers hypsométriques de 50 m", "Lignes de crête", "Dénivelée locale", "Vues à longue portée (30 km)", "LITTORAL ET ZONES HUMIDES", "delta à 3 bras", "INFRASTRUCTURES", "Aérodrome de démonstration", "APPROXIMATIF", "400 kV", "Localités de 20 km² et plus (1) : Ville-Centre", "Nœuds routiers", "Gare de Ville-Centre", "1 gué(s)"])
+  ok(fi.includes(t), "fiche : « " + t + " »");
+}
 section("coupures saisies par l'utilisateur : les ponts détruits changent les faits");
 {
  const o = JSON.parse(DEMO), noms = ["Pont de la N1", "Pont de Ville-Centre", "Pont de la D1", "Autoroute A2 (démonstration)"];

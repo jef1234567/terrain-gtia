@@ -208,7 +208,7 @@ function majLegCarte(){
  if (coche("lay-obs")) {
   if (!OBS_PRESENTS || OBS_PRESENTS[0] !== G.id) { let m = 0; for (let p = 0; p < G.M.length; p++) m |= G.M[p]; OBS_PRESENTS = [G.id, m]; }
   const m = OBS_PRESENTS[1];
-  [[2, "#1e96e6", "Ruisseau"], [4, "#141414", "Autoroute"], [8, "#7a4f1e", "Voie ferrée (obstacle)"], [32, "#1e7d1e", "Haie"]].forEach(([b, c, t]) => { if (m & b) lig.push(trait(c, t)); });
+  [[2, "#1e96e6", "Ruisseau"], [4, "#141414", estDiv() ? "Autoroute (obstacle)" : "Autoroute"], [8, "#7a4f1e", "Voie ferrée (obstacle)"], [32, "#1e7d1e", "Haie"]].forEach(([b, c, t]) => { if (m & b) lig.push(trait(c, t)); });
  }
  const div = G.echelon === "DIV";   // échelon Division : ni couloirs ni axes (déductions tactiques) ; faits de terrain : legendeDiv
  if (!div && coche("lay-corr") && G.corr[cls].some(v => v)) lig.push(trait("#1446c8", "Couloir de mobilité"));
@@ -400,7 +400,7 @@ function visibility(){
  const vis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none"); };
  majVisZ("ov"); majVisZ("obs"); vis("hp", $("lay-vue").checked);
  const ev = $("lay-obs").checked && lisse() && !!G; vis("rivv", ev && !!G.rivs); vis("rusv", ev && !!G.rus);
- ["roads-casing","roads","roads-tunnel"].forEach(l => vis(l, $("lay-roads").checked));
+ ["roads-casing","roads","roads-tunnel"].forEach(l => vis(l, $("lay-roads").checked && !(typeof divOn === "function" && divOn("div-rt"))));   // Division : routes par classe à la place
  vis("ctrv-halo", lisse() && !!G); vis("ctrv", lisse() && !!G); vis("ctrv-axe", lisse() && !!G);
  if (G) majLegCarte();
 }
@@ -412,53 +412,110 @@ function renderAll(){
 }
 
 /* ---------- échelon Division : faits de terrain (analyse-division.js, G.div) ----------
-   Aplats et hachures dans une image (couche « divr », sous les routes), traits vectoriels (couche « divv » : coupures humides, contours des
-   obstacles et des compartiments) et étiquettes dessinées sur canevas (couche « divp » : points hauts PH, compartiments T) : pas de serveur de
-   polices. Étiquettes masquées par collision (MapLibre : une étiquette qui en recouvre une plus prioritaire n'est pas dessinée ; elle
-   réapparaît au zoom). Couches à cocher dans la rubrique « Faits de terrain (Division) ». Aucune déduction tactique (décision du 01/12/2026). */
-const DIVC = {ct:"#c2185b", massif:"#1b5e20", agglo:"#37474f", crete:"#8d4e1a", coupure:"#00acc1", plan:"#0d47a1", ph:"#5d4037"};
+   Aplats et hachures dans des images de la zone (couches « divhyp » : teintes hypsométriques, « divcmd » : dénivelée locale, « divvl » : vues
+   à longue portée, « divr » : obstacles majeurs et zone basse en aval des barrages ; sous les routes), surfaces vectorielles (couche « divf » :
+   marais, lagunes, aérodromes, ports), traits vectoriels (couche « divv » : cours d'eau par franchissabilité, routes par classe, voies ferrées,
+   lignes électriques, côte, lignes de crête, digues et barrages, pistes, contours des obstacles et des compartiments) et étiquettes dessinées
+   sur canevas (couche « divp » : points hauts, localités, aérodromes, ports, barrages, gares, triages, nœuds, embouchures, compartiments) :
+   pas de serveur de polices. Étiquettes masquées par collision (MapLibre : une étiquette qui en recouvre une plus prioritaire n'est pas
+   dessinée ; elle réapparaît au zoom). Couches à cocher dans la rubrique « Faits de terrain (Division) ». Aucune déduction tactique. */
+const DIVC = {ct:"#c2185b", massif:"#1b5e20", agglo:"#37474f", crete:"#8d4e1a", coupure:"#00acc1", plan:"#0d47a1", ph:"#5d4037",
+ ligneCrete:"#6d3a0c", fer:"#212121", ht:"#7b1fa2", cote:"#01579b", marais:"#00897b", lagune:"#4fc3f7", aero:"#455a64", port:"#1565c0", barrage:"#4e342e",
+ aval:"#d84315", gare:"#263238", noeud:"#546e7a", loc:"#3e2723", delta:"#006064"};
+// cours d'eau par franchissabilité (classes qui ne passent pas sans pont)
+const FRANCH = {toutes:{c:"#c62828", t:"Cours d'eau : aucune classe sans pont"}, roue_log:{c:"#ef6c00", t:"Cours d'eau : chenillé seul à gué"},
+ log:{c:"#f9a825", t:"Cours d'eau : logistique bloquée sans pont"}, aucune:{c:"#1e88e5", t:"Cours d'eau franchissable par les 3 classes"}, autre:{c:"#8e24aa", t:"Cours d'eau : autre combinaison"}};
+// routes par classe (capacité) : couleur et largeur
+const ROUTEC = {autoroute:{c:"#c62828", w:3.4}, voie_rapide:{c:"#e65100", w:3}, principale:{c:"#f9a825", w:2.4}, secondaire:{c:"#8d6e63", w:1.6}};
+// localités par classe d'emprise (0 : la plus petite)
+const LOCC = ["#8d6e63", "#6d4c41", "#4e342e", "#3e2723"];
+// dénivelée locale : classes d'affichage (AD.CLASSES_CMD), de « moins de 25 m » (transparent) à « 200 m et plus »
+const CMDC = [null, [254,217,118,150], [253,141,60,170], [227,26,28,180], [128,0,38,195]];
+// vues à longue portée : vu d'un, de deux, de trois points hauts ou plus
+const VLC = [null, [149,117,205,95], [103,58,183,125], [69,39,160,155]];
 const estDiv = () => !!G && G.echelon === "DIV";
 const divOn = id => estDiv() && !!G.div && !!$(id) && $(id).checked;
 // étiquette (texte blanc sur fond coloré), dessinée sur canevas et ajoutée à la carte une seule fois ; « sommet » : triangle en tête
 function etiquetteDiv(txt, fond, forme){
  const id = "dl-" + forme + "-" + fond + "-" + txt; if (map.hasImage(id)) return id;
- const r = 2, g0 = document.createElement("canvas").getContext("2d"); g0.font = "700 12px system-ui, sans-serif";
- const tri = forme === "sommet" ? 12 : 0, w = Math.ceil(g0.measureText(txt).width) + 14 + tri, h = 20;
+ const r = 2, g0 = document.createElement("canvas").getContext("2d"), petit = forme === "petit", fs = petit ? 10.5 : 12; g0.font = `700 ${fs}px system-ui, sans-serif`;
+ const tri = forme === "sommet" ? 12 : 0, w = Math.ceil(g0.measureText(txt).width) + (petit ? 9 : 14) + tri, h = petit ? 16 : 20;
  const c = document.createElement("canvas"); c.width = w*r; c.height = h*r; const g = c.getContext("2d"); g.scale(r, r);
  g.fillStyle = fond; g.strokeStyle = "#fff"; g.lineWidth = 2; g.beginPath();
- const q = 5; g.moveTo(q, 1); g.arcTo(w - 1, 1, w - 1, h - 1, q); g.arcTo(w - 1, h - 1, 1, h - 1, q); g.arcTo(1, h - 1, 1, 1, q); g.arcTo(1, 1, w - 1, 1, q); g.closePath();
+ const q = petit ? 7 : 5; g.moveTo(q, 1); g.arcTo(w - 1, 1, w - 1, h - 1, q); g.arcTo(w - 1, h - 1, 1, h - 1, q); g.arcTo(1, h - 1, 1, 1, q); g.arcTo(1, 1, w - 1, 1, q); g.closePath();
  g.fill(); g.stroke(); g.fillStyle = "#fff";
  if (tri) { g.beginPath(); g.moveTo(7, 5); g.lineTo(12.5, 15); g.lineTo(1.5, 15); g.closePath(); g.fill(); }
- g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 12px system-ui, sans-serif"; g.fillText(txt, (w + tri)/2, h/2 + 0.5);
+ g.textAlign = "center"; g.textBaseline = "middle"; g.font = `700 ${fs}px system-ui, sans-serif`; g.fillText(txt, (w + tri)/2, h/2 + 0.5);
  map.addImage(id, g.getImageData(0, 0, c.width, c.height), {pixelRatio:r});
  return id;
 }
+// motif des zones humides (touffes bleu-vert sur fond clair), pour fill-pattern
+function motifMarais(){
+ const r = 2, D = 14, c = document.createElement("canvas"); c.width = c.height = D*r; const g = c.getContext("2d"); g.scale(r, r);
+ g.fillStyle = "rgba(0,137,123,.16)"; g.fillRect(0, 0, D, D); g.strokeStyle = DIVC.marais; g.lineWidth = 1.3; g.lineCap = "round";
+ for (const [x, y] of [[3.5, 5], [10.5, 12]]) { g.beginPath(); g.moveTo(x - 3, y); g.lineTo(x + 3, y); g.moveTo(x, y); g.lineTo(x, y - 3.2); g.moveTo(x, y); g.lineTo(x - 2, y - 2.6); g.moveTo(x, y); g.lineTo(x + 2, y - 2.6); g.stroke(); }
+ map.addImage("motif-marais", g.getImageData(0, 0, c.width, c.height), {pixelRatio:r});
+}
 function ajouterCouchesDiv(){   // à appeler quand le style de la carte est prêt, avant les couches de points de franchissement
+ if (!map.hasImage("motif-marais")) motifMarais();
+ map.addSource("divf", {type:"geojson", data:FC([])});
+ map.addLayer({id:"divf", type:"fill", source:"divf", filter:["!=", ["get", "k"], "marais"], paint:{"fill-color":["get", "c"], "fill-opacity":["get", "o"]}}, "roads-casing");
+ map.addLayer({id:"divf-marais", type:"fill", source:"divf", filter:["==", ["get", "k"], "marais"], paint:{"fill-pattern":"motif-marais"}}, "roads-casing");
+ map.addLayer({id:"divf-bord", type:"line", source:"divf", paint:{"line-color":["get", "c"], "line-width":1.2, "line-opacity":0.9}}, "roads-casing");
  map.addSource("divv", {type:"geojson", data:FC([])});
  const larg = ["interpolate", ["linear"], ["zoom"], 7, ["*", ["get", "w"], 0.75], 10, ["get", "w"], 13, ["*", ["get", "w"], 1.6]];
- // coupures humides : liseré clair de part et d'autre du cours d'eau (largeur modérée : un delta reste lisible), sous les routes
+ // cours d'eau par franchissabilité : liseré coloré de part et d'autre du cours d'eau (largeur modérée : un delta reste lisible), sous les routes
  map.addLayer({id:"divv-coupure", type:"line", source:"divv", filter:["==", ["get", "k"], "coupure"], layout:{"line-join":"round", "line-cap":"round"},
-  paint:{"line-color":DIVC.coupure, "line-opacity":["get", "o"], "line-width":["interpolate", ["linear"], ["zoom"], 7, 4, 10, 7, 13, 12]}}, "roads-casing");
+  paint:{"line-color":["get", "c"], "line-opacity":["get", "o"], "line-width":["interpolate", ["linear"], ["zoom"], 7, ["get", "w"], 10, ["*", ["get", "w"], 1.7], 13, ["*", ["get", "w"], 3]]}}, "roads-casing");
  map.addLayer({id:"divv-halo", type:"line", source:"divv", filter:["==", ["get", "halo"], 1], layout:{"line-join":"round", "line-cap":"round"},
   paint:{"line-color":"#fff", "line-opacity":0.9, "line-width":["interpolate", ["linear"], ["zoom"], 7, ["+", ["*", ["get", "w"], 0.75], 2.5], 10, ["+", ["get", "w"], 3], 13, ["+", ["*", ["get", "w"], 1.6], 4]]}});
  map.addLayer({id:"divv", type:"line", source:"divv", filter:["all", ["!=", ["get", "k"], "coupure"], ["!=", ["get", "tir"], 1]], layout:{"line-join":"round", "line-cap":"round"},
   paint:{"line-color":["get", "c"], "line-opacity":["get", "o"], "line-width":larg}});
  map.addLayer({id:"divv-tir", type:"line", source:"divv", filter:["all", ["!=", ["get", "k"], "coupure"], ["==", ["get", "tir"], 1]], layout:{"line-join":"round"},
   paint:{"line-color":["get", "c"], "line-opacity":["get", "o"], "line-width":larg, "line-dasharray":[2.2, 1.4]}});
+ // voies ferrées : trait noir coupé de blanc (convention des cartes)
+ map.addLayer({id:"divv-fer", type:"line", source:"divv", filter:["==", ["get", "k"], "fer"], paint:{"line-color":"#fff", "line-width":["interpolate", ["linear"], ["zoom"], 7, 1, 10, 1.6, 13, 2.4], "line-dasharray":[3, 3]}});
  map.addSource("divp", {type:"geojson", data:FC([])});
  // étiquettes : masquage par collision (pas de recouvrement ; priorité par « ordre », la plus petite valeur d'abord)
  map.addLayer({id:"divp", type:"symbol", source:"divp", layout:{"icon-image":["get", "ic"], "icon-anchor":["get", "anc"],
   "icon-allow-overlap":false, "icon-ignore-placement":false, "icon-padding":3, "symbol-sort-key":["get", "ordre"]}});
- for (const l of ["divp"]) { map.on("mouseenter", l, () => { if (tool === "info") map.getCanvas().style.cursor = "pointer"; }); map.on("mouseleave", l, () => map.getCanvas().style.cursor = ""); }
+ for (const l of ["divp", "divv", "divv-tir", "divv-coupure", "divf", "divf-marais"]) { map.on("mouseenter", l, () => { if (tool === "info") map.getCanvas().style.cursor = "pointer"; }); map.on("mouseleave", l, () => map.getCanvas().style.cursor = ""); }
+}
+// image de la zone à la résolution du rendu lissé, d'après une valeur par maille interpolée (bilinéaire entre centres de mailles) : couleur(v)
+function imageChamp(val, couleur){
+ const n = G.n, ny = G.ny, C = tailleLisse(n), Cy = C/n*ny, I = canvasImg(C, Cy), d = I.im.data, sx = n/C, sy = ny/Cy;
+ for (let y = 0; y < Cy; y++) { const fy = Math.min(ny - 1, Math.max(0, (y + 0.5)*sy - 0.5)), j0 = Math.floor(fy), j1 = Math.min(ny - 1, j0 + 1), ty = fy - j0;
+  for (let x = 0; x < C; x++) { const fx = Math.min(n - 1, Math.max(0, (x + 0.5)*sx - 0.5)), i0 = Math.floor(fx), i1 = Math.min(n - 1, i0 + 1), tx = fx - i0;
+   const v = (val[j0*n + i0]*(1 - tx) + val[j0*n + i1]*tx)*(1 - ty) + (val[j1*n + i0]*(1 - tx) + val[j1*n + i1]*tx)*ty;
+   const col = couleur(v, j0*n + i0); if (!col) continue; const p = (y*C + x)*4; d[p] = col[0]; d[p+1] = col[1]; d[p+2] = col[2]; d[p+3] = col[3]; } }
+ I.g.putImageData(I.im, 0, 0); return I.c;
+}
+let DIV_IMG = {};   // clé de la dernière image de chaque couche raster (évite de redessiner une image inchangée)
+function imageDiv(id, on, cle, fabrique, opacite){
+ const vis = on && !!map.getLayer(id);
+ if (!on) { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none"); return; }
+ if (DIV_IMG[id] !== cle || !map.getLayer(id)) { setImage(id, fabrique(), opacite, "roads-casing"); DIV_IMG[id] = cle; }
+ map.setLayoutProperty(id, "visibility", "visible"); return vis;
 }
 function renderDiv(){
  if (!mapReady || !map.getSource("divv")) return;
  const vis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none"); };
- if (!estDiv() || !G.div) { map.getSource("divv").setData(FC([])); map.getSource("divp").setData(FC([])); vis("divr", false); return; }
- const D = G.div, n = G.n, ny = G.ny, L = [], Pts = [];
+ ["roads-casing", "roads", "roads-tunnel"].forEach(l => vis(l, $("lay-roads").checked && !divOn("div-rt")));   // routes par classe à la place du réseau ordinaire
+ if (!estDiv() || !G.div) { for (const s of ["divv", "divp", "divf"]) map.getSource(s).setData(FC([])); for (const l of ["divr", "divhyp", "divcmd", "divvl"]) vis(l, false); return; }
+ const D = G.div, n = G.n, ny = G.ny, L = [], Pts = [], Pol = [], k0 = G.id + "|" + D.ms + "|" + JSON.stringify(D.R);
  const ligne = (coords, props) => L.push({type:"Feature", properties:Object.assign({w:2, o:1, c:"#000", halo:0, tir:0}, props), geometry:{type:"LineString", coordinates:coords}});
+ const lignesCadre = (g, props) => { for (const l of AD.couperAuCadre(g, G.b)) ligne(l, props); };
  const point = (ll, props) => Pts.push(ptFeat(ll, Object.assign({anc:"center", ordre:0}, props)));
+ const poly = (rings, props) => Pol.push({type:"Feature", properties:Object.assign({o:0.3, c:"#000"}, props), geometry:{type:"Polygon", coordinates:rings}});
  const contour = (mask, props) => { for (const l of contours(mask, n, G.b, ny)) ligne(l, props); };
+ const nf = (v, d = 0) => (+v).toLocaleString("fr-FR", {minimumFractionDigits:d, maximumFractionDigits:d});
+ // teintes hypsométriques, dénivelée locale, vues à longue portée : images de la zone (refaites seulement si l'analyse a changé)
+ const RL = D.relief, VL = D.vuesLongues;
+ imageDiv("divhyp", divOn("div-hyp") && RL, k0, () => imageChamp(G.el, (v, c) => { if (G.L.eau[c] >= 0.5 && G.el[c] <= 0) return null; const H = RL.hypso, q = Math.max(0, Math.min(H.paliers.length - 1, Math.floor((v - H.bas)/H.pas))); return H.paliers[q].couleur.concat(170); }), 1);
+ imageDiv("divcmd", divOn("div-cmd") && RL, k0, () => imageChamp(RL.commandement.val, v => CMDC[AD.classeCmd(v)]), 1);
+ imageDiv("divvl", divOn("div-vl") && VL, k0, () => { const C = tailleLisse(n), Cy = C/n*ny, I = canvasImg(C, Cy), d = I.im.data;
+  for (let q = 1; q <= 3; q++) { const up = masqueLisse(VL.cnt.map(v => v >= q ? 1 : 0), n, C, ny, Cy); for (let p = 0; p < C*Cy; p++) if (!up[p]) { const col = VLC[q]; d[p*4] = col[0]; d[p*4+1] = col[1]; d[p*4+2] = col[2]; d[p*4+3] = col[3]; } }
+  I.g.putImageData(I.im, 0, 0); return I.c; }, 1);
  // aplats et hachures (image de la zone, même résolution que le fond de mobilité). L'image de 120 km est réduite d'environ moitié à l'écran
  // sur la vue d'ensemble : traits de hachure de 4 pixels tous les 16 (≈ 2 pixels d'écran tous les 8) sur un aplat léger de la même couleur.
  const C = tailleLisse(n), Cy = C/n*ny, I = canvasImg(C, Cy), d = I.im.data, k = Math.max(1, C/1920); let rien = true;
@@ -472,25 +529,83 @@ function renderDiv(){
   remplir(mm, [27,94,32,60], [27,94,32,235], hach(16, 1, 4)); contour(mm, {k:"massif", c:DIVC.massif, w:2.4});
   remplir(ma, [55,71,79,80], [38,50,56,235], croise(14, 3)); contour(ma, {k:"agglo", c:DIVC.agglo, w:2});
   remplir(mc, [141,78,26,90], [141,78,26,210], hach(10, -1, 3)); contour(mc, {k:"crete", c:DIVC.crete, w:2.4, halo:1});
-  const mp = masque(c => M[c] === AD.OBS.plan_eau); remplir(mp, [13,71,161,150]); contour(mp, {k:"plan", c:DIVC.plan, w:2});   // plans d'eau majeurs
-  for (const cp of O.coupures) for (const ri of cp.troncons) for (const g of AD.couperAuCadre(G.rivs[ri].g, G.b)) ligne(g, {k:"coupure", o:cp.majeure ? 0.45 : 0.25}); }
+  const mp = masque(c => M[c] === AD.OBS.plan_eau); remplir(mp, [13,71,161,150]); contour(mp, {k:"plan", c:DIVC.plan, w:2}); }   // plans d'eau majeurs
+ // cours d'eau par franchissabilité (toutes les rivières et canaux) ; les coupures humides majeures en trait plus large
+ if (divOn("div-fr") && D.coursEau) D.coursEau.forEach((ce, i) => { const cat = AD.categorieFranch(ce.bloque), maj = D.obstacles.coupures.some(c => c.nom === ce.nom && c.majeure);
+  for (const ri of ce.troncons) lignesCadre(G.rivs[ri].g, {k:"coupure", i, c:FRANCH[cat].c, o:0.55, w:maj ? 4.5 : 3}); });
+ // zone basse en aval des barrages (approximative) : hachures rouge-orangé
+ const IF = D.infra;
+ if (divOn("div-bar") && IF) { const za = new Uint8Array(N); for (const o of IF.ouvrages) if (o.aval) for (const c of o.aval.cells) za[c] = 1;
+  if (za.some(v => v)) { remplir(za, [216,67,21,40], [216,67,21,200], hach(10, 1, 2)); contour(za, {k:"aval", c:DIVC.aval, w:1.6, tir:1}); } }
+ // relief : lignes de crête
+ if (divOn("div-cr") && RL) RL.cretes.forEach((cr, i) => ligne(cr.g, {k:"ligneCrete", i, c:DIVC.ligneCrete, w:2.6, halo:1}));
+ // réseaux
+ const RS = D.reseaux;
+ if (divOn("div-rt")) G.ways.forEach(w => { if (w.rail) return; const q = AD.classeRoute(w.hw); if (q < 0) return; const K = AD.CLASSES_ROUTE[q].k, st = ROUTEC[K];
+  lignesCadre(w.g, {k:"route", rc:K, nm:w.nm || "", c:st.c, w:/_link$/.test(w.hw) ? st.w*0.6 : st.w, halo:q < 2 ? 1 : 0}); });
+ if (divOn("div-fer") && G.objets) { (G.objets.fer || []).forEach((l, i) => lignesCadre(l.g, {k:"fer", i, c:DIVC.fer, w:3.2}));
+  RS.fer.gares.forEach((g, i) => point([g.lon, g.lat], {k:"gare", i, ic:etiquetteDiv("Gare" + (g.nm ? " " + g.nm.replace(/^Gare (de |d')?/i, "") : ""), DIVC.gare, "petit"), ordre:300 + i}));
+  RS.fer.triages.forEach((t, i) => point([t.lon, t.lat], {k:"triage", i, ic:etiquetteDiv("Triage" + (t.voies ? " " + t.voies + " v." : ""), DIVC.gare, "petit"), ordre:320 + i})); }
+ if (divOn("div-nd")) { RS.noeuds.forEach((x, i) => point([x.lon, x.lat], {k:"nr", i, ic:etiquetteDiv(String(x.branches), DIVC.noeud, "petit"), ordre:400 + i}));
+  RS.fer.noeuds.forEach((x, i) => point([x.lon, x.lat], {k:"nf", i, ic:etiquetteDiv("F" + x.branches, DIVC.fer, "petit"), ordre:380 + i})); }
+ // infrastructures
+ if (divOn("div-aero") && IF) IF.aerodromes.forEach((a, i) => { if (a.g) poly([a.g], {k:"aero", i, c:DIVC.aero, o:0.2});
+  for (const p of a.pistes) ligne(p.g, {k:"piste", i, c:DIVC.aero, w:5});
+  point([a.lon, a.lat], {k:"aero", i, ic:etiquetteDiv(`${a.nom} piste ${a.piste_max_m ? nf(a.piste_max_m/1000, 1) + " km" : "?"}`, DIVC.aero, "bulle"), anc:"top", ordre:150 + i}); });
+ if (divOn("div-port") && IF) IF.ports.forEach((p, i) => { if (p.g) poly([p.g], {k:"port", i, c:DIVC.port, o:0.25});
+  point([p.lon, p.lat], {k:"port", i, ic:etiquetteDiv(`${p.nom} port`, DIVC.port, "bulle"), anc:"bottom", ordre:160 + i}); });
+ if (divOn("div-bar") && IF) IF.ouvrages.forEach((o, i) => { if (o.g) ligne(o.g, {k:"ouv", i, c:o.t === "digue" ? "#6d4c41" : DIVC.barrage, w:o.t === "barrage" ? 5 : 3.2, halo:1});
+  if (o.t !== "digue") point([o.lon, o.lat], {k:"ouv", i, ic:etiquetteDiv(o.t === "barrage" ? "Barrage" : "Seuil", DIVC.barrage, "petit"), anc:"left", ordre:170 + i}); });
+ if (divOn("div-ht") && IF) IF.lignes.forEach((l, i) => lignesCadre(l.g, {k:"ht", i, c:DIVC.ht, w:l.kv >= 300 ? 2.4 : 1.6, tir:1, o:0.9}));
+ // localités par emprise : contour et étiquette (nom, surface), les plus grandes d'abord en cas de collision
+ const LO = D.localites;
+ if (divOn("div-loc") && LO) { const cl = new Int8Array(N).fill(-1); LO.liste.forEach(x => x.cells.forEach(c => cl[c] = x.classe));
+  for (let q = 0; q < LOCC.length; q++) { const m = masque(c => cl[c] === q || (q === LOCC.length - 1 && cl[c] > q)); if (m.some(v => v)) contour(m, {k:"locz", c:LOCC[q], w:1.4, o:0.9}); } }
+ if (divOn("div-loc") && LO) LO.liste.forEach((x, i) => { point([x.lon, x.lat], {k:"loc", i, ic:etiquetteDiv(`${x.nom || "Localité"} ${nf(x.area, x.area < 10 ? 1 : 0)} km²`, LOCC[Math.min(LOCC.length - 1, x.classe)], x.classe >= 2 ? "bulle" : "petit"), ordre:50 + i}); });
+ // littoral et zones humides
+ const LT = D.littoral;
+ if (divOn("div-lit") && LT) { (G.objets && G.objets.cote || []).forEach(l => lignesCadre(l, {k:"cote", c:DIVC.cote, w:3.4, halo:1}));
+  LT.marais.forEach((m, i) => poly(m.g, {k:"marais", i, c:DIVC.marais, o:1}));
+  LT.lagunes.forEach((m, i) => poly(m.g, {k:"lagune", i, c:DIVC.lagune, o:0.55}));
+  LT.embouchures.forEach((e, i) => point([e.lon, e.lat], {k:"emb", i, ic:etiquetteDiv(e.delta ? `Delta ${e.bras} bras` : "Embouchure", DIVC.delta, "petit"), ordre:180 + i})); }
  if (divOn("div-ct")) { const lab = D.compartiments.lab;
-  D.compartiments.liste.forEach((t, i) => { contour(masque(c => lab[c] === i + 1), {k:"ct", c:DIVC.ct, w:1.8, tir:1, o:0.95}); point([t.lon, t.lat], {k:"ct", i, ic:etiquetteDiv(t.nom, DIVC.ct, "bulle"), ordre:20 + i}); }); }
+  D.compartiments.liste.forEach((t, i) => { contour(masque(c => lab[c] === i + 1), {k:"ct", i, c:DIVC.ct, w:1.8, tir:1, o:0.95}); point([t.lon, t.lat], {k:"ct", i, ic:etiquetteDiv(t.nom, DIVC.ct, "bulle"), ordre:20 + i}); }); }
  // points hauts : étiquette au-dessus du point (triangle, nom et altitude), les plus proéminents d'abord en cas de collision
  if (divOn("div-ph")) D.pointsHauts.map((h, i) => [h, i]).sort((a, b) => (b[0].proeminence_m || 0) - (a[0].proeminence_m || 0) || b[0].alt - a[0].alt).forEach(([h, i], r) => {
   point([h.lon, h.lat], {k:"ph", i, ic:etiquetteDiv(`${h.nom} ${Math.round(h.alt)} m`, DIVC.ph, "sommet"), anc:"bottom", ordre:r}); });
- map.getSource("divv").setData(FC(L)); map.getSource("divp").setData(FC(Pts));
+ map.getSource("divv").setData(FC(L)); map.getSource("divp").setData(FC(Pts)); map.getSource("divf").setData(FC(Pol));
  if (rien) vis("divr", false); else { I.g.putImageData(I.im, 0, 0); setImage("divr", I.c, 1, "roads-casing"); vis("divr", true); }
+ for (const l of ["divhyp", "divcmd", "divvl", "divr"]) if (map.getLayer(l)) map.moveLayer(l, SOUS());   // ordre : teintes, dénivelée, vues, obstacles (sous les routes)
  majLegCarte();
 }
-// légende des couches divisionnaires cochées (légende sur la carte)
+// légende des couches divisionnaires cochées (légende sur la carte) : seulement ce qui est présent dans la zone
 function legendeDiv(sw, trait){
  if (!estDiv() || !G.div) return [];
- const out = [], on = id => $(id) && $(id).checked;
- if (on("div-ob")) out.push(sw(`background:${DIVC.coupure};opacity:.6`, "Coupure humide"), sw(`background:repeating-linear-gradient(45deg,${DIVC.massif} 0 2px,rgba(27,94,32,.25) 2px 7px);border:1px solid ${DIVC.massif}`, "Massif"),
+ const out = [], on = id => $(id) && $(id).checked, D = G.div, nf = (v, d = 0) => (+v).toLocaleString("fr-FR", {minimumFractionDigits:d, maximumFractionDigits:d});
+ const degrade = (cols, t) => sw(`width:44px;background:linear-gradient(90deg,${cols.join(",")})`, t), rgba = c => `rgba(${c[0]},${c[1]},${c[2]},${(c[3]/255).toFixed(2)})`;
+ if (on("div-hyp") && D.relief) { const H = D.relief.hypso; out.push(degrade(H.paliers.map(p => `rgb(${p.couleur.join(",")})`), `Altitude ${Math.round(H.bas)} à ${Math.round(H.haut)} m, paliers de ${H.pas} m`)); }
+ if (on("div-cmd") && D.relief) out.push(degrade(CMDC.slice(1).map(rgba), `Dénivelée locale 25 → 200 m et plus`));
+ if (on("div-vl") && D.vuesLongues) out.push(degrade(VLC.slice(1).map(rgba), `Vu de 1, 2, 3 PH et plus (${nf(D.vuesLongues.portee_m/1000)} km)`));
+ if (on("div-cr") && D.relief && D.relief.cretes.length) out.push(trait(DIVC.ligneCrete, "Ligne de crête"));
+ if (on("div-ph")) out.push(sw(`background:${DIVC.ph}`, "Point haut (PH, altitude)"));
+ if (on("div-fr") && D.coursEau) { const cats = new Set(D.coursEau.map(c => AD.categorieFranch(c.bloque))); for (const k of ["toutes", "roue_log", "log", "aucune", "autre"]) if (cats.has(k)) out.push(sw(`background:${FRANCH[k].c};opacity:.75`, FRANCH[k].t)); }
+ if (on("div-lit") && D.littoral) { const LT = D.littoral;
+  if (LT.cote_km > 0) out.push(trait(DIVC.cote, "Trait de côte"));
+  if (LT.marais.length) out.push(sw(`background:repeating-linear-gradient(0deg,${DIVC.marais} 0 1px,rgba(0,137,123,.18) 1px 4px)`, "Zone humide (marais)"));
+  if (LT.lagunes.length) out.push(sw(`background:rgba(79,195,247,.6);border:1px solid ${DIVC.lagune}`, "Lagune"));
+  if (LT.embouchures.length) out.push(sw(`background:${DIVC.delta}`, "Embouchure, delta (bras)")); }
+ if (on("div-rt") && D.reseaux) for (const r of D.reseaux.routes) if (r.nb) out.push(sw(`height:${Math.max(2, Math.round(ROUTEC[r.k].w))}px;background:${ROUTEC[r.k].c};vertical-align:3px;border-radius:0`, r.t));
+ if (on("div-fer") && D.reseaux && D.reseaux.fer.km > 0) out.push(sw(`height:4px;background:repeating-linear-gradient(90deg,${DIVC.fer} 0 6px,#fff 6px 10px);border:1px solid ${DIVC.fer};vertical-align:2px;border-radius:0`, "Voie ferrée, gare, triage"));
+ if (on("div-nd") && D.reseaux && (D.reseaux.noeuds.length || D.reseaux.fer.noeuds.length)) out.push(sw(`background:${DIVC.noeud};border-radius:7px`, "Nœud : nombre de branches (F : fer)"));
+ if (on("div-aero") && D.infra && D.infra.aerodromes.length) out.push(sw(`background:rgba(69,90,100,.25);border:2px solid ${DIVC.aero}`, "Aérodrome, longueur de piste"));
+ if (on("div-port") && D.infra && D.infra.ports.length) out.push(sw(`background:rgba(21,101,192,.3);border:1px solid ${DIVC.port}`, "Port"));
+ if (on("div-bar") && D.infra && D.infra.ouvrages.length) { out.push(trait(DIVC.barrage, "Barrage, seuil, digue"));
+  if (D.infra.ouvrages.some(o => o.aval && o.aval.cells.length)) out.push(sw(`background:repeating-linear-gradient(45deg,${DIVC.aval} 0 2px,rgba(216,67,21,.15) 2px 6px);border:1px dashed ${DIVC.aval}`, "Plus bas que la retenue (approx.)")); }
+ if (on("div-ht") && D.infra && D.infra.lignes.length) out.push(trait(DIVC.ht, "Ligne électrique ≥ 60 kV", true));
+ if (on("div-loc") && D.localites && D.localites.liste.length) out.push(sw(`background:linear-gradient(90deg,${LOCC.join(",")})`, "Localité : nom, emprise (km²)"));
+ if (on("div-ob")) out.push(sw(`background:repeating-linear-gradient(45deg,${DIVC.massif} 0 2px,rgba(27,94,32,.25) 2px 7px);border:1px solid ${DIVC.massif}`, "Massif"),
   sw(`background:repeating-linear-gradient(45deg,#263238 0 2px,transparent 2px 6px),repeating-linear-gradient(-45deg,#263238 0 2px,rgba(55,71,79,.3) 2px 6px);border:1px solid ${DIVC.agglo}`, "Agglomération"),
   sw(`background:repeating-linear-gradient(-45deg,${DIVC.crete} 0 2px,rgba(141,78,26,.35) 2px 5px);border:1px solid ${DIVC.crete}`, "Ligne de hauteurs"), sw(`background:rgba(13,71,161,.6);border:1px solid ${DIVC.plan}`, "Plan d'eau majeur"));
- if (on("div-ph")) out.push(sw(`background:${DIVC.ph}`, "Point haut (PH, altitude)"));
  if (on("div-ct")) out.push(trait(DIVC.ct, "Compartiment de terrain (T)", true));
  return out;
 }

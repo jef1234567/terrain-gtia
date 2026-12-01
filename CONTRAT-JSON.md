@@ -31,6 +31,7 @@ Un seul document décrit un terrain analysé. **Le fichier exporté (`.json`) et
 | `faits.points` | oui | nœuds OSM ponctuels : `{id, t: echangeur/pn/gue, lon, lat, nm}` |
 | `faits.cours_eau` | oui (peut être `null`) | tronçons de rivières et canaux : `{id, w: largeur OSM m (0 = absente), p: profondeur OSM m (0 ou absent = absente), wm: largeur mesurée sur le tracé m (0 ou absent = non mesurée), k: "r"/"c", nm, g}` (`id` et `wm` depuis le 12/11/2026, facultatifs à la lecture) |
 | `faits.ruisseaux` | oui (peut être `null`) | tracés des ruisseaux `[[lon, lat], …]` |
+| `faits.objets_div` | v4, Division (facultatif) | objets complémentaires lus dans OpenStreetMap pour la description du terrain Division (voies ferrées, gares, aérodromes, ports, barrages, lignes électriques, lieux, zones humides, côte) : voir « Objets complémentaires de l'échelon Division ». Absent d'une zone GTIA et des documents Division antérieurs au 01/12/2026 |
 | `resultats.sol` | oui | `"sec"` ou `"humide"` |
 | `resultats.par_arme.<classe>` | oui | pour `chenille`, `roue`, `logistique`, `fantassin` (Division : les trois premières seulement) : `classes` (0 eau, 1 NO-GO, 2 SLOW-GO, 3 GO), `vitesse_kmh`, `couloirs_mobilite`, `couvert`, `pourcentages_hors_eau`, `couloirs`, `axes_approche`, `goulets` (`{ouvrage: indice, id_ouvrage, isole_pct}`), `zones_coupees` |
 | `resultats.ouvrages` | oui | `{id: indice, id_ouvrage, type, precision, nom, lon, lat, longueur_m, cours_eau_important, etat}` |
@@ -68,10 +69,33 @@ Exemple : `terrain-div-demo.json` (démonstration synthétique, fabriquée par `
 - **Résultats** : `par_arme` pour `chenille`, `roue`, `logistique` seulement ; mêmes champs qu'en v3, grilles nx × ny.
 - **Réglages de la description du terrain Division** (`parametres.division`, outil Terrain, `analyse-division.js`) : présents seulement sur une zone Division (ignorés en GTIA). Seuils de description des faits : longueur minimale d'une coupure, surfaces minimales des plans d'eau, massifs, agglomérations et compartiments, dénivelé, rayon et longueur des lignes de hauteurs, rayon de la dénivelée des points hauts ; sources dans `parametres.division._sources`. Toutes ces valeurs sont **FICTIVES**. Les anciennes clés tactiques (`sens_effort`, `nb_fuseaux`, `classe_reference`, largeurs de couloir, seuils des zones clés…) sont ignorées sans message (`AD.OBSOLETES`). À la lecture, une valeur inconnue, de mauvais type ou hors bornes (`AD.BORNES`) est remplacée par sa valeur par défaut, et l'outil Terrain le signale quand les paramètres sont saisis en JSON. Ces réglages n'entrent pas dans l'empreinte (voir plus bas).
 - **Faits de terrain Division** (obstacles majeurs, compartiments, points hauts) : **recalculés** à l'ouverture de la zone et après chaque changement (paramètres, sol, coupures, saisies de cours d'eau) ; **non stockés** dans le document (aucun champ `resultats` ajouté). Aucun produit tactique (couloirs, axes, fuseaux, MSR, zones clés) en Division.
+- **Faits complémentaires de la description Division (01/12/2026)** : teintes hypsométriques, lignes de crête, dénivelée locale, vues à longue portée, cours d'eau par franchissabilité, littoral et zones humides, routes par classe, voies ferrées, nœuds, aérodromes, ports, barrages et zone plus basse que la retenue, lignes électriques, localités : **recalculés** comme les autres faits (`analyse-division.js`), non stockés dans `resultats`. Seuls les objets OpenStreetMap qu'ils lisent sont stockés (`faits.objets_div`, ci-dessous) ; les autres sont lus dans les grilles, les voies et les cours d'eau déjà présents.
 - **Sous-zone GTIA ouverte depuis une zone Division** (outil « Sous-zone GTIA (zoom) » de l'outil Terrain) : document d'échelon `"GTIA"` (maille 100 m, 4 classes), écrit en v4 parce qu'il porte `parent:{id:<id de la zone DIV>, nom, bbox}`.
 - **Empreinte** (`ME.empreinteTerrain`, `MR.empreinteTerrain`) : même calcul qu'en v3, **non étendue** par les lots Ennemi et Radars (décision de l'intégration du 01/12/2026). Elle porte l'emprise, `n` (= nx) et la maille, pas `ny` ni l'échelon : `ny` est fixé par l'emprise et la maille, et l'emprise distingue une zone Division d'une zone GTIA. Les réglages `parametres.division` n'y entrent pas (sans effet sur la mobilité). L'empreinte d'une zone GTIA est donc inchangée, et une zone Division a la même empreinte dans les outils Terrain, Ennemi et Radars (`tests/division.js`, `tests/integration-div.js`).
 - **Couloirs pour l'outil Ennemi** : en Division, l'outil Ennemi calcule ses couloirs lui-même (`ME.couloirsDiv`, `couloirsMobilite` de `moteur-terrain.js`) avec la doctrine ennemie (`DOCTRINE_DIV.axes.couloirs`, FICTIVE) ; rien n'est lu dans `parametres.division`, rien n'est ajouté au document.
 - **Outils qui lisent une zone Division** : Terrain (`index.html`), Ennemi (`ennemi.html`) et Radars (`radars.html`). L'outil Implantation (`implantation.html`) refuse une zone ou un fichier d'échelon `"DIV"` et ne liste que les zones GTIA.
+
+## Objets complémentaires de l'échelon Division (`faits.objets_div`)
+
+Écrit seulement en version 4, sur une zone Division analysée depuis le 01/12/2026 (`extractFactsEtapes` avec l'option `objets`, `donnees-osm.js` ; requête `OSM_FILTRES_DIV`, cache `d2`). Coordonnées en degrés arrondies à 1e-5 ; tracés `g` simplifiés à 25 m (Douglas-Peucker). Toutes les listes sont présentes (éventuellement vides) :
+
+| Champ | Contenu |
+|---|---|
+| `fer` | voies ferrées principales (`railway=rail` sans `service`) : `{nm, usage, electrifiee: 0/1, g: [[lon, lat], …]}` |
+| `gares` | `railway=station` : `{nm, lon, lat, voies: null}` |
+| `triages` | `railway=yard`, ou voies `service=yard` regroupées à moins de 1 km : `{nm, lon, lat, voies, longueur_m}` (`voies`, `longueur_m` : `null` si le triage n'est connu que par son point) |
+| `noeuds_fer` | nœuds ferroviaires : sommets de degré 3 ou plus du graphe des voies principales, regroupés dans un cercle de 500 m (FICTIF) : `{lon, lat, branches}` (voies qui sortent du cercle) |
+| `aerodromes` | `aeroway=aerodrome` : `{nm, icao, type, militaire: 0/1, lon, lat, g: contour ou null}` |
+| `pistes` | `aeroway=runway` : `{ref, surface, longueur_m (mesurée sur le tracé ; grand axe si la piste est une surface), largeur_m ou null, g}` |
+| `ports` | `harbour=yes` ou `landuse=port` : `{nm, lon, lat, g: contour ou null}` |
+| `ouvrages_eau` | `waterway=dam/weir`, `man_made=dyke` : `{t: "barrage"/"seuil"/"digue", nm, hauteur_m ou null, lon, lat, g: tracé ou null}` |
+| `lignes_ht` | `power=line` de 60 kV ou plus : `{kv: tension la plus haute en kV (ou null), nm, g}` |
+| `lieux` | nœuds `place=city/town/village` : `{nm, t, population ou null, lon, lat}` |
+| `marais` | `natural=wetland` : `{t: valeur de wetland=*, nm, g: [anneaux]}` |
+| `lagunes` | `natural=water` + `water=lagoon` : `{nm, g: [anneaux]}` |
+| `cote` | tronçons de `natural=coastline` : `[[lon, lat], …]` (terre à gauche dans le sens du tracé) |
+
+**Lecture** : `lireTerrain` garde `faits.objets_div` s'il s'agit d'un objet (version 4) ; sinon `G.objets = null`. **Un ancien document v4 sans ce champ se lit sans changement** : les faits tirés des grilles (teintes, crêtes, dénivelée, vues, cours d'eau par franchissabilité, routes par classe, nœuds routiers, localités par emprise, côte et mer déduites de l'altitude) sont calculés ; les objets qui manquent (gares, aérodromes, ports, barrages, lignes électriques, noms de lieux, marais et lagunes OSM) sont absents, et la fiche de synthèse le signale (« réanalyser la zone »). Ces objets **n'entrent pas dans l'empreinte** (ils ne changent pas la mobilité ; les marais restent dans la grille `fraction_marais` comme avant). Exemple : `terrain-div-demo.json` (objets de démonstration FICTIFS).
 
 ## Lecture des anciens formats
 

@@ -577,8 +577,9 @@ function surfaceHeights(){
  return H;
 }
 // mailles vues depuis une maille (rayons vers le pourtour du carré de portée, angle maximal cumulé)
-function viewshed(o, H, hObs = P.vue.hauteur_observateur_m, hTgt = P.vue.hauteur_cible_m){
- const {n, cell, el} = G, ny = G.ny || n, V = P.vue, Rc = Math.ceil(V.portee_m/cell);
+// portee (m, facultatif) : portée à la place de P.vue.portee_m (vues à longue portée de l'échelon Division, analyse-division.js)
+function viewshed(o, H, hObs = P.vue.hauteur_observateur_m, hTgt = P.vue.hauteur_cible_m, portee){
+ const {n, cell, el} = G, ny = G.ny || n, V = portee > 0 ? {portee_m:portee} : P.vue, Rc = Math.ceil(V.portee_m/cell);
  const oi = o % n, oj = (o/n) | 0, z0 = el[o] + hObs, kc = 0.87/(2*6371000);
  const vis = new Uint8Array(n*ny); vis[o] = 1;
  const ray = (ti, tj) => {
@@ -771,7 +772,8 @@ function lireTerrain(o){
   const L = {}; for (const k of LAYERS) if (gr["fraction_" + k]) L[k] = dec(gr["fraction_" + k]);
   return {id:o.id || idFichier(o), t:o.t || null, nom:o.nom, date:o.date, version:v, parametres:o.parametres, echelon:ech, parent:v >= 4 ? lireParent(o.parent) : null,
    faits:{b:f.bbox, n:nx, ny, cell:f.maille_m, W, Wy, S:Sf, profil_osm:f.profil_osm || null, sl:dec(gr.pente_pct), el:dec(gr.altitude_m), gx:dec(gr.gradient_est), gy:dec(gr.gradient_sud),
-    L:ensureLayers(L, nx, ny), M:dec(f.obstacles_fins.donnees), ways:f.voies || [], pnodes:f.points || [], rivs:f.cours_eau || null, rus:f.ruisseaux || null},
+    L:ensureLayers(L, nx, ny), M:dec(f.obstacles_fins.donnees), ways:f.voies || [], pnodes:f.points || [], rivs:f.cours_eau || null, rus:f.ruisseaux || null,
+    objets:v >= 4 && f.objets_div && typeof f.objets_div === "object" && !Array.isArray(f.objets_div) ? f.objets_div : null},
    couloirs:o.couloirs || [], obs:o.obs || [], vus:o.vus || [], coupures:o.coupures || [], journal:o.journal_coupures || o.journal || [], saisiesEau:Array.isArray(o.saisies_eau) ? o.saisies_eau : []};
  }
  const f = o.faits;
@@ -797,6 +799,7 @@ function* preparerTerrainEtapes(o, params){
  if (f.ny !== f.n) G.ny = f.ny;
  if (f.S !== S) G.S = f.S;
  if (f.profil_osm) G.profil_osm = f.profil_osm;
+ if (f.objets) G.objets = f.objets;   // objets complémentaires de l'échelon Division (v4, faits.objets_div), absents des fichiers plus anciens
  dimsG();
  idsCoursEau(G.rivs);
  P = withDefaultsTerrain(params !== undefined ? params : z.parametres, G.echelon);
@@ -818,6 +821,7 @@ function nouvelleZone(b, faits, meta){
  if (m.echelon === "DIV") G.echelon = "DIV";
  if (m.parent) G.parent = lireParent(m.parent);
  if (m.profil_osm) G.profil_osm = m.profil_osm;
+ if (f.objets_div) G.objets = f.objets_div;
  G.ny = f.ny || f.n; G.S = f.S || S; G.Wy = f.Wy || G.ny*G.S;
  if (f.F) G.F = f.F;
  return G;
@@ -862,7 +866,8 @@ function documentTerrain(){
    grilles:{altitude_m:encC(G.el), pente_pct:encC(G.sl), gradient_est:encC(G.gx), gradient_sud:encC(G.gy),
     ...Object.fromEntries(LAYERS.map(k => ["fraction_" + k, encC(G.L[k])]))},
    obstacles_fins:{bits:BIT, donnees:encC(G.M)},
-   voies:G.ways, points:G.pnodes, cours_eau:G.rivs || null, ruisseaux:G.rus || null
+   voies:G.ways, points:G.pnodes, cours_eau:G.rivs || null, ruisseaux:G.rus || null,
+   ...(v4 && G.objets ? {objets_div:G.objets} : {})   // objets complémentaires de l'échelon Division (CONTRAT-JSON.md) ; absents : rien n'est écrit
   },
   resultats:{
    sol:P.sol_humide ? "humide" : "sec",
