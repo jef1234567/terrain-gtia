@@ -75,6 +75,65 @@ test("ennemi, conduite : contact, zones à survoler, export (PC)", async T => {
  T.ok(JSON.parse(fs.readFileSync(path.join(OUT, "conduite.json"), "utf8")).resultats.zones_a_survoler.length >= 3, "export .json (zones à survoler jointes)");
  T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
 
+/* ---------- 3 bis. échelon Division (ennemi.html, démonstration Division 120 × 40 km) : planification par vagues, conduite, export ---------- */
+// gel = plus long intervalle entre deux battements d'une minuterie de 10 ms pendant le calcul (page tenue par le calcul)
+const mesureGel = (p, preparer) => p.evaluate(src => new Promise(res => { let der = performance.now(), max = 0; const t0 = performance.now();
+ const id = setInterval(() => { const t = performance.now(); max = Math.max(max, t - der); der = t; if (!ATTENTE && calmeEnnemi()) { clearInterval(id); res({max:Math.round(max), total:Math.round(t - t0)}); } }, 10);
+ (0, eval)(src)(); }), "(" + preparer.toString() + ")");
+test("ennemi Division : vagues, échelonnement, conduite sur 120 km, export (PC)", async T => {
+ const ctx = await contexte(T, false, {viewport:{width:1600, height:950}}), p = await page(ctx, T);
+ await p.goto(T.base + "ennemi.html?mode=planification"); await prets(p); await p.click("#demoDivBtn");
+ await p.waitForFunction(() => typeof G !== "undefined" && G && G.echelon === "DIV" && /Zone Division/.test(document.getElementById("status").textContent), null, T_MAP); await calme(p);
+ T.ok(await p.evaluate(() => D.echelon === "DIV" && /FICTIF/.test(D.source) && CLASSES().join() === "chenille,roue,logistique" && G.n === 240 && G.ny === 80), "zone Division ouverte : doctrine Division FICTIVE, trois classes, grille 240 × 80");
+ // quatre unités sur trois vagues, départ du scénario à 04:00 (saisie par le code de la page, comme un clic sur la carte)
+ const g1 = await mesureGel(p, () => { const ll = (x, y) => [G.b.w + x/120*(G.b.e - G.b.w), G.b.s + y/40*(G.b.n - G.b.s)];
+  const s = curSc(); snap(); s.heure_depart = "04:00"; s.unites = [];
+  for (const [t, d, o, v] of [["bde-meca", [20, 37], [30, 3], "e1"], ["bde-chars", [60, 37], [55, 3], "e1"], ["rgt-moto", [22, 38], [32, 4], "e1"], ["grpt-log", [60, 38], [55, 6], "reserve"]])
+   s.unites.push(Object.assign(nouvelleUnitePlanif(t, s), {depart:ll(...d), objectifs:[ll(...o)], vague:v}));
+  ET.nos_positions.push({id:"a1", nom:"PC 1", lonlat:ll(50, 10)}); UI.couches.ter = true; UI.u = s.unites[2].id; apresSaisie(); });
+ console.log("   gel planification Division (4 unités) : " + g1.max + " ms, temps total " + g1.total + " ms");
+ T.ok(g1.max < 1000, `planification Division : aucun gel d'une seconde (plus long ${g1.max} ms, total ${g1.total} ms)`);
+ // la vague se choisit dans la fiche de l'unité : le régiment passe en second échelon
+ await p.click(".tabs button[data-tab=sai]"); await p.selectOption("#uVague", "e2"); await calme(p);
+ const r = await p.evaluate(() => { const s = curSc(); return {u:Object.values(RP.unites).map(x => [x.ue.id, x.ue.vague, x.ue.heure_depart_min, x.axes.length, x.hor ? x.hor.jalons.length : 0]), v:s.unites.map(u => u.vague), dec:D.echelonnement.vagues.map(v => [v.id, v.decalage_min])}; });
+ const dec = Object.fromEntries(r.dec);
+ T.ok(r.v.join() === "e1,e1,e2,reserve" && r.u.every(x => x[3] >= 1 && x[4] >= 2) && r.u.every(x => x[2] === 240 + dec[x[1]]), "vague choisie dans la fiche ; axes et horaires des quatre unités, départs décalés selon la vague (" + JSON.stringify(r.u) + ")");
+ await p.click(".tabs button[data-tab=res]"); await p.waitForTimeout(300);
+ const ech = await p.evaluate(() => { const t = document.getElementById("tabEch"); return t ? {lignes:t.querySelectorAll("tr").length, txt:t.textContent} : null; });
+ T.ok(ech && ech.lignes === 4 && /premier échelon/.test(ech.txt) && /second échelon/.test(ech.txt) && /réserve/.test(ech.txt) && /\d{2}:\d{2}/.test(ech.txt), "tableau d'échelonnement : trois vagues avec heures de départ, tête et queue");
+ const et = await p.evaluate(() => { const L = RE.etiquettesPlacees(map).map(e => e.box), chev = [];   // box = [x0, y0, x1, y1] en px
+  for (let i = 0; i < L.length; i++) for (let j = 0; j < i; j++) { const a = L[i], b = L[j]; if (a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]) chev.push([i, j]); }
+  return {n:L.length, chev:chev.length}; });
+ T.ok(et.n >= 4 && et.chev === 0, `étiquettes de la carte sans chevauchement (${et.n} étiquettes)`);
+ await p.screenshot({path:path.join(OUT, "ennemi-div-planification.png")});
+ // export .json avec la référence de la zone Division, puis réimport dans une autre page
+ const [dl] = await Promise.all([p.waitForEvent("download"), p.click("#exp")]); await dl.saveAs(path.join(OUT, "ennemi-div.json"));
+ const j = JSON.parse(fs.readFileSync(path.join(OUT, "ennemi-div.json"), "utf8"));
+ T.ok(j.format === "ennemi-gtia" && j.echelon === "DIV" && j.terrain.echelon === "DIV" && j.terrain.nx === 240 && j.terrain.ny === 80 && j.planification.scenarios[0].unites.map(u => u.vague).join() === "e1,e1,e2,reserve" && !!j.resultats.echelonnement, "export .json : échelon DIV, référence de la zone Division (nx, ny), vagues et échelonnement");
+ // conduite : contacts horodatés sur toute la zone, zones à survoler à la maille 500 m
+ await p.evaluate(() => choisirMode("conduite")); await calme(p);
+ const g2 = await mesureGel(p, () => { const ll = (x, y) => [G.b.w + x/120*(G.b.e - G.b.w), G.b.s + y/40*(G.b.n - G.b.s)];
+  snap(); ET.conduite.heure = "10:00"; ET.conduite.unites = []; ET.conduite.contacts = [];
+  const u1 = nouvelleUnite(D.unite_par_defaut.chenille, {mode_action:"attaque", en_mouvement:true, scenario_ref:null}); u1.nom = "Ennemi inconnu 1"; ET.conduite.unites.push(u1);
+  const u2 = nouvelleUnite(D.unite_par_defaut.roue, {mode_action:"attaque", en_mouvement:true, scenario_ref:null}); u2.nom = "Ennemi inconnu 2"; ET.conduite.unites.push(u2);
+  ET.conduite.contacts.push({id:"c1", unite:u1.id, lonlat:ll(10, 30), heure:"09:00", elements_vus:20, note:""}, {id:"c2", unite:u1.id, lonlat:ll(34, 24), heure:"09:40", elements_vus:30, note:""}, {id:"c3", unite:u2.id, lonlat:ll(110, 8), heure:"09:30", elements_vus:12, note:""});
+  apresSaisie(); });
+ console.log("   gel conduite Division (2 unités, 3 contacts) : " + g2.max + " ms, temps total " + g2.total + " ms");
+ T.ok(g2.max < 1000, `conduite Division : aucun gel d'une seconde (plus long ${g2.max} ms, total ${g2.total} ms)`);
+ const c = await p.evaluate(() => ({iso:RC.iso && RC.iso.arrivee_min.length, N:G.n*G.ny, z:RC.pres.zones.map(z => [z.niveau, z.rayon_m]), r:D.zones_a_survoler.rayon_m, cl:document.getElementById("clockR").max}));
+ T.ok(c.iso === c.N && c.z.length >= 2 && c.z.every(z => z[1] === c.r && ["forte", "moyenne", "faible"].includes(z[0])) && !c.z.every(z => z[0] === "faible"), `conduite : isochrones sur la grille 240 × 80, ${c.z.length} zones à survoler de rayon ${c.r} m (doctrine Division), niveaux gradués`);
+ await p.screenshot({path:path.join(OUT, "ennemi-div-conduite.png")});
+ const q = await page(ctx, T); await q.goto(T.base + "ennemi.html?mode=planification"); await prets(q);   // la page rouvre seule la zone courante (Division) ; travail vidé avant l'import
+ await q.waitForFunction(() => typeof G !== "undefined" && G && G.echelon === "DIV" && calmeEnnemi(), null, T_MAP); await calme(q);
+ await q.evaluate(() => { ET.planification.scenarios[0].unites = []; apresSaisie(); }); await calme(q); await q.setInputFiles("#imp", path.join(OUT, "ennemi-div.json"));
+ await q.waitForFunction(() => ET.planification.scenarios[0] && ET.planification.scenarios[0].unites.length === 4 && calmeEnnemi(), null, T_MAP); await calme(q);
+ T.ok(await q.evaluate(() => ET.planification.scenarios[0].unites.map(u => u.vague).join() === "e1,e1,e2,reserve" && !/autre terrain|différent/i.test(document.getElementById("refWarn").textContent)), "réimport sur la zone Division : vagues reprises, référence de zone reconnue");
+ // retour à une zone GTIA : doctrine GTIA (fantassin), pas de vague
+ await p.evaluate(() => choisirMode("planification")); await p.click(".tabs button[data-tab=terr]"); await p.click("#demoBtn");
+ await p.waitForFunction(() => G && !G.echelon && calmeEnnemi(), null, T_MAP); await calme(p);
+ T.ok(await p.evaluate(() => !G.echelon && D.echelon === undefined && CLASSES().includes("fantassin") && !document.getElementById("uVague")), "retour à la zone GTIA : doctrine GTIA (fantassin), pas de choix de vague");
+ T.ok(p.erreurs.length + q.erreurs.length === 0, "aucune erreur de script " + p.erreurs.concat(q.erreurs).join(" | ")); await ctx.close(); });
+
 /* ---------- 4. navigation téléphone : barre du bas, feuille courte, pastilles ---------- */
 test("téléphone : barre d'onglets, feuille, pastilles", async T => {
  const ctx = await contexte(T, true);
