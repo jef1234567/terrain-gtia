@@ -231,6 +231,15 @@ section("empreinte d'une zone Division : document = zone ouverte (Ennemi, Radars
  c2.doc = JSON.parse(fs.readFileSync(D.CIBLE, "utf8")); vm.runInContext("chargerTerrain(JSON.parse(JSON.stringify(doc)))", c2);
  const r = vm.runInContext("[ME.empreinteTerrain(doc), ME.empreinteTerrain(G), MR.empreinteTerrain(doc), MR.empreinteTerrain(G)]", c2);
  ok(r.every(x => x === r[0]), "même empreinte calculée sur le document v4 et sur la zone ouverte, outils Ennemi et Radars (" + r[0] + ")");
+ // réglages des produits divisionnaires (P.division, posés par l'outil Terrain) : hors empreinte, un travail Ennemi ou Radars reste importable
+ vm.runInContext(fs.readFileSync(path.join(ROOT, "analyse-division.js"), "utf8"), c2, {filename:"analyse-division.js"});
+ const apres = vm.runInContext(`AD.completer(P); const a = [ME.empreinteTerrain(G), MR.empreinteTerrain(G)];
+  P.division.nb_fuseaux = 2; P.division.sens_effort = "N-S"; P.division.classe_reference = "roue"; P.division.largeur_couloir_brigade_m = 4500;
+  const d2 = JSON.parse(JSON.stringify(doc)); d2.parametres = JSON.parse(JSON.stringify(P));
+  a.concat([ME.empreinteTerrain(G), MR.empreinteTerrain(G), ME.empreinteTerrain(d2), MR.empreinteTerrain(d2)])`, c2);
+ ok(apres.every(x => x === r[0]), "ouverture dans Terrain (P.division complété) puis réglages divisionnaires changés (fuseaux, effort, classe, couloir) : empreinte inchangée (" + apres.join(", ") + ")");
+ const pente = vm.runInContext(`const s0 = P.seuil_GO; P.seuil_GO = s0 + 0.1; const e = [ME.empreinteTerrain(G), MR.empreinteTerrain(G)]; P.seuil_GO = s0; e`, c2);
+ ok(pente.every(x => x !== r[0]) && pente[0] === pente[1], "un paramètre de mobilité changé (seuil GO) change toujours l'empreinte (" + pente[0] + ")");
 }
 
 console.log(`${nb} vérifications, ${ko} échec(s)`);

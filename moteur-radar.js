@@ -559,13 +559,14 @@ MR.systeme = (id, saisies) => { const b = MR.SYSTEMES[id]; if (!b || id[0] === "
  return f; };
 
 /* ---------- empreinte du terrain (même calcul que ME.empreinteTerrain de moteur-ennemi.js) ---------- */
-// "e" + FNV-1a 32 bits du JSON de [emprise arrondie à 1e-6°, n, maille_m, paramètres complets, coupures triées, saisies d'eau triées] ;
+// "e" + FNV-1a 32 bits du JSON de [emprise arrondie à 1e-6°, n, maille_m, paramètres complets sauf P.division, coupures triées, saisies d'eau triées] ;
 // src = G (terrain ouvert ; paramètres = P global) ou document « terrain-gtia » v3. withDefaultsTerrain et P : moteur-terrain.js (lus à l'appel).
 const fnv = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, "0"); };
 MR.empreinteTerrain = src => {
  const doc = src && src.format === "terrain-gtia";
  const b = doc ? src.faits.bbox : src.b, n = doc ? src.faits.n : src.n, cell = doc ? src.faits.maille_m : src.cell;
- const par = doc ? withDefaultsTerrain(src.parametres, src.echelon) : P;   // échelon Division : paramètres complétés par DEF_TERRAIN_DIV, comme à l'ouverture
+ const par = Object.assign({}, doc ? withDefaultsTerrain(src.parametres, src.echelon) : P);   // échelon Division : paramètres complétés par DEF_TERRAIN_DIV, comme à l'ouverture
+ delete par.division;   // réglages des produits divisionnaires (fuseaux, effort, couloirs : analyse-division.js) : sans effet sur la mobilité, hors empreinte
  const coup = (src.coupures || []).map(x => [x.ouvrage == null ? null : String(x.ouvrage), x.etat]).sort((a, c) => String(a).localeCompare(String(c)));
  const eau = ((doc ? src.saisies_eau : src.saisiesEau) || []).map(x => [x.troncon, +x.largeur_m > 0 ? +x.largeur_m : null, +x.profondeur_m > 0 ? +x.profondeur_m : null]).sort((a, c) => String(a).localeCompare(String(c)));
  const r6 = v => Math.round(v*1e6)/1e6;

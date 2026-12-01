@@ -102,7 +102,7 @@ Principes :
 | `conduite.contacts` | oui (peut être vide) | `[{id, unite:<id d'unité de conduite>, lonlat, mgrs, heure:"hh:mm", elements_vus, note}]` : **plusieurs contacts horodatés par unité** |
 | `resultats` | non | pour la traçabilité seulement, **toujours recalculés** à l'ouverture : `axes:{<scénario>:{<unité>:[{genre, nom, plausibilite, longueur_km, temps_min, ouvrages:[id_ouvrage], goulets:[id_ouvrage], trace:[lonlat]}]}}`, `horaires`, `zones_regroupement`, `zones_a_survoler`, `heure_calcul` |
 
-**Empreinte** (`ME.empreinteTerrain`) : `"e"` + FNV-1a 32 bits (8 chiffres hexadécimaux) du JSON de `[emprise arrondie à 1e-6°, n, maille_m, paramètres complets (withDefaultsTerrain), coupures triées [id_ouvrage, état], saisies d'eau triées [tronçon, largeur, profondeur]]`. Même valeur calculée sur le terrain ouvert (`G`, `P`) ou sur le document `terrain-gtia` v3.
+**Empreinte** (`ME.empreinteTerrain`) : `"e"` + FNV-1a 32 bits (8 chiffres hexadécimaux) du JSON de `[emprise arrondie à 1e-6°, n, maille_m, paramètres complets (withDefaultsTerrain) sauf `division`, coupures triées [id_ouvrage, état], saisies d'eau triées [tronçon, largeur, profondeur]]`. Même valeur calculée sur le terrain ouvert (`G`, `P`) ou sur le document `terrain-gtia` v3. La clé `parametres.division` (réglages des produits divisionnaires de l'outil Terrain : fuseaux, sens de l'effort, largeurs de couloir…) n'entre pas dans l'empreinte : elle ne change ni la mobilité ni les ouvrages, et ouvrir ou régler une zone Division dans Terrain ne doit pas faire refuser un travail Ennemi ou Radars exporté avant.
 
 ## Migration des anciens exports ennemi (v1)
 
