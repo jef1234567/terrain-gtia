@@ -3,11 +3,12 @@
    - décision du 01/12/2026 : l'outil Terrain Division ne donne que des faits ; les couloirs de mobilité qui guident les axes ENNEMIS
      (doctrine.axes.facteur_hors_couloir) sont calculés côté Ennemi seulement (moteur-ennemi.js : ME.couloirsDiv), et plus par
      l'analyse divisionnaire de l'outil Terrain (analyse-division.js n'en calcule plus) ; mêmes couloirs et mêmes axes ennemis qu'avant ;
+   - axes ennemis Division identiques à ceux de main à la fusion de l'échelon Division (code de 12d19df lu par git) ;
    - zone GTIA : axes identiques avec ou sans analyse-division.js (la doctrine GTIA n'a pas de préférence aux couloirs) ;
    - outil Radars, mode Ennemi : itinéraires sur la mobilité Division du moteur terrain (trois classes, pas de fantassin) ;
    - même empreinte de la zone Division pour les outils Ennemi et Radars, seuils divisionnaires compris (passage d'un outil à l'autre). */
 "use strict";
-const fs = require("fs"), path = require("path"), vm = require("vm");
+const fs = require("fs"), path = require("path"), vm = require("vm"), {execFileSync} = require("child_process");
 const ROOT = path.resolve(__dirname, "..");
 let nb = 0, ko = 0;
 const ok = (c, msg) => { nb++; if (!c) { ko++; console.log("  ÉCHEC : " + msg); } else if (process.env.VERBEUX) console.log("  ok : " + msg); };
@@ -65,6 +66,32 @@ section("outil Ennemi en Division : couloirs de mobilité calculés côté Ennem
  AVEC.P.division = Object.assign({}, AVEC.P.division || {}, {largeur_couloir_brigade_m:12000});
  ok(plat(AVEC.ME.couloirsDiv("chenille")) === plat(cb), "ancien réglage P.division.largeur_couloir_brigade_m : ignoré (couloirs de l'Ennemi inchangés)");
  delete AVEC.P.division.largeur_couloir_brigade_m;
+}
+
+/* ---------- 1 bis. axes ennemis Division identiques à ceux de la fusion de l'échelon Division dans main (référence externe) ----------
+   La vérification « axes identiques avec ou sans analyse-division.js » ci-dessus est devenue tautologique (les deux chemins appellent
+   ME.couloirsDiv) : signalé par la vérification indépendante du 01/12/2026. Comparaison directe avec le code de main à la fusion de l'échelon
+   Division (commit FUSION_DIV, lu par git) : moteur terrain, analyse divisionnaire (couloirs de brigade, AD.couloirsClasse) et moteur ennemi
+   de l'époque, sur la même démonstration Division ; toutes les unités types, deux couples départ → objectif (ouest → est, nord → sud). */
+const FUSION_DIV = "12d19df";   // « Merge pull request #13 … division-120x40 » (origin/main au 01/12/2026)
+section("axes ennemis Division : identiques à ceux de main à la fusion de l'échelon Division (" + FUSION_DIV + ")");
+{
+ let src = null; try { src = ["moteur-terrain.js", "analyse-division.js", "doctrine.js", "moteur-ennemi.js"].map(f => [f, execFileSync("git", ["show", FUSION_DIV + ":" + f], {cwd:ROOT, encoding:"utf8", maxBuffer:1e8})]); } catch(err) {}
+ if (!src) ok(false, "commit " + FUSION_DIV + " introuvable : non-régression des axes ennemis Division non vérifiée");
+ else {
+  const ctx = vm.createContext({console, atob, btoa, performance, setTimeout, requestAnimationFrame:f => setTimeout(f, 0)}); vm.runInContext("var G = null, P = null;", ctx);
+  for (const [f, t] of src) vm.runInContext(t, ctx, {filename:FUSION_DIV + ":" + f});
+  const ANC = new Proxy({}, {get:(_, k) => vm.runInContext(k, ctx)});
+  ANC.chargerTerrain(DEMO_DIV()); SANS.chargerTerrain(DEMO_DIV());
+  ok(typeof ANC.AD.couloirsClasse === "function", "référence : l'Ennemi de " + FUSION_DIV + " prenait les couloirs de brigade de l'analyse divisionnaire (AD.couloirsClasse)");
+  let n = 0, egaux = 0; const diff = [];
+  for (const ut of SANS.DOCTRINE_DIV.unites_types) for (const [d, o] of [[[10, 30], [110, 30]], [[60, 38], [60, 2]]]) {
+   const u = M => M.ME.uniteDepuisType(ut.id, M.DOCTRINE_DIV, {id:"u1", nom:"u1", depart:LL(M, ...d), objectifs:[LL(M, ...o)], heure_depart_min:240});
+   const a = ANC.ME.axes(u(ANC)), b = SANS.ME.axes(u(SANS)); n++;
+   if (a.length >= 1 && plat(a) === plat(b)) egaux++; else diff.push(ut.id + " " + d + "→" + o);
+  }
+  ok(n >= 10 && egaux === n, `axes de ${n} unités (${SANS.DOCTRINE_DIV.unites_types.length} types × 2 trajets) identiques au bit près à ceux de ${FUSION_DIV}` + (diff.length ? " ; différents : " + diff.join(", ") : ""));
+ }
 }
 
 /* ---------- 2. GTIA : aucun effet ---------- */

@@ -188,7 +188,8 @@ function legCarteEl(){
  d.className = "legc"; d.innerHTML = '<div class="legc-h" role="button" tabindex="0" title="Replier / déplier la légende"></div><div class="legc-b"></div>';
  let ferme = false; try { ferme = localStorage.getItem(LEG_KEY) === "1"; } catch(e) {}
  d.classList.toggle("ferme", ferme);
- const bascule = () => { const f = d.classList.toggle("ferme"); try { localStorage.setItem(LEG_KEY, f ? "1" : "0"); } catch(e) {} };
+ const bascule = () => { const f = d.classList.toggle("ferme"); try { localStorage.setItem(LEG_KEY, f ? "1" : "0"); } catch(e) {}
+  if (typeof legendeBasculee === "function") legendeBasculee(!f); };   // page Terrain : zone Division recadrée à côté de la légende
  const h = d.firstChild; h.onclick = bascule; h.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); bascule(); } };
  return d;
 }
@@ -215,7 +216,7 @@ function majLegCarte(){
  if (!div && coche("lay-axe") && G.axm[cls].some(v => v)) lig.push(trait("#c45500", "Axe d'approche", true));
  if (coche("lay-cov") && G.cov[cls].some(v => v)) lig.push(sw("background:repeating-linear-gradient(45deg,#005a46 0 2px,transparent 2px 4px)", "Couvert accessible"));
  if (coche("lay-iso") && G.isoPct && G.isoPct[cls] > 0) lig.push(sw("background:repeating-linear-gradient(-45deg,#d50000 0 2px,transparent 2px 4px);border:1px solid #d50000", "Zone coupée"));
- if (coche("lay-cl") && G.cl && G.cl.some(c => c.ok)) lig.push(sw("background:rgba(106,27,154,.45);border:1px solid #6a1b9a", "Couloir A→B"));
+ if (coche("lay-cl") && G.cl && G.cl.some(c => c.ok)) lig.push(sw("background:rgba(106,27,154,.45);border:1px solid #6a1b9a", G.echelon === "DIV" ? "Itinéraire A→B" : "Couloir A→B"));   // Division : « itinéraire » (le mot « couloir » y désigne une déduction tactique)
  if (coche("lay-vue")) lig.push(sw("background:rgba(255,215,0,.6)", "Vu des points hauts"));
  if (coche("lay-vop") && G.obs.length) lig.push(sw("background:rgba(255,120,0,.6)", "Vu de mes observateurs"));
  if (coche("lay-vus") && G.vus.length) lig.push(sw("background:rgba(200,0,120,.55)", "D'où l'on voit mes points"));
@@ -497,6 +498,7 @@ function imageDiv(id, on, cle, fabrique, opacite){
  if (DIV_IMG[id] !== cle || !map.getLayer(id)) { setImage(id, fabrique(), opacite, "roads-casing"); DIV_IMG[id] = cle; }
  map.setLayoutProperty(id, "visibility", "visible"); return vis;
 }
+const BORD_ETIQ_KM = 6;   // ≈ une demi-étiquette à la vue d'ensemble des 120 km (≈ 0,1 km par pixel sur un écran de 1600 px)
 function renderDiv(){
  if (!mapReady || !map.getSource("divv")) return;
  const vis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none"); };
@@ -505,7 +507,12 @@ function renderDiv(){
  const D = G.div, n = G.n, ny = G.ny, L = [], Pts = [], Pol = [], k0 = G.id + "|" + D.ms + "|" + JSON.stringify(D.R);
  const ligne = (coords, props) => L.push({type:"Feature", properties:Object.assign({w:2, o:1, c:"#000", halo:0, tir:0}, props), geometry:{type:"LineString", coordinates:coords}});
  const lignesCadre = (g, props) => { for (const l of AD.couperAuCadre(g, G.b)) ligne(l, props); };
- const point = (ll, props) => Pts.push(ptFeat(ll, Object.assign({anc:"center", ordre:0}, props)));
+ // étiquette près du bord ouest ou est (moins de BORD_ETIQ_KM) : ancrée de ce côté pour rester dans le cadre de la zone (elle passait sinon
+ // sous le panneau, à gauche : « PH10 » de la démonstration)
+ const largKm = AD.posKm(G.b.e, G.b.n)[0], cote = (a, d) => a === "center" ? d : /^(top|bottom)$/.test(a) ? a + "-" + d : a;
+ const point = (ll, props) => { const p = Object.assign({anc:"center", ordre:0}, props), x = AD.posKm(ll[0], ll[1])[0];
+  if (x < BORD_ETIQ_KM) p.anc = cote(p.anc, "left"); else if (x > largKm - BORD_ETIQ_KM) p.anc = cote(p.anc, "right");
+  Pts.push(ptFeat(ll, p)); };
  const poly = (rings, props) => Pol.push({type:"Feature", properties:Object.assign({o:0.3, c:"#000"}, props), geometry:{type:"Polygon", coordinates:rings}});
  const contour = (mask, props) => { for (const l of contours(mask, n, G.b, ny)) ligne(l, props); };
  const nf = (v, d = 0) => (+v).toLocaleString("fr-FR", {minimumFractionDigits:d, maximumFractionDigits:d});

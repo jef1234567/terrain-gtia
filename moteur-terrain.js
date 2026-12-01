@@ -859,7 +859,7 @@ function documentTerrain(){
   ...(v4 ? {echelon:G.echelon === "DIV" ? "DIV" : ECHELON_DEFAUT, parent:G.parent || null} : {}),
   note:v4 ? "Contrat : CONTRAT-JSON.md (version 4). Grilles de nx×ny mailles (nx colonnes d'ouest en est, ny lignes du nord au sud), ligne 0 au nord, colonne 0 à l'ouest, indice j*nx + i. Tableaux binaires {type, b64} encodés en base64 (petit-boutiste). Seuils fictifs ou de seconde main (voir parametres._sources). Les résultats sont recalculés à l'ouverture."
    : "Contrat : CONTRAT-JSON.md. Grilles de n×n mailles, ligne 0 au nord, colonne 0 à l'ouest. Tableaux binaires {type, b64} encodés en base64 (petit-boutiste). Seuils fictifs ou de seconde main (voir parametres._sources). Les résultats sont recalculés à l'ouverture.",
-  parametres:P,
+  parametres:G.echelon === "DIV" ? parametresDocDiv(P) : P,   // Division : sans les réglages des couloirs et axes (PARAMS_DEDUCTIONS)
   faits:{
    ...(v4 ? {bbox:G.b, n:G.n, nx:G.n, ny:G.ny, maille_m:G.cell, sur_echantillonnage:G.S, W:G.W, Wy:G.Wy, profil_osm:G.profil_osm || (G.echelon === "DIV" ? "structurant" : "complet")}
     : {bbox:G.b, n:G.n, maille_m:G.cell, sur_echantillonnage:S, W:G.W}),
@@ -872,7 +872,13 @@ function documentTerrain(){
   resultats:{
    sol:P.sol_humide ? "humide" : "sec",
    legende_classes:{0:"eau", 1:"NO-GO", 2:"SLOW-GO", 3:"GO"},
-   par_arme:Object.fromEntries(AR.map(k => [k, {
+   // échelon Division : ni couloirs de mobilité, ni axes d'approche (déductions tactiques ; décision du 01/12/2026, l'analyse terrain Division
+   // ne contient que des faits). Le moteur les calcule toujours (G.corr, G.axm : préférence de l'outil Ennemi), ils ne sont pas exportés.
+   par_arme:Object.fromEntries(AR.map(k => [k, G.echelon === "DIV" ? {
+    classes:encC(G.cls[k]), vitesse_kmh:encC(G.v[k]), couvert:encC(G.cov[k]),
+    pourcentages_hors_eau:{GO:pct(G.cls[k], 3), SLOW_GO:pct(G.cls[k], 2), NO_GO:pct(G.cls[k], 1)},
+    goulets:G.gou[k].map(g => ({ouvrage:g.f, id_ouvrage:G.feats[g.f].id, isole_pct:g.pct})),
+    zones_coupees:{pct:G.isoPct[k], masque:encC(G.iso[k])}} : {
     classes:encC(G.cls[k]), vitesse_kmh:encC(G.v[k]), couloirs_mobilite:encC(G.corr[k]), couvert:encC(G.cov[k]),
     pourcentages_hors_eau:{GO:pct(G.cls[k], 3), SLOW_GO:pct(G.cls[k], 2), NO_GO:pct(G.cls[k], 1)},
     couloirs:G.zs[k].map(zinfo),
@@ -1134,9 +1140,22 @@ const DEF_TERRAIN_DIV = (() => {
  Object.assign(r.vue, {portee_m:15000, nb_points_hauts:12, ecart_points_hauts_m:10000});   // FICTIF : observation lointaine (jumelles, optiques de véhicule), à vérifier
  return r;
 })();
+// Réglages des couloirs de mobilité et des axes d'approche du moteur (déductions tactiques). Échelon Division (décision du 01/12/2026 : l'analyse
+// terrain Division ne contient que des faits) : ni écrits dans le document (parametresDocDiv), ni affichés, ni réglables (withDefaultsTerrain
+// reprend toujours les valeurs FICTIVES de DEF_TERRAIN_DIV) ; ils restent dans P pour le moteur, dont l'outil Ennemi utilise les couloirs (G.corr).
+// Empreinte du terrain inchangée (ME.empreinteTerrain complète les paramètres du document par withDefaultsTerrain).
+const PARAMS_DEDUCTIONS = ["largeur_couloir_m", "surface_min_couloir_km2", "ecart_max_axe_m"];
+const SOURCE_ECHELON_DIV_DOC = "Échelon Division (socle du 01/12/2026) : seuil_goulet_pct, regroupement_ouvrages_m et vue.* sont des valeurs FICTIVES d'échelle (maille de 500 m), sans source doctrinale : à vérifier. Vitesses, pentes et seuils de franchissement : ceux du GTIA (eux-mêmes fictifs ou de seconde main). Faits de terrain seulement : aucun réglage de couloir ni d'axe.";
+// paramètres écrits dans un document (et affichés dans « Modèle et paramètres ») d'une zone Division
+function parametresDocDiv(p){
+ const r = JSON.parse(JSON.stringify(p)); for (const k of PARAMS_DEDUCTIONS) delete r[k];
+ if (r._sources && r._sources.echelon_division) r._sources.echelon_division = SOURCE_ECHELON_DIV_DOC;
+ return r;
+}
 // complète un jeu de paramètres ancien ou partiel (clés inconnues ignorées, sous-objets complétés clé par clé) ;
 // echelon "DIV" : complété par DEF_TERRAIN_DIV (pas de clé fantassin) ; sinon par DEF_TERRAIN (comportement d'origine)
 function withDefaultsTerrain(p, echelon){
+ if (echelon === "DIV" && p && typeof p === "object") { p = Object.assign({}, p); for (const k of PARAMS_DEDUCTIONS) delete p[k]; }   // Division : valeurs de DEF_TERRAIN_DIV, non réglables
  const r = JSON.parse(JSON.stringify(echelon === "DIV" ? DEF_TERRAIN_DIV : DEF_TERRAIN));
  const fusion = (r, p) => { for (const k in p || {}) {
   if (k === "_sources" || !(k in r)) continue;

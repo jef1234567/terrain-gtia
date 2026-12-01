@@ -457,6 +457,10 @@ test("échelon Division : nom automatique MGRS après une zone GTIA ouverte, cou
  await p.click("#go");
  const st = await fin(p);
  T.ok(/Terminé et enregistré/.test(st) && /Division/.test(st), "analyse Division terminée (" + st.slice(0, 120) + ")");
+ // carte recadrée sur les 120 × 40 km (elle gardait le zoom de la zone GTIA ouverte avant l'analyse)
+ const vue = await p.evaluate(() => { const B = map.getBounds(), e = 1e-6; return {dedans:B.getWest() <= G.b.w + e && B.getEast() >= G.b.e - e && B.getSouth() <= G.b.s + e && B.getNorth() >= G.b.n - e,
+  largeur:(B.getEast() - B.getWest())/(G.b.e - G.b.w), zoom:Math.round(map.getZoom()*10)/10}; });
+ T.ok(vue.dedans && vue.largeur < 2.5, `carte recadrée sur la zone Division entière (zoom ${vue.zoom}, vue ${vue.largeur.toFixed(2)} fois la largeur de la zone)`);
  const z = await p.evaluate(() => ({nom:G.nom, ech:G.echelon, champ:$("nom").value, nav:document.querySelector("#navOutils .no-zone b").textContent, badge:!!document.querySelector("#navOutils .no-div"),
   attendu:"Division " + CG.mgrs((G.b.w + G.b.e)/2, (G.b.s + G.b.n)/2, 2) + " – 120 × 40 km", mgrs:CG.mgrs(38.5, 47.26, 2), titre:document.title, marque:document.querySelector("#navOutils .no-marque-t").textContent}));
  T.ok(z.ech === "DIV" && z.nom === z.attendu && /^Division 37T [A-Z]{2} \d{2} \d{2} – 120 × 40 km$/.test(z.nom), "nom automatique de la zone Division, en MGRS (zone 37T) : « " + z.nom + " »");
@@ -465,7 +469,8 @@ test("échelon Division : nom automatique MGRS après une zone GTIA ouverte, cou
  const noms = await p.evaluate(() => idbDo("readonly", s => s.getAll()).then(a => a.map(x => x.nom).sort()));
  T.ok(noms.length === 2 && new Set(noms).size === 2 && noms.includes(ANCIEN) && noms.includes(z.nom), "ancienne zone GTIA inchangée, nouvelle zone Division enregistrée sous son propre nom");
  // nom saisi par l'utilisateur : toujours repris
- T.ok(await p.evaluate(() => { $("nom").value = "Ma zone"; return nomPourAnalyse() === "Ma zone"; }), "nom saisi par l'utilisateur pour la prochaine analyse : repris");
+ T.ok(await p.evaluate(() => { $("nom").value = "Ma zone"; return nomPourAnalyse().nom === "Ma zone"; }), "nom saisi par l'utilisateur pour la prochaine analyse : repris");
+ T.ok(await p.evaluate(() => { $("nom").value = G.nom; return nomPourAnalyse().nom === ""; }), "nom de la zone ouverte, non modifié : jamais repris (nom automatique)");
  await p.evaluate(nom => { $("nom").value = nom; }, z.nom);
  // 3. cours d'eau coupés au cadre de la zone (lignes d'eau et coupures humides)
  await p.waitForTimeout(800);
@@ -477,6 +482,28 @@ test("échelon Division : nom automatique MGRS après une zone GTIA ouverte, cou
  T.ok(hors.dv > 0 && hors.dvH === 0, `coupures humides : ${hors.dv} tracés, ${hors.dvH} hors de la zone`);
  await p.evaluate(() => { const lg = $("mapLeg"); if (lg) lg.classList.add("ferme"); }); await p.waitForTimeout(1500);
  await p.screenshot({path:path.join(OUT, "division-azov.png")});
+ // 4. nom saisi AU CLAVIER avant « Analyser la zone » (défaut signalé par la vérification indépendante du 01/12/2026) : l'événement « change »
+ //    du champ part avant le clic (ou au Tab) et renommait la zone GTIA ouverte ; la zone Division prenait alors le nom automatique.
+ //    Attendu : la nouvelle zone prend le nom saisi, la zone ouverte garde le sien. Saisie par le clavier (et non $("nom").value = …).
+ for (const [saisi, tab] of [["Secteur Nord", false], ["Secteur Sud", true]]) {
+  await p.locator("#zlist .zone", {hasText:ANCIEN}).getByRole("button", {name:"Charger"}).click();
+  await p.waitForFunction(nom => G && G.nom === nom && G.echelon !== "DIV" && $("nom").value === nom && /chargée/.test($("status").textContent), ANCIEN);
+  await p.evaluate(([lo, la]) => map.jumpTo({center:[lo, la]}), [c.lng, c.lat]);
+  await p.selectOption("#echelon", "DIV");
+  await p.click("#nom", {clickCount:3}); await p.keyboard.press("Control+A"); await p.keyboard.type(saisi);
+  if (tab) await p.keyboard.press("Tab");
+  await p.click("#go");
+  const st2 = await fin(p);
+  const r = await p.evaluate(() => ({nom:G.nom, ech:G.echelon, champ:$("nom").value}));
+  const base = await p.evaluate(() => idbDo("readonly", s => s.getAll()).then(a => a.map(x => (x.echelon === "DIV" ? "DIV:" : "GTIA:") + x.nom).sort()));
+  T.ok(/Terminé et enregistré/.test(st2) && r.ech === "DIV" && r.nom === saisi && r.champ === saisi, `nom saisi au clavier${tab ? " puis Tab" : ""}, puis « Analyser la zone » : la zone Division s'appelle « ${r.nom} »`);
+  T.ok(base.includes("GTIA:" + ANCIEN) && base.includes("DIV:" + saisi) && !base.includes("GTIA:" + saisi), `la zone GTIA ouverte garde son nom (base : ${base.join(" | ")})`);
+ }
+ // 5. renommer la zone ouverte sans lancer d'analyse : toujours possible (changement enregistré)
+ await p.click("#nom", {clickCount:3}); await p.keyboard.press("Control+A"); await p.keyboard.type("Secteur Sud renommé"); await p.keyboard.press("Tab");
+ await p.waitForTimeout(300);
+ const ren = await p.evaluate(() => idbDo("readonly", s => s.get(G.id)).then(x => [G.nom, x.nom]));
+ T.ok(ren[0] === "Secteur Sud renommé" && ren[1] === ren[0], "zone ouverte renommée par le champ « Nom » (sans analyse) : nom enregistré « " + ren[1] + " »");
  T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | "));
  await ctx.close(); });
 

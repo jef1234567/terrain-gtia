@@ -500,7 +500,9 @@ test("outil terrain, échelon Division : faits de terrain seulement, sous-zone G
    et les mailles, portée réglable, export KML et fiche factuelle. Aucune déduction tactique. Captures tests/out/division-faits-*.png. */
 // boîte d'une étiquette de la couche « divp » à l'écran, selon son ancrage
 const boiteDivp = () => { const out = []; for (const x of map.queryRenderedFeatures({layers:["divp"]})) { const q = map.project(x.geometry.coordinates), im = map.style.getImage(x.properties.ic), w = im ? im.data.width/im.pixelRatio : 0, h = im ? im.data.height/im.pixelRatio : 0, a = x.properties.anc;
- out.push({k:x.properties.k, i:x.properties.i, b:a === "bottom" ? [q.x - w/2, q.y - h, q.x + w/2, q.y] : a === "top" ? [q.x - w/2, q.y, q.x + w/2, q.y + h] : a === "left" ? [q.x, q.y - h/2, q.x + w, q.y + h/2] : [q.x - w/2, q.y - h/2, q.x + w/2, q.y + h/2]}); } return out; };
+  // ancre de l'icône (center, left, right, top, bottom, top-left… : étiquettes du bord de la zone ancrées vers l'intérieur)
+  const x0 = /left/.test(a) ? q.x : /right/.test(a) ? q.x - w : q.x - w/2, y0 = /^top/.test(a) ? q.y : /^bottom/.test(a) ? q.y - h : q.y - h/2;
+  out.push({k:x.properties.k, i:x.properties.i, b:[x0, y0, x0 + w, y0 + h]}); } return out; };
 test("outil terrain, échelon Division : faits complémentaires, couches, légende, fiches, KML (PC)", async T => {
  const ctx = await contexte(T, false, {acceptDownloads:true}); await H.brancherRelief(ctx, H.reliefSynthetique());
  await ctx.addInitScript(() => { window.__gel = []; try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__gel.push(e.duration); }).observe({type:"longtask", buffered:true}); } catch(e) {} });
@@ -540,7 +542,7 @@ test("outil terrain, échelon Division : faits complémentaires, couches, légen
  // fiches au clic : étiquettes
  const clic = async (k, nm) => { const xy = await p.evaluate(([k, nm]) => { const libre = x => { const q = map.project(x.geometry.coordinates); return !map.queryRenderedFeatures([[q.x - 6, q.y - 6], [q.x + 6, q.y + 6]], {layers:["cuts", "feats", "hp"].filter(l => map.getLayer(l))}).length; };   // hors ouvrage (fiche d'ouvrage prioritaire)
    const f = map.queryRenderedFeatures({layers:["divp"]}).filter(x => x.properties.k === k).find(libre); if (!f) return null;
-   const q = map.project(f.geometry.coordinates), m = map.getContainer().getBoundingClientRect(), a = f.properties.anc; return [q.x + m.left + (a === "left" ? 12 : 0), q.y + m.top + (a === "top" ? 8 : a === "bottom" ? -8 : 0)]; }, [k, nm]);
+   const q = map.project(f.geometry.coordinates), m = map.getContainer().getBoundingClientRect(), a = f.properties.anc; return [q.x + m.left + (/left/.test(a) ? 12 : /right/.test(a) ? -12 : 0), q.y + m.top + (/^top/.test(a) ? 8 : /^bottom/.test(a) ? -8 : 0)]; }, [k, nm]);
   if (!xy) return ""; await p.keyboard.press("Escape"); await p.evaluate(() => document.querySelectorAll(".maplibregl-popup").forEach(e => e.remove()));
   await p.mouse.click(...xy); await p.waitForTimeout(350); return p.evaluate(() => (document.querySelector(".maplibregl-popup") || {}).textContent || ""); };
  const fa = await clic("aero"); T.ok(/AD\d/.test(fa) && /Piste .* m/.test(fa) && /(revêtue|herbe)/.test(fa), "fiche d'un aérodrome : pistes, longueur, revêtement (« " + fa.slice(0, 90) + " »)");
@@ -556,7 +558,7 @@ test("outil terrain, échelon Division : faits complémentaires, couches, légen
  const fr = await clicLL(110, 8); T.ok(/Autoroute/.test(fr) && /km/.test(fr), "fiche d'un tronçon d'autoroute (« " + fr.slice(0, 80) + " »)");
  const fe = await clicLL(33, 15 + 2.5*Math.sin(2*Math.PI*33/40)); T.ok(/Rivière de démonstration/.test(fe) && /Ponts \(4\)/.test(fe) && /Gués \(0\)/.test(fe) && /seuil/.test(fe), "fiche de la rivière : verdict par classe et inventaire (4 ponts, 0 gué, seuil) (« " + fe.slice(0, 60) + " »)");
  const zc = await p.evaluate(() => { const o = G.div.infra.ouvrages.find(x => x.aval && x.aval.cells.length);   // maille de la zone hors de tout trait ou étiquette
-  const c = o.aval.cells.find(c => { const q = map.project(cellLL(c)); return !map.queryRenderedFeatures([[q.x - 8, q.y - 8], [q.x + 8, q.y + 8]]).some(f => /^(div|riv|cuts|feats|hp)/.test(f.layer.id) && !/^div(hyp|cmd|vl|r)$/.test(f.layer.id) && f.properties.k !== "aval"); }), [lon, lat] = cellLL(c); return AD.posKm(lon, lat); });
+  const c = o.aval.cells.find(c => { const q = map.project(cellLL(c)); return !map.queryRenderedFeatures([[q.x - 8, q.y - 8], [q.x + 8, q.y + 8]]).some(f => /^(div|riv|cuts|feats|hp)/.test(f.layer.id) && !/^div(hyp|cmd|vl|r)$/.test(f.layer.id)); }), [lon, lat] = cellLL(c); return AD.posKm(lon, lat); });   // contour de la zone basse compris : il a sa propre fiche (celle du barrage)
  const fz = await clicLL(...zc); T.ok(/Plus bas que la retenue du barrage/.test(fz) && /approximatif/.test(fz) && /Palier d'altitude/.test(fz) && /dénivelée locale/.test(fz) && /Vue à longue portée/.test(fz), "fiche d'une maille : palier, dénivelée locale, vue à longue portée, zone plus basse que la retenue (approximatif) (« " + fz.slice(-160) + " »)");
  // littoral au zoom : delta, marais, lagune, port, sans recouvrement d'étiquettes
  await p.keyboard.press("Escape"); await p.evaluate(() => { document.querySelectorAll(".maplibregl-popup").forEach(e => e.remove()); const b = G.b, ll = (x, y) => [b.w + x/120*(b.e - b.w), b.s + y/40*(b.n - b.s)]; map.fitBounds([ll(104, 30), ll(120, 40)], {duration:0, padding:{left:400, right:40, top:60, bottom:40}}); });
@@ -586,6 +588,98 @@ test("outil terrain, échelon Division : faits complémentaires, couches, légen
  const oi = await p.evaluate(() => optsImage().legende.map(l => l[1]).join(" | "));
  T.ok(/Localités par emprise/.test(oi) && /Lignes électriques/.test(oi) && /Routes par classe/.test(oi) && !/Teintes hypsométriques/.test(oi) && /Vues à longue portée/.test(oi), "carte en image : légende des seules couches cochées (teintes décochées, vues recochées par le réglage de portée) (" + oi + ")");
  const g = await gel(); T.ok(g < 1000, `gel maximal de l'interface < 1 s (${Math.round(g)} ms)`);
+ T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
+
+/* Défauts relevés par la vérification indépendante du 01/12/2026 sur l'outil Terrain Division (démonstration, PC 1600 × 900) :
+   vocabulaire tactique visible (aide « Modèle et paramètres », outil « Couloir A→B »), export .json avec couloirs et axes, obstacles majeurs
+   sans fiche propre, pont dessiné sur le nom d'une localité (et clic qui ouvrait le pont), étiquette de PH qui sort du cadre à l'ouest,
+   légende dépliée qui cache l'ouest de la zone. */
+test("outil terrain, échelon Division : vocabulaire, export, fiches des obstacles, étiquettes, légende (PC)", async T => {
+ const ctx = await contexte(T, false, {acceptDownloads:true}); await H.brancherRelief(ctx, H.reliefSynthetique());
+ const p = await page(ctx, T);
+ await p.setViewportSize({width:1600, height:900});
+ await p.goto(T.base + "index.html"); await prets(p); await p.waitForTimeout(500);
+ await p.setInputFiles("#imp", path.join(H.ROOT, "terrain-div-demo.json"));
+ await p.waitForFunction(() => G && G.div && !BUSY, null, {timeout:120000}); await p.waitForTimeout(800);
+ // 1. aucun « couloir » ni « axe d'approche » lisible dans le panneau (aide du modèle dépliée), outil et couche A→B nommés « Itinéraire »
+ const txt = await p.evaluate(() => { document.querySelector("#panel details").open = true; const t = [...document.querySelectorAll(".ptabs button")].map(b => { b.click(); return $("panel").innerText; }).join("\n");   // texte rendu de chaque onglet (sans le contenu du champ JSON)
+  return {t, outil:document.querySelector('.tool[data-tool="couloir"]').textContent, eff:$("clearCl").title, couche:$("lay-cl").closest("label").textContent.trim(), aide:getComputedStyle($("aideCouloirs")).display,
+   params:$("params").value}; });
+ const mots = (txt.t.match(/[^.\n]*(couloir|axe d'approche|axes d'approche)[^.\n]*/gi) || []);
+ T.ok(!mots.length && txt.aide === "none", "panneau Division (aide du modèle dépliée) : ni « couloir » ni « axe d'approche » (" + JSON.stringify(mots.slice(0, 3)) + ")");
+ T.ok(txt.outil === "Itinéraire A→B" && txt.couche === "Itinéraires A→B" && /itinéraires A→B/.test(txt.eff), `tracé entre deux points : « ${txt.outil} », couche « ${txt.couche} », « ${txt.eff} »`);
+ T.ok(!/largeur_couloir_m|surface_min_couloir_km2|ecart_max_axe_m/.test(txt.params), "« Modèle et paramètres » (JSON) : aucun réglage de couloir ni d'axe");
+ await p.evaluate(() => { document.querySelector("#panel details").open = false; });
+ // l'outil sert toujours : itinéraire A→B tracé, message et légende de la carte en « itinéraire »
+ await p.click(".ptabs button[data-k=carte]").catch(() => {});
+ await p.evaluate(() => document.querySelector('.tool[data-tool="couloir"]').click());
+ for (const [x, y] of [[20, 35], [100, 35]]) { const xy = await p.evaluate(([x, y]) => { const b = G.b, q = map.project([b.w + x/120*(b.e - b.w), b.s + y/40*(b.n - b.s)]), m = map.getContainer().getBoundingClientRect(); return [q.x + m.left, q.y + m.top]; }, [x, y]);
+  await p.mouse.click(...xy); await p.waitForTimeout(400); }
+ await p.waitForFunction(() => G.cl.length === 1 && !BUSY, null, T_MAP); await p.waitForTimeout(400);
+ const it = await p.evaluate(() => ({info:$("toolInfo").textContent, leg:$("mapLeg").textContent, img:optsImage().legende.map(l => l[1]).join(" | ")}));
+ T.ok(/^Itinéraire 1/.test(it.info) && !/couloir/i.test(it.info) && /Itinéraire A→B/.test(it.leg) && !/Couloir/.test(it.leg) && /Itinéraires A→B/.test(it.img), "itinéraire A→B tracé : « " + it.info.slice(0, 70) + "… », légendes sans « couloir »");
+ await p.evaluate(() => document.querySelector('.tool[data-tool="info"]').click());
+ // 2. export .json de la zone Division : ni couloirs de mobilité, ni axes d'approche, ni leurs réglages
+ const [dl] = await Promise.all([p.waitForEvent("download"), p.evaluate(() => $("exp").click())]);
+ const fj = path.join(OUT, "division-export.json"); await dl.saveAs(fj); const doc = JSON.parse(fs.readFileSync(fj, "utf8")), kd = Object.values(doc.resultats.par_arme).flatMap(Object.keys);
+ T.ok(doc.echelon === "DIV" && !kd.some(k => /couloir|axe/.test(k)) && !/largeur_couloir_m|surface_min_couloir_km2|ecart_max_axe_m|axes_approche|couloirs_mobilite/.test(fs.readFileSync(fj, "utf8")) && doc.resultats.couloirs_AB.length === 1 && doc.couloirs.length === 1,
+  "export .json Division : sans couloirs_mobilite, couloirs, axes_approche ni réglages de couloir ou d'axe (itinéraire A→B de l'utilisateur gardé) — clés : " + [...new Set(kd)].join(", "));
+ // 3. obstacles majeurs : fiche propre au clic sur le contour (massif, agglomération, plan d'eau, ligne de hauteurs)
+ await p.click(".ptabs button[data-k=carte]"); await p.check("#div-ob"); await p.uncheck("#div-ct"); await p.waitForTimeout(600);
+ const pop = () => p.evaluate(() => (document.querySelector(".maplibregl-popup") || {}).textContent || "");
+ const ferme = () => p.evaluate(() => document.querySelectorAll(".maplibregl-popup").forEach(e => e.remove()));
+ const contourLibre = k => p.evaluate(k => { const m = map.getContainer().getBoundingClientRect();
+  for (const f of map.getSource("divv")._data.features.filter(f => f.properties.k === k)) for (const c of f.geometry.coordinates) { const q = map.project(c);
+   if (q.x < 420 || q.x > m.width - 20 || q.y < 80 || q.y > m.height - 60) continue;
+   const r = map.queryRenderedFeatures([[q.x - 7, q.y - 7], [q.x + 7, q.y + 7]]).filter(x => /^(div|cuts|feats|hp|rivhit)/.test(x.layer.id) && !/^div(hyp|cmd|vl|r)$/.test(x.layer.id));
+   if (r.length && r.every(x => x.properties.k === k || (k === "agglo" && x.properties.k === "locz"))) return [q.x + m.left, q.y + m.top]; }   // agglomération : contour confondu avec l'emprise de la localité
+  return null; }, k);
+ await p.check("#div-bar"); await p.waitForTimeout(500);
+ for (const [k, re, nom] of [["massif", /^Massif (forestier|de relief) \(obstacle majeur\).*km².*NO-GO : chenillé/, "d'un massif"], ["agglo", /^Agglomération \(obstacle majeur\).*km²/, "d'une agglomération"],
+  ["plan", /^Plan d'eau \(obstacle majeur\).*km²/, "d'un plan d'eau"], ["crete", /^Ligne de hauteurs \(obstacle majeur\).*culmine à \d+ m/, "d'une ligne de hauteurs"],
+  ["locz", /Emprise bâtie d'un seul tenant : [\d,]+ km²/, "de l'emprise d'une localité"], ["aval", /^Barrage.*Terrain plus bas que cette cote/, "de la zone plus basse que la retenue d'un barrage"]]) {
+  await ferme(); await p.evaluate(k => map.setLayoutProperty("divp", "visibility", k === "locz" ? "none" : "visible"), k);   // emprise de localité : son étiquette masquée, pour toucher le contour seul
+  const xy = await contourLibre(k);
+  if (!xy) { T.ok(false, "contour " + nom + " introuvable à l'écran"); continue; }
+  await p.mouse.click(...xy); await p.waitForTimeout(350); const f = await pop();
+  T.ok(re.test(f) && !/^Compartiment|^Maille/.test(f), `clic sur le contour ${nom} : fiche propre (« ${f.slice(0, 90)} »)`);
+ }
+ await p.evaluate(() => map.setLayoutProperty("divp", "visibility", "visible"));
+ // fiche de maille dans un massif : dimensions de l'obstacle
+ await ferme();
+ const xyM = await p.evaluate(() => { const m = G.div.obstacles.massifs[0], r = map.getContainer().getBoundingClientRect();
+  const c = m.cells.find(c => { const q = map.project(cellLL(c)); return q.x > 420 && !map.queryRenderedFeatures([[q.x - 8, q.y - 8], [q.x + 8, q.y + 8]]).some(f => /^(div|riv|cuts|feats|hp)/.test(f.layer.id) && !/^div(hyp|cmd|vl|r)$/.test(f.layer.id)); });
+  const q = map.project(cellLL(c)); return [q.x + r.left, q.y + r.top]; });
+ await p.mouse.click(...xyM); await p.waitForTimeout(350); const fM = await pop();
+ T.ok(/massif (forestier|de relief) de [\d,]+ km², ≈ [\d,]+ × [\d,]+ km/.test(fM), "fiche d'une maille dans un massif : nature, surface et dimensions (« " + (fM.match(/Compartiment[^]*?km(?! ²)/) || [""])[0].slice(0, 90) + " »)");
+ await ferme();
+ // 4. étiquette d'une localité au-dessus des pictogrammes d'ouvrages : le pont ne coupe plus le nom, le clic ouvre la localité
+ const couches = await p.evaluate(() => map.getStyle().layers.map(l => l.id));
+ T.ok(couches.indexOf("divp") > couches.indexOf("feats") && couches.indexOf("divp") < couches.indexOf("cuts"), "étiquettes des faits dessinées au-dessus des ouvrages, sous les marques de coupure");
+ const vc = await p.evaluate(() => { const f = map.queryRenderedFeatures({layers:["divp"]}).find(x => x.properties.k === "loc" && /^Ville-Centre/.test(map.style.getImage(x.properties.ic) ? x.properties.ic.split("-").slice(3).join("-") : ""));
+  if (!f) return null; const q = map.project(f.geometry.coordinates), m = map.getContainer().getBoundingClientRect();
+  const sous = map.queryRenderedFeatures([[q.x - 20, q.y - 6], [q.x + 20, q.y + 6]], {layers:["feats"]}).map(x => G.feats[x.properties.i].type);
+  return {xy:[q.x + m.left, q.y + m.top], sous}; });
+ if (!vc) T.ok(false, "étiquette « Ville-Centre » introuvable");
+ else { await p.mouse.click(...vc.xy); await p.waitForTimeout(350); const fv = await pop();
+  T.ok(/^Ville-Centre/.test(fv) && /Emprise bâtie/.test(fv) && !/^Pont/.test(fv), `clic sur l'étiquette « Ville-Centre » (ouvrages dessous : ${vc.sous.join(", ") || "aucun"}) : fiche de la localité (« ${fv.slice(0, 60)} »)`); }
+ await ferme();
+ // 5. étiquettes dans le cadre de la zone (vue d'ensemble) : aucune ne dépasse à l'ouest ni à l'est (PH10 sortait sous le panneau)
+ await p.evaluate(() => { const b = G.b; map.fitBounds([[b.w, b.s], [b.e, b.n]], {duration:0, padding:{left:400, right:30, top:70, bottom:40}}); }); await p.waitForTimeout(900);
+ const bords = await p.evaluate(`(() => { const B = (${boiteDivp.toString()})(), w = map.project([G.b.w, G.b.n]).x, e = map.project([G.b.e, G.b.n]).x;
+  return {n:B.length, ph:B.filter(x => x.k === "ph").length, dehors:B.filter(x => x.b[0] < w - 1 || x.b[2] > e + 1).map(x => x.k + (x.i != null ? x.i : "")), panneau:$("panel").getBoundingClientRect().right, ouest:w}; })()`);
+ T.ok(bords.n >= 10 && bords.ph >= 5 && !bords.dehors.length && bords.ouest > bords.panneau, `vue d'ensemble : ${bords.n} étiquettes dont ${bords.ph} PH, toutes dans le cadre de la zone (hors cadre : ${bords.dehors.join(", ") || "aucune"})`);
+ await p.screenshot({path:path.join(OUT, "division-verif-carte.png")});
+ // 6. légende dépliée : la zone est recadrée à droite de la légende (elle en cachait le quart ouest) ; repliée : cadrage d'origine
+ const ouvrir = () => p.click("#mapLeg .legc-h");
+ await ouvrir(); await p.waitForTimeout(500);
+ const lgO = await p.evaluate(() => ({ferme:$("mapLeg").classList.contains("ferme"), droite:$("mapLeg").getBoundingClientRect().right, ouest:map.project([G.b.w, G.b.n]).x + map.getContainer().getBoundingClientRect().left,
+  est:map.project([G.b.e, G.b.n]).x + map.getContainer().getBoundingClientRect().left, larg:innerWidth}));
+ T.ok(!lgO.ferme && lgO.ouest >= lgO.droite && lgO.est <= lgO.larg, `légende dépliée : zone entière à droite de la légende (ouest à ${Math.round(lgO.ouest)} px, légende jusqu'à ${Math.round(lgO.droite)} px)`);
+ await p.screenshot({path:path.join(OUT, "division-verif-legende.png")});
+ await ouvrir(); await p.waitForTimeout(500);
+ const lgF = await p.evaluate(() => ({ferme:$("mapLeg").classList.contains("ferme"), ouest:map.project([G.b.w, G.b.n]).x, panneau:$("panel").getBoundingClientRect().right}));
+ T.ok(lgF.ferme && lgF.ouest > lgF.panneau && lgF.ouest < lgF.panneau + 80, `légende repliée : zone recadrée sur toute la largeur (ouest à ${Math.round(lgF.ouest)} px, panneau jusqu'à ${Math.round(lgF.panneau)} px)`);
  T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
 
 test("zone courante, travail conservé, reprise de la planification en conduite", async T => {

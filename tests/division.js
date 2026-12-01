@@ -152,8 +152,16 @@ section("paramètres Division : 3 classes, valeurs d'échelle fictives et signal
  ok(!("fantassin" in p) && ["chenille", "roue", "logistique"].every(k => JSON.stringify(p[k]) === JSON.stringify(g[k])), "pas de fantassin ; chenillé, roue, logistique identiques au GTIA");
  ok(p.largeur_couloir_m === 3000 && p.vue.portee_m === 15000 && g.largeur_couloir_m === 500 && g.vue.portee_m === 5000, "valeurs d'échelle propres à la Division, GTIA inchangé");
  ok(/FICTIVES/.test(p._sources.echelon_division) && /à vérifier/.test(p._sources.echelon_division) && !g._sources.echelon_division, "_sources.echelon_division : valeurs fictives, à vérifier");
- const q = M.withDefaultsTerrain({largeur_couloir_m:4000, fantassin:{vitesse_tout_terrain_kmh:5}}, "DIV");
- ok(q.largeur_couloir_m === 4000 && !("fantassin" in q), "complément clé par clé ; clé fantassin ignorée en Division");
+ const q = M.withDefaultsTerrain({seuil_goulet_pct:4, fantassin:{vitesse_tout_terrain_kmh:5}}, "DIV");
+ ok(q.seuil_goulet_pct === 4 && q.regroupement_ouvrages_m === 200 && !("fantassin" in q), "complément clé par clé ; clé fantassin ignorée en Division");
+ // réglages des couloirs et des axes (déductions tactiques) : non réglables en Division depuis le 01/12/2026 (faits seulement), GTIA inchangé
+ const q2 = M.withDefaultsTerrain({largeur_couloir_m:4000, surface_min_couloir_km2:30, ecart_max_axe_m:5000, seuil_goulet_pct:4}, "DIV"), g2 = M.withDefaultsTerrain({largeur_couloir_m:800});
+ ok(q2.largeur_couloir_m === 3000 && q2.surface_min_couloir_km2 === 9 && q2.ecart_max_axe_m === 10000 && q2.seuil_goulet_pct === 4 && g2.largeur_couloir_m === 800,
+  "Division : largeur_couloir_m, surface_min_couloir_km2, ecart_max_axe_m d'un fichier ignorés (valeurs de DEF_TERRAIN_DIV) ; GTIA : réglables comme avant");
+ const d2 = M.parametresDocDiv(q2);
+ ok(M.PARAMS_DEDUCTIONS.every(k => !(k in d2)) && !/largeur_couloir_m|ecart_max_axe_m/.test(JSON.stringify(d2)) && d2.seuil_goulet_pct === 4,
+  "paramètres écrits dans un document Division : sans réglage de couloir ni d'axe");
+ ok(JSON.stringify(M.withDefaultsTerrain(d2, "DIV")) === JSON.stringify(q2), "relus, ils redonnent le même jeu complet (empreinte inchangée)");
  ok(JSON.stringify(M.withDefaultsTerrain({})) === JSON.stringify(M.DEF_TERRAIN), "withDefaultsTerrain sans échelon : DEF_TERRAIN inchangé");
 }
 
@@ -208,6 +216,13 @@ section("démonstration Division (terrain-div-demo.json) : contenu, coupure humi
  ok(Math.abs(km([b.w, mid], [b.e, mid]) - 120) < 0.5 && Math.abs(km([b.w, b.s], [b.w, b.n]) - 40) < 0.2, "emprise de 120 km (ouest-est) sur 40 km (sud-nord)");
  M.chargerTerrain(JSON.parse(txt)); const G = M.G, N = G.n*G.ny;
  ok(JSON.stringify(M.documentTerrain()) === txt, "rouverte puis réexportée : document identique octet pour octet");
+ // faits seulement (décision du 01/12/2026) : ni couloirs de mobilité, ni axes d'approche, ni leurs réglages dans le document Division ;
+ // la zone GTIA (terrain-demo.json) les garde (contrôlé ci-dessous)
+ const PA = doc.resultats.par_arme, cles = Object.values(PA).flatMap(Object.keys);
+ ok(Object.keys(PA).join() === "chenille,roue,logistique" && !cles.some(k => /couloir|axe/.test(k)) && !/largeur_couloir_m|surface_min_couloir_km2|ecart_max_axe_m|axes_approche|couloirs_mobilite/.test(txt)
+  && cles.includes("goulets") && cles.includes("zones_coupees"), "document Division : ni couloirs_mobilite, ni couloirs, ni axes_approche, ni réglages de couloir ou d'axe (goulets et zones coupées gardés)");
+ { const g3 = JSON.parse(fs.readFileSync(path.join(ROOT, "terrain-demo.json"), "utf8")), a3 = g3.resultats.par_arme.roue;
+  ok("couloirs_mobilite" in a3 && "couloirs" in a3 && "axes_approche" in a3 && g3.parametres.largeur_couloir_m === 500 && g3.parametres.ecart_max_axe_m === 2000, "document GTIA (terrain-demo.json) : couloirs, axes et réglages inchangés"); }
  // relief : une ligne de hauteurs ouest-est au nord (sommet de chaque colonne dans la bande nord, au moins 150 m au-dessus de la médiane)
  const el = [...G.el].sort((a, c) => a - c), med = el[N >> 1]; let cols = 0;
  for (let i = 0; i < G.n; i++) { let jm = 0; for (let j = 0; j < G.ny; j++) if (G.el[j*G.n + i] > G.el[jm*G.n + i]) jm = j; if (jm <= 20) cols++; }

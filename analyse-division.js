@@ -158,7 +158,7 @@ function obstacles(R){
  // (la mer n'est pas un plan d'eau : composante d'eau dont la moitié au moins des mailles est à 0 m ou moins, estMer)
  const eau = new Uint8Array(N); for (let c = 0; c < N; c++) eau[c] = L.eau[c] >= 0.5;
  const plans = labelMask(eau).comps.filter(cs => cs.length*a2 >= R.surface_min_plan_eau_km2 && !estMer(cs)).map(cs => { cs.forEach(c => { if (!mask[c]) mask[c] = OBS.plan_eau; });
-  const z = zoneInfo(cs); return {area:z.area, len:z.len, axe:z.axe, lon:z.lon, lat:z.lat}; });
+  const z = zoneInfo(cs); return {area:z.area, len:z.len, wid:z.wid, axe:z.axe, lon:z.lon, lat:z.lat, cells:cs}; });
  // massifs : mailles NO-GO pour la roue (couvert ou pente), d'un seul tenant, hors bâti
  const no = new Uint8Array(N), clR = G.cls.roue;
  for (let c = 0; c < N; c++) no[c] = clR[c] === 1 && L.bati[c] < 0.5;
@@ -166,12 +166,12 @@ function obstacles(R){
   let f = 0, s = 0; for (const c of cs) { f += L.foret[c]; s += G.sl[c]; if (!mask[c]) mask[c] = OBS.massif; }
   const z = zoneInfo(cs), foret = f/cs.length >= 0.5;
   return {nature:foret ? "forestier" : "de relief", area:z.area, len:z.len, wid:z.wid, axe:z.axe, lon:z.lon, lat:z.lat, pente_moy:s/cs.length,
-   classes:AR.map(k => [k, cs.filter(c => G.cls[k][c] === 1).length/cs.length])}; });
+   classes:AR.map(k => [k, cs.filter(c => G.cls[k][c] === 1).length/cs.length]), cells:cs}; });
  // agglomérations : mailles bâties d'un seul tenant
  const bati = new Uint8Array(N); for (let c = 0; c < N; c++) bati[c] = L.bati[c] >= 0.5;
  const agglos = labelMask(bati).comps.filter(cs => cs.length*a2 >= R.surface_min_agglomeration_km2).map(cs => { cs.forEach(c => { if (!mask[c]) mask[c] = OBS.agglomeration; });
   const z = zoneInfo(cs), routes = new Set(); for (const c of cs) for (const r of G.cellRoads.get(c) || []) routes.add(r);
-  return {area:z.area, lon:z.lon, lat:z.lat, noeuds_routiers:routes.size}; }).sort((a, b) => b.area - a.area);
+  return {area:z.area, len:z.len, wid:z.wid, axe:z.axe, lon:z.lon, lat:z.lat, noeuds_routiers:routes.size, cells:cs}; }).sort((a, b) => b.area - a.area);
  // lignes de hauteurs : mailles qui dominent leurs environs (rayon_ligne_hauteurs_m) d'au moins denivele_ligne_hauteurs_m et sont au sommet
  // d'un profil transversal (plus hautes que les mailles à 1 km de part et d'autre dans au moins une direction), d'un seul tenant, allongées
  const el = G.el, rr = Math.max(2, Math.round(R.rayon_ligne_hauteurs_m/G.cell)), I = new Float64Array((n + 1)*(ny + 1));
