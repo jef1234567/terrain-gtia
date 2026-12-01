@@ -1287,7 +1287,7 @@ let zoneChoix = false;
 $("zoneChg").onclick = () => { zoneChoix = !zoneChoix; drawUI(); };
 /* bandeau de navigation commun (navigation.js) : nom de la zone ouverte ; calcul en cours = confirmation avant de quitter */
 function majNav(){ if (!window.NAV || !Z) return;
- if (Z.kind === "terrain") NAV.zone(G.nom, KEY && KEY.startsWith("zone:") ? KEY.slice(5) : null);
+ if (Z.kind === "terrain") NAV.zone(G.nom, KEY && KEY.startsWith("zone:") ? KEY.slice(5) : null, G.echelon);
  else NAV.zone("Grande zone (relief) · " + RD.taille_km + " km", null); }   // l'identifiant de la zone terrain courante n'est pas écrasé
 if (window.NAV) NAV.occupe = () => EN_COURS.size > 0 || !!reseauT || !!itinT || $("busy").classList.contains("on");
 /* panneau de commande unique, repliable (PC) : état mémorisé */

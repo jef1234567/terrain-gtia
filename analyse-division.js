@@ -150,6 +150,14 @@ function couloirs(k, largeurM, surfMin, R){
  return {mask, zs:zs.map((z, i) => ({nom:"C" + (i + 1), area:z.area, len:z.len, wid:z.wid, axe:z.axe, lon:z.lon, lat:z.lat, nb:z.cells.length}))};
 }
 
+// couloirs d'une classe à l'échelon « brigade » (défaut) ou « division », avec les réglages P.division de la zone ouverte : masque de N mailles.
+// Sert à l'outil Ennemi en Division (préférence aux couloirs de mobilité pour le choix des axes, doctrine.axes.facteur_hors_couloir),
+// pour que l'Ennemi suive les couloirs réglés dans l'outil Terrain. Rien n'est gardé dans G.
+function couloirsClasse(k, niveau){
+ dimsG(); const R = parametres(P), div = niveau === "division";
+ return couloirs(k, div ? R.largeur_couloir_division_m : R.largeur_couloir_brigade_m, div ? R.surface_min_couloir_division_km2 : R.surface_min_couloir_brigade_km2, R).mask;
+}
+
 /* ---------- 2. axes d'approche ----------
    Un axe d'approche est le terrain qu'emprunte une force déployée, pas un itinéraire routier : pour le tracer, les routes sont comptées
    à 70 % de la vitesse tout-terrain de la classe (elles ne servent qu'à franchir les coupures, les massifs et les agglomérations) et le coût
@@ -498,6 +506,6 @@ function sousZone(c, coteKm, b){
  return {w, e:w + dLon, s, n:s + dLat, centre:{lng:w + dLon/2, lat:s + dLat/2}};
 }
 
-return {DEF, OBS, BORNES, parametres, ecarts, completer, ordonnerLimites, analyseEtapes, analyse, fiche, polysRect, sousZone, composantes4, posKm};
+return {DEF, OBS, BORNES, parametres, ecarts, completer, couloirsClasse, ordonnerLimites, analyseEtapes, analyse, fiche, polysRect, sousZone, composantes4, posKm};
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = {AD};

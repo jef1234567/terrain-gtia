@@ -122,6 +122,11 @@
 "use strict";
 const ME = {};
 // doctrine par défaut : celle de l'échelon du terrain ouvert (Division : DOCTRINE_DIV), sinon DOCTRINE
+// couloirs de mobilité qui guident le choix des axes en Division (doctrine.axes.facteur_hors_couloir) : couloirs de BRIGADE de l'analyse
+// divisionnaire de l'outil Terrain (analyse-division.js, réglages P.division enregistrés avec la zone) quand ce script est chargé (ennemi.html) ;
+// sinon couloirs du moteur terrain (G.corr, largeur P.largeur_couloir_m). Sans effet en GTIA (la doctrine GTIA n'a pas facteur_hors_couloir).
+const _couloirsAxes = k => G.echelon === "DIV" && typeof AD !== "undefined" && AD && typeof AD.couloirsClasse === "function" ? AD.couloirsClasse(k, "brigade")
+ : (G.corr && G.corr[k]) || null;
 const _doc = d => d || (typeof DOCTRINE === "undefined" ? null
  : typeof doctrineReference === "function" && typeof G !== "undefined" && G ? doctrineReference(G.echelon) : DOCTRINE);
 
@@ -308,7 +313,8 @@ function* _axesGen(unite, opts){
  // seulement). Ces rubriques n'existent pas dans la doctrine GTIA : mb reste null et les recherches sont celles d'avant.
  let mb = null, dSO = null;
  const fhc = +A.facteur_hors_couloir, SU = A.separation_unites, autres = (o.autres_axes || []).filter(t => t && t.length > 1);
- if (fhc > 1 && G.corr && G.corr[k]) { mb = new Float32Array(N).fill(1); for (let c = 0; c < N; c++) if (!G.corr[k][c]) mb[c] = fhc; }
+ const corr = fhc > 1 ? _couloirsAxes(k) : null;
+ if (corr) { mb = new Float32Array(N).fill(1); for (let c = 0; c < N; c++) if (!corr[c]) mb[c] = fhc; }
  if (SU && SU.penalite > 1 && autres.length) {
   yield ["Axes : écart avec les autres unités", 0];
   const seed = new Uint8Array(N), ma = new Uint8Array(N); seed[c0] = 1; for (let c = 0; c < N; c++) if (cible[c]) seed[c] = 1;

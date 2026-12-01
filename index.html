@@ -321,6 +321,7 @@ body.sheet{--sh:40vh}
   <button class="sec" id="impBtn">Importer un .json</button>
   <input type="file" id="imp" accept=".json,application/json" style="display:none">
  </div>
+ <div class="small" style="margin:4px 0">Ou : <a href="#" id="demoDivBtn" title="Zone Division synthétique de 120 × 40 km, maille de 500 m (terrain-div-demo.json) : les objets ne correspondent pas au fond de carte">la démonstration Division (120 × 40 km, synthétique)</a>.</div>
  <div id="zlist" class="small">Aucune zone enregistrée dans ce navigateur.</div>
 
  <details style="margin-top:10px"><summary><b>Modèle et paramètres (JSON)</b></summary>
@@ -1163,7 +1164,7 @@ function save(){
 // zone courante : mémorisée pour les autres outils et affichée dans le bandeau de navigation (navigation.js)
 function majZoneCourante(){
  if (!G) return;
- if (window.NAV && NAV.zone) NAV.zone(G.nom, G.id);
+ if (window.NAV && NAV.zone) NAV.zone(G.nom, G.id, G.echelon);   // échelon : l'onglet Implantation est grisé sur une zone Division
  else { try { localStorage.setItem("terrain-gtia-zone-courante", G.id); } catch(e) {} }
 }
 async function listZones(){
@@ -1217,8 +1218,11 @@ function exportFile(){
  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 async function importFile(file){
- try {
-  const o = JSON.parse(await file.text());
+ try { await importerDocument(JSON.parse(await file.text())); }
+ catch(e) { console.error(e); status("Import impossible : " + e.message, true); }
+}
+// document terrain-gtia (fichier importé ou démonstration) : enregistré comme zone de ce navigateur, puis ouvert ; erreurs remontées à l'appelant
+async function importerDocument(o){
   if (o.format !== "terrain-gtia") throw new Error("ce n'est pas un fichier terrain-gtia");
   const id = lireTerrain(o).id, deja = await idbDo("readonly", s => s.get(id)).catch(() => null);   // même fichier = même identifiant (v3 : champ id ; v2 : empreinte)
   if (deja && !confirm(`La zone « ${deja.nom} » de ce fichier est déjà enregistrée dans ce navigateur.\nOK : la remplacer par le contenu du fichier (coupures, couloirs et points du fichier).\nAnnuler : rouvrir la zone déjà enregistrée.`)) { restore(deja, true); listZones(); return; }
@@ -1226,8 +1230,11 @@ async function importFile(file){
   await restore(z, true);   // même chemin qu'une zone enregistrée
   if (G && G.id === id) await idbDo("readwrite", s => s.put(record()));   // enregistrée au format v3 (contenu identique au fichier exporté)
   listZones();
- } catch(e) { console.error(e); status("Import impossible : " + e.message, true); }
 }
+// démonstration Division (terrain-div-demo.json, synthétique, contrat v4) : importée comme une zone, pour passer ensuite aux outils Ennemi et Radars
+$("demoDivBtn").onclick = async e => { e.preventDefault(); status("Chargement de la démonstration Division (2,6 Mo)…");
+ try { const r = await fetch("terrain-div-demo.json"); if (!r.ok) throw new Error("fichier absent"); await importerDocument(await r.json()); }
+ catch(err) { console.error(err); status("Démonstration Division indisponible (" + err.message + ").", true); } };
 $("exp").onclick = () => G ? exportFile() : status("Analysez ou chargez d'abord une zone.", true);
 $("impBtn").onclick = () => $("imp").click();
 $("imp").onchange = e => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ""; };

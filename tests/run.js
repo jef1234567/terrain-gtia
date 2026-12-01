@@ -972,6 +972,77 @@ test("application : manifeste, icônes et hors ligne", async T => {
  T.ok((await q.title()) === "Implantation", "l'outil s'ouvre hors ligne");
  const r = await page(ctx, T); await r.goto(T.base + "radars.html"); await r.waitForTimeout(1500); T.ok((await r.title()) === "Radars" && r.erreurs.length === 0, "l'outil Radars s'ouvre hors ligne, sans erreur " + r.erreurs.join(" | ")); await ctx.close(); });
 
+/* ---------- intégration Division : parcours PC Terrain → sous-zone GTIA → Ennemi → Radars → Implantation, par le bandeau ---------- */
+test("intégration Division : Terrain, sous-zone GTIA, Ennemi, Radars, Implantation par le bandeau (PC)", async T => {
+ const ctx = await contexte(T, false, {viewport:{width:1600, height:950}}); await H.brancherRelief(ctx, H.reliefSynthetique()); await ctx.addInitScript(GEL);
+ let osm = {elements:[]};   // réponse Overpass de la sous-zone, posée quand son emprise est connue
+ await ctx.route(/dresel\.systems|overpass-api\.de|private\.coffee|kumi\.systems/, r => r.fulfill({status:200, contentType:"application/json", body:JSON.stringify(osm)}));
+ const nav = p => p.evaluate(() => ({ech:localStorage.getItem("terrain-gtia-zone-courante-echelon"), zone:localStorage.getItem("terrain-gtia-zone-courante"),
+  badge:!!document.querySelector("#navOutils .no-div"), impl:document.querySelector('#navOutils a[data-f="implantation.html"]').classList.contains("indispo")}));
+ const gels = {};
+ // 1. Terrain : démonstration Division (lien sous « Zones enregistrées »), enregistrée comme zone
+ let p = await page(ctx, T); await p.goto(T.base + "index.html"); await prets(p); await p.waitForTimeout(800); await gelMax(p);
+ await p.evaluate(() => document.getElementById("demoDivBtn").click());
+ await p.waitForFunction(() => G && G.div && !BUSY && G.id === "demo-div", null, {timeout:120000}); await p.waitForTimeout(800); gels.terrain = await gelMax(p);
+ T.ok(await p.evaluate(() => G.echelon === "DIV" && G.n === 240 && G.ny === 80 && G.div.fuseaux.liste.length >= 2), "Terrain : démonstration Division ouverte depuis le lien, analyse divisionnaire faite");
+ const n1 = await nav(p);
+ T.ok(n1.ech === "DIV" && n1.zone === "demo-div" && n1.badge && n1.impl, "bandeau : zone Division mémorisée (" + JSON.stringify(n1) + "), « Division » affiché, onglet Implantation grisé");
+ await p.screenshot({path:path.join(OUT, "integration-div-1-terrain.png")});
+ // 2. sous-zone GTIA (zoom) de 10 km, puis retour à la zone Division
+ await p.click(".ptabs button[data-k=outil]"); await p.click("#szBtn"); await p.selectOption("#szCote", "10");
+ await p.mouse.click(...await px(p, 0.46, 0.35)); await p.waitForTimeout(200);
+ const sz = await p.evaluate(() => SZ && {b:SZ.b, c:SZ.c});
+ const lat = sz.c.lat; osm = {elements:[{type:"way", id:1, tags:{highway:"primary", ref:"N2"}, nodes:[11, 12, 13], geometry:[{lat, lon:sz.b.w - 0.01}, {lat:lat + 0.01, lon:sz.c.lng}, {lat, lon:sz.b.e + 0.01}]}]};
+ await p.click("#szGo"); await p.waitForFunction(() => /Terminé et enregistré|Échec/.test(document.getElementById("status").textContent) && !ABORT, null, {timeout:180000}); await p.waitForTimeout(800);
+ const sous = await p.evaluate(() => ({ech:G.echelon || "GTIA", parent:G.parent && G.parent.id, id:G.id}));
+ const n2 = await nav(p);
+ T.ok(sous.ech === "GTIA" && sous.parent === "demo-div" && n2.zone === sous.id && n2.ech === null && !n2.badge && !n2.impl, "sous-zone GTIA reliée à la zone Division : zone courante GTIA, onglet Implantation actif (" + JSON.stringify(n2) + ")");
+ await p.screenshot({path:path.join(OUT, "integration-div-2-sous-zone-gtia.png")});
+ await p.click(".ptabs button[data-k=zone]"); await p.click("#parentGo"); await p.waitForFunction(() => G && G.echelon === "DIV" && G.div && !BUSY, null, {timeout:120000}); await p.waitForTimeout(800);
+ T.ok((await nav(p)).ech === "DIV", "retour à la zone Division : échelon Division mémorisé pour les autres outils");
+ gels.terrain2 = await gelMax(p);
+ // 3. Ennemi par le bandeau : même zone Division, doctrine Division, couloirs de brigade de l'outil Terrain
+ await Promise.all([p.waitForURL(/ennemi\.html\?zone=demo-div/), p.click('#navOutils a[data-f="ennemi.html"]')]); await prets(p);
+ await p.waitForFunction(() => typeof G !== "undefined" && G && G.echelon === "DIV" && calmeEnnemi(), null, T_MAP); await calme(p);
+ T.ok(await p.evaluate(() => G.id === "demo-div" && D.echelon === "DIV" && CLASSES().join() === "chenille,roue,logistique" && typeof AD === "object"), "Ennemi : zone Division ouverte par le bandeau, doctrine Division, trois classes, analyse divisionnaire chargée");
+ T.ok((await nav(p)).badge && (await nav(p)).impl, "Ennemi : bandeau « Division », Implantation grisé");
+ await gelMax(p);
+ await p.evaluate(() => { window.__couloirs = []; const v = AD.couloirsClasse; AD.couloirsClasse = (k, n) => { window.__couloirs.push(k + ":" + n); return v(k, n); };
+  const ll = (x, y) => [G.b.w + x/120*(G.b.e - G.b.w), G.b.s + y/40*(G.b.n - G.b.s)], s = curSc(); snap(); s.heure_depart = "04:00"; s.unites = [];
+  for (const [t, d, o, v] of [["bde-meca", [20, 37], [30, 3], "e1"], ["bde-chars", [60, 37], [55, 3], "e1"]]) s.unites.push(Object.assign(nouvelleUnitePlanif(t, s), {depart:ll(...d), objectifs:[ll(...o)], vague:v}));
+  UI.u = s.unites[0].id; apresSaisie(); });
+ await calme(p); gels.ennemi = await gelMax(p);
+ const en = await p.evaluate(() => ({ax:Object.values(RP.unites).map(x => x.axes.length), c:[...new Set(window.__couloirs)]}));
+ T.ok(en.ax.length === 2 && en.ax.every(n => n >= 1) && en.c.length >= 1 && en.c.every(x => /:brigade$/.test(x)), "Ennemi : axes de deux brigades, tracés en préférant les couloirs de brigade de l'outil Terrain (" + en.c.join(", ") + ")");
+ await p.click(".tabs button[data-tab=res]"); await p.waitForTimeout(400);
+ await p.screenshot({path:path.join(OUT, "integration-div-3-ennemi.png")});
+ // 4. Radars par le bandeau : même zone Division, mode Ennemi sur la mobilité Division
+ await Promise.all([p.waitForURL(/radars\.html\?zone=demo-div/), p.click('#navOutils a[data-f="radars.html"]')]); await prets(p);
+ await p.waitForFunction(() => typeof Z !== "undefined" && Z && Z.kind === "terrain" && Z.echelon === "DIV", null, T_MAP); await calmeR(p);
+ T.ok(await p.evaluate(() => G.id === "demo-div" && Z.n === 240 && Z.ny === 80) && (await nav(p)).badge, "Radars : zone Division ouverte par le bandeau (240 × 80), bandeau « Division »");
+ await gelMax(p);
+ await p.click("#modeSeg [data-m=ennemi]"); await calmeR(p); await p.click(".tabs button[data-tab=reseau]");
+ await p.selectOption("#cibleSel", "vehicule"); await p.selectOption("#poseSel", "kredom1");
+ for (const [u, v] of [[0.3, 0.15], [0.7, 0.15]]) { await p.mouse.click(...await pxZ(p, u, v)); await p.keyboard.press("Escape"); await calmeR(p); }
+ await p.click(".tabs button[data-tab=cherch]");
+ T.ok((await p.evaluate(() => [...document.querySelectorAll("#itArme option")].map(o => o.value).join())) === "chenille,roue,logistique", "Radars, mode Ennemi : classes de la zone Division (pas de fantassin)");
+ await p.selectOption("#itArme", "roue");
+ await p.click("#posA"); await p.mouse.click(...await pxZ(p, 0.15, 0.08)); await p.mouse.click(...await pxZ(p, 0.25, 0.92)); await itinPret(p); gels.radars = await gelMax(p);
+ const it = await p.evaluate(() => ({m:ITIN.manque, arme:ITIN.arme, kind:ITIN.kind, L:ITIN.rapide && ITIN.rapide.longueur_km, ouv:ITIN.rapide && (ITIN.rapide.ouvrages || []).length}));
+ T.ok(!it.m && it.arme === "roue" && it.kind === "terrain" && it.L > 30, "Radars, mode Ennemi : itinéraire roue du nord au sud sur la mobilité Division du moteur terrain (" + Math.round(it.L || 0) + " km, " + it.ouv + " ouvrage(s))");
+ await p.click(".tabs button[data-tab=res]"); await p.waitForTimeout(300); await p.evaluate(() => closePopup());
+ await p.screenshot({path:path.join(OUT, "integration-div-4-radars.png")});
+ // 5. Implantation : onglet grisé ; sur confirmation, ouvert sur la zone GTIA la plus récente (la sous-zone)
+ const dlg = []; p.on("dialog", d => { dlg.push(d.message()); d.accept(); });
+ await Promise.all([p.waitForURL(/implantation\.html\?echelon=GTIA/), p.click('#navOutils a[data-f="implantation.html"]')]); await prets(p);
+ T.ok(dlg.length === 1 && /Implantation/.test(dlg[0]) && /Division/.test(dlg[0]), "Implantation : l'échelon Division est expliqué avant de changer d'outil (« " + (dlg[0] || "").split("\n")[0] + " »)"); await terrainOuvert(p); await p.waitForTimeout(1200);
+ const im = await p.evaluate(sid => ({id:G.id, ech:G.echelon || "GTIA", st:document.getElementById("status").textContent, liste:[...document.querySelectorAll("#zoneSel option")].map(o => o.value), sid}), sous.id);
+ T.ok(im.ech === "GTIA" && im.id === sous.id && /zone Division/.test(im.st) && !im.liste.includes("demo-div"), "Implantation : sous-zone GTIA ouverte, zones Division écartées de la liste (« " + im.st.slice(0, 90) + " »)");
+ await p.screenshot({path:path.join(OUT, "integration-div-5-implantation.png")});
+ console.log("   gel maximal par étape (tâches longues, ms) : " + JSON.stringify(gels));
+ T.ok(Math.max(...Object.values(gels)) < 1000, "gel de l'interface < 1 s à chaque étape " + JSON.stringify(gels));
+ T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
+
 /* ---------- lancement ---------- */
 (async () => {
  const filtre = process.argv[2], {server, base} = await H.serveur(), b = await H.navigateur(); let n = 0;

@@ -24,6 +24,7 @@
 <script src="lib/maplibre-gl.js"></script>
 <script src="commun.js"></script>
 <script src="moteur-terrain.js"></script>
+<script src="analyse-division.js"></script>
 <script src="doctrine.js"></script>
 <script src="moteur-ennemi.js"></script>
 <script src="rendu-lisse.js"></script>
@@ -837,7 +838,9 @@ let RP = null, RC = null, EMP = "";
 let ATTENTE = false, ACTIFS = 0;
 function calculer(){ if (!G || CHARGE) return; clearTimeout(calcT); ATTENTE = true; calcT = setTimeout(lancer, 10); }
 // vrai quand aucun calcul n'est demandé ni en cours (utilisé par les tests)
-const calmeEnnemi = () => !ATTENTE && ACTIFS === 0 && !CHARGE;
+// calme : aucun calcul en cours ni en attente. Terrain ouvert avant que la carte soit prête : le calcul part au chargement de la carte
+// (map.on("load") → toutRedessiner), il est donc encore en attente tant que mapReady est faux.
+const calmeEnnemi = () => !ATTENTE && ACTIFS === 0 && !CHARGE && (!G || mapReady);
 async function lancer(){
  ATTENTE = false; if (!G || CHARGE) return;
  const j = ++JETON; ERREURS = []; const t0 = performance.now(); EMP = ME.empreinteTerrain(G); ACTIFS++;
@@ -1112,7 +1115,7 @@ async function ouvrir(o, opts){
   TERR = o; CACHE.clear(); UNDO.length = 0; REDO.length = 0; majUndo(); RP = RC = null;
   if ((D.echelon === "DIV" ? "DIV" : undefined) !== ECH()) doctrineDeLEchelon();   // zone Division ↔ GTIA : doctrine de l'échelon (et sa surcharge)
   const enZone = o.id && ZONES.some(z => z.id === o.id); KEY = (enZone ? "zone:" : "fichier:") + (o.id || CG.nomFichier(o.nom));
-  if (enZone) { CE.memoriserZoneCourante(o.id, o.nom || G.nom); $("zoneSel").value = o.id; }
+  if (enZone) { CE.memoriserZoneCourante(o.id, o.nom || G.nom, G.echelon); $("zoneSel").value = o.id; }
   else { CE.travPut({id:"terrain:" + KEY, terrain:o}).catch(e => console.error(e));   // terrain venu d'un fichier : gardé pour la reprise
    if (window.NAV) NAV.zone(G.nom || o.nom || "terrain sans nom"); }   // et son nom affiché dans le bandeau (pas de zone partagée)
   let rec = opts.etat ? null : await CE.travGet("ennemi:" + KEY).catch(() => null);

@@ -33,6 +33,25 @@ Statuts : `[ ]` à faire · `[x]` fait · `[~]` en cours · `[à valider]`
   Réussite : compte rendu (durées par phase, serveurs utilisés, captures de la côte, verdicts de gué d'un pont coupé).
 - [ ] **Étape « Couloirs A→B »** d'un seul bloc (≈ 2 s sans réponse sur 50 km, mesuré par `tests/donnees.js`) : la découper en séquences.
 
+### Échelon Division (après l'intégration du 01/12/2026)
+
+- [ ] **Essai réel d'une zone Division de 120 × 40 km, sur un PC de l'utilisateur** (à faire par l'utilisateur : le conteneur de développement n'atteint ni Overpass ni les tuiles de relief). Outil Terrain, échelon « Division », analyser une vraie zone ; noter le temps de téléchargement des 12 tuiles OpenStreetMap « structurantes » (environ 20 km) et du relief, les refus ou délais dépassés des serveurs Overpass, le temps d'analyse, la taille de la zone enregistrée, le gel de l'interface ; puis ouvrir la même zone dans Ennemi et Radars par le bandeau.
+  Réussite : compte rendu avec captures ; si les serveurs refusent ou expirent, taille de tuile réduite dans `PROFILS_OSM.structurant` et test `tests/division.js` adapté.
+- [ ] **Valeurs doctrinales de l'échelon Division** : largeurs et surfaces des couloirs de brigade et de division (`P.division`, `DEF_TERRAIN_DIV`), doctrine ennemie divisionnaire (`DOCTRINE_DIV` : vitesses, vagues, échelonnement, écart entre unités, préférence aux couloirs), portées et masques radars à 500 m : toutes FICTIVES. À remplacer par des valeurs sourcées (texte de doctrine consulté et cité dans `_sources`).
+  Réussite : chaque valeur a une source réelle dans `_sources`, ou reste marquée « à vérifier ».
+- [ ] **Pentes en Division** : le relief au niveau 11, échantillonné tous les 250 m, adoucit les pentes (un talus de 100 m n'apparaît pas). Vérifier sur une vraie zone si les seuils de pente du GTIA restent pertinents à 500 m.
+  Réussite : comparaison des classes de mobilité d'une même vraie zone en GTIA (100 m) et en Division (500 m), écarts expliqués.
+- [ ] **Outil Ennemi en Division : couloirs de division** : seuls les couloirs de brigade de l'outil Terrain guident les axes ; les couloirs de division ne servent pas. Les couloirs couvrent environ 90 % de la démonstration, si bien que la préférence change peu les axes : à revoir sur une vraie zone.
+  Réussite : décision (brigade, division ou selon le type d'unité) et test dans `tests/integration-div.js`.
+- [ ] **Outil Ennemi en Division : zones à survoler par unité** : classées par masse, l'unité la plus concentrée peut toutes les prendre (dans le test, l'unité du sud n'en a aucune). Répartir un minimum de zones par unité.
+  Réussite : avec deux unités et six zones, chaque unité a au moins une zone ; test dans `tests/ennemi-div.js`.
+- [ ] **Rendu Division (Ennemi, Terrain)** : étiquettes de départ des unités placées au nord, hors du cadre de la zone ; étiquette d'isochrone « T+120 » qui touche un symbole d'unité ; raster de présence peu contrasté ; zone clé de l'outil Terrain parfois recouverte par l'icône d'un échangeur.
+  Réussite : captures de la démonstration Division sans chevauchement.
+- [ ] **Outil Terrain en Division : axe jusqu'à une coupure qui barre tout le front** : l'outil ne trace pas d'axe quand aucun franchissement n'est utilisable ; la fiche le dit seulement.
+  Réussite : axe tracé jusqu'à l'obstacle, marqué « arrêté par la coupure », sur la démonstration avec les ponts détruits.
+- [ ] **Radars en Division : forêts et bâti sous la demi-maille** : une forêt ou un bâti ne masque que s'il couvre au moins la moitié d'une maille de 500 m ; un petit bois ou une lisière ne masquent pas.
+  Réussite : décision du propriétaire (garder, ou masque partiel proportionnel à la surface) et test dans `tests/radars-div.js`.
+
 ## Priorité moyenne
 
 - [x] **Radars : plancher de détection plus lisible** : légende chiffrée en mètres faite (13/11/2026, 7 classes). Reste : courbes de niveau de détection tous les 100 m.
