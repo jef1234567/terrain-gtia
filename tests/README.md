@@ -39,6 +39,20 @@ node tests/radars.js           # moteur-radar.js seul, en Node pur (≈ 5 s, 103
 
 Bibliothèque (fiabilité et source de chaque valeur, MURIN / GM400α / Giraffe 1X, complément et contrôle d'une saisie), horizon radar en terrain plat conforme à la formule à 4/3 (antenne, cible, k), portées minimale et maximale, secteur orienté, plancher derrière une crête conforme à la géométrie, forêt à hauteur forfaitaire (masque, cible cachée sous le couvert, ignorée en relief seul), dôme large (crête militaire), réseau et trous, recherche (sommet trouvé, classement, plan à 2, complément d'un réseau, avancement) ; mode Ennemi : cercle d'incertitude et enveloppe pessimiste, zone défilée derrière une colline (surfaces, plancher), itinéraires défilés en mobilité simplifiée (crête percée d'une brèche : le plus défilé contourne la bande vue, plus long ; pénalité nulle = chemins identiques ; fantassin plus lent ; passage impossible expliqué) et sur le moteur terrain avec `terrain-demo.json` chargé dans un contexte `vm` (moins vu, pénalité nulle identique, pont détruit évité) ; contre-batterie : bibliothèque (Zoopark, COBRA, Aistyonok par projectile), systèmes de tir sourcés, parabole (45°, angles bas / haut), trajectoire vue en terrain plat, cachée derrière une crête haute, visible en tir courbe, hors de portée ou de secteur, carte des positions (classes, surfaces, meilleures positions et leur ordre : paliers de marge, ex æquo hors de portée départagés par la distance à la zone surveillée et le milieu de la plage de portée utile, durée minimale, azimut, calcul allégé, tranches) ; export / import `radars-gtia` v1 (aller-retour identique, refus des versions et formats inconnus), migration des `implantation-gtia` v1 ; empreinte du terrain identique à celle de l'outil Ennemi.
 
+## Tests du socle de l'échelon Division (01/12/2026)
+
+```
+node tests/division.js         # socle Division, Node pur (≈ 10 s)
+node tests/donnees.js division # analyse Division dans index.html, serveurs simulés (Chromium, ≈ 10 s)
+node tests/perf-div.js         # mesure du gel sur 240 × 80 avec un jeu OSM lourd (Chromium ; MAILLAGE=0.75 pour plus lourd)
+```
+
+`tests/division.js` : grille rectangulaire nx × ny (chamfer comparé à la distance 3-4 exacte, obstacles d'un trait = par bandes, mailles ↔ coordonnées), formes carrées identiques à celles d'avant le socle (`chamfer`, `barriers`, `slopes`), calcul complet sur un rectangle (rivière, pont, pont détruit, zones coupées, intervisibilité), pont plus court que la maille détruit (pas de contournement par la maille, Division), contrat v4 (échelon, nx / ny, raster W × Wy, profil OSM, aller-retour octet pour octet, lien parent d'une sous-zone GTIA, v4 sans échelon = GTIA, v5 refusée) et `terrain-demo.json` toujours réexporté en v3 octet pour octet, paramètres Division (pas de fantassin, valeurs d'échelle fictives signalées), requête OpenStreetMap structurante, découpage en tuiles (zones GTIA de 10 à 50 km identiques à l'ancien découpage ; rectangle Division pavé par 12 tuiles d'environ 20 km), pentes d'un plan incliné sur 12 × 4 mailles, démonstration Division (emprise 120 × 40 km, ligne de hauteurs, deux massifs forestiers, trois villes, plan d'eau, réseau, 3 à 5 ponts sur la grande coupure, ponts détruits = sud coupé du nord, plus long bloc de l'ouverture < 1 s), empreinte d'une zone Division identique sur le document et la zone ouverte (outils Ennemi et Radars).
+
+## Démonstration Division
+
+`terrain-div-demo.json` (contrat v4, 120 × 40 km, maille 500 m) est fabriqué par `node tests/fabriquer-demo-div.js` dans Chromium, par le chemin réel de l'analyse Division (objets OpenStreetMap synthétiques du profil structurant, relief synthétique, `faitsZoneEtapes`, `nouvelleZone`, `buildNetwork`, `computeEtapes`, `documentTerrain`). `--verifier` vérifie que le fichier est à jour. Contenu : voir `CADRAGE.md`, « Échelon Division ».
+
 ## Tests de l'outil Ennemi (sans navigateur)
 
 ```
