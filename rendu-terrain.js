@@ -38,7 +38,7 @@ function setImage(id, canvas, opacity, before){
  map.setPaintProperty(id, "raster-resampling", lisse() ? "linear" : "nearest");
 }
 function canvasImg(w){ const c = document.createElement("canvas"); c.width = c.height = w; const g = c.getContext("2d"); return {c, g, im:g.createImageData(w, w)}; }
-const qpoMask = c => ARMS.reduce((m, k) => m | (G.cls[k][c] === 3 ? ARM_BIT[k] : 0), 0);
+const qpoMask = c => armes().reduce((m, k) => m | (G.cls[k][c] === 3 ? ARM_BIT[k] : 0), 0);
 const qpoEntry = m => QPO.find(q => q.m === m) || QPO[QPO.length-1];
 
 /* ---------- rendu lissé ----------
@@ -359,7 +359,7 @@ function updateFeats(){
  if (!G || !map.getSource("feats") || BUSY) return;
  const types = [...document.querySelectorAll(".ptt")].filter(c => c.checked).map(c => c.value);
  map.getSource("feats").setData(FC(G.feats.map((f, i) => ptFeat([f.lon, f.lat],
-  Object.assign({i, type:f.type, maj:f.maj ? 1 : 0, cut:G.coupe ? G.coupe[i] : 0}, ...ARMS.map(k => ({["g_" + k]: f.g[k] != null ? 1 : 0})))))));
+  Object.assign({i, type:f.type, maj:f.maj ? 1 : 0, cut:G.coupe ? G.coupe[i] : 0}, ...armes().map(k => ({["g_" + k]: f.g[k] != null ? 1 : 0})))))));
  map.setFilter("feats", ["in", ["get","type"], ["literal", types]]);
  if (map.getLayer("cuts")) map.setFilter("cuts", ["all", ["!=", ["get","cut"], 0], ["in", ["get","type"], ["literal", types]]]);   // un type masqué l'est entièrement
  map.setFilter("goulets", $("lay-gou").checked ? ["==", ["get","g_" + cls], 1] : ["boolean", false]);

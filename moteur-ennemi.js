@@ -122,7 +122,7 @@ const _fnv = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^
 ME.empreinteTerrain = src => {
  const doc = src && src.format === "terrain-gtia";
  const b = doc ? src.faits.bbox : src.b, n = doc ? src.faits.n : src.n, cell = doc ? src.faits.maille_m : src.cell;
- const par = doc ? withDefaultsTerrain(src.parametres) : P;
+ const par = doc ? withDefaultsTerrain(src.parametres, src.echelon) : P;   // échelon Division : paramètres complétés par DEF_TERRAIN_DIV, comme à l'ouverture
  const coup = (src.coupures || []).map(x => [x.ouvrage == null ? null : String(x.ouvrage), x.etat]).sort((a, c) => String(a).localeCompare(String(c)));
  const eau = ((doc ? src.saisies_eau : src.saisiesEau) || []).map(x => [x.troncon, +x.largeur_m > 0 ? +x.largeur_m : null, +x.profondeur_m > 0 ? +x.profondeur_m : null])
   .sort((a, c) => String(a).localeCompare(String(c)));

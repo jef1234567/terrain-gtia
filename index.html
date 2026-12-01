@@ -193,10 +193,12 @@ body.sheet{--sh:40vh}
 
  <h2>Zone (centrée sur la carte)</h2>
  <div class="champ"><label for="nom">Nom</label><input type="text" id="nom" placeholder="automatique si vide"></div>
- <div class="champ"><label for="size">Taille, maille</label><div class="row" style="margin:0;flex-wrap:nowrap">
+ <div class="champ"><label for="echelon">Échelon</label><select id="echelon" title="L'échelon fixe la taille de la zone et la maille"><option value="GTIA" selected>GTIA (zone de 10 à 50 km, maille 100 m)</option><option value="DIV">Division (120 × 40 km, maille 500 m)</option></select></div>
+ <div class="champ" id="sizeRow"><label for="size">Taille, maille</label><div class="row" style="margin:0;flex-wrap:nowrap">
   <select id="size"><option value="10">10 km</option><option value="15">15 km</option><option value="20" selected>20 km</option><option value="30">30 km</option><option value="40">40 km</option><option value="50">50 km</option></select>
   <select id="cell" title="Maille"><option value="100" selected>maille 100 m</option><option value="200">maille 200 m</option></select>
  </div></div>
+ <div id="divInfo" class="small" style="display:none">Échelon Division : zone de <b>120 km de front (ouest-est) sur 40 km de profondeur</b> centrée sur la carte, maille de 500 m (240 × 80 mailles), classes chenillé, roue et logistique. OpenStreetMap allégé (autoroutes, routes principales et secondaires, voies ferrées, rivières et canaux, plans d'eau, forêts, zones bâties), téléchargé par tuiles d'environ 20 km. Ordinateur conseillé. Paramètres d'échelle fictifs, à vérifier.</div>
  <div id="bigInfo" class="small" style="display:none">Grande zone : OpenStreetMap est téléchargé par tuiles de 10 km, l'une après l'autre, puis le calcul porte sur la zone entière. Compter de 5 à 20 min selon la densité et la charge des serveurs ; ordinateur conseillé. Une analyse interrompue reprend où elle s'était arrêtée.</div>
  <button class="main" id="go">Analyser la zone</button>
  <div id="progBox" style="display:none;margin-top:6px"><progress id="prog" max="1" value="0"></progress>
@@ -483,10 +485,19 @@ CG.quandPret(map, () => {   // et non map.on("load") : voir commun.js
  updateFrame();
  if (G) renderAll();
 });
+// échelon choisi (GTIA ou DIV) : il fixe la zone et la maille (socle Division, moteur-terrain.js : ECHELONS)
+const echelonChoisi = () => $("echelon").value === "DIV" ? "DIV" : "GTIA";
+function majEchelon(){
+ const div = echelonChoisi() === "DIV";
+ $("sizeRow").style.display = div ? "none" : ""; $("divInfo").style.display = div ? "" : "none";
+ updateFrame();
+}
+// emprise de la zone à analyser, centrée sur la carte, selon l'échelon
+const cadreZone = c => echelonChoisi() === "DIV" ? bboxDivision(c) : bboxFrom(c, +$("size").value*1000);
 function updateFrame(){
- $("bigInfo").style.display = +$("size").value > 20 ? "" : "none";
+ $("bigInfo").style.display = echelonChoisi() === "GTIA" && +$("size").value > 20 ? "" : "none";
  const s = map.getSource("frame"); if (!s) return;
- s.setData(lineFeat(ring(bboxFrom(map.getCenter(), +$("size").value*1000))));
+ s.setData(lineFeat(ring(cadreZone(map.getCenter()))));
 }
 map.on("move", () => { updateFrame(); vueZBouge(); });
 map.on("moveend", vueZArret);   // rendu lissé au zoom fort : vue recalculée à la résolution de l'écran (rendu-terrain.js)
@@ -495,6 +506,7 @@ CG.barreCoord(map, ll => { if (!G || BUSY) return ""; const k = cellAt(ll); if (
  const c = G.cls[cls][k], vc = G.vueCnt[k];
  return `<b>${ARM_LBL[cls].split(" ")[0]} ${CLS_LBL[c]}</b> · alt. ${Math.round(G.el[k])} m · pente ${Math.round(G.sl[k])} %` + (G.L.foret[k] >= 0.5 ? " · forêt" : G.L.bati[k] >= 0.5 ? " · bâti" : "") + (vc ? ` · vue par ${vc} PH` : ""); });
 $("size").onchange = updateFrame;
+$("echelon").onchange = majEchelon;
 
 /* ---------- interface ---------- */
 const TOOLTXT = {
@@ -585,12 +597,12 @@ map.on("click", e => {
  new maplibregl.Popup({maxWidth:"340px"}).setLngLat(e.lngLat).setHTML(
   `<b>Maille ${G.cell} m</b> · altitude ${Math.round(G.el[k])} m · pente moy. ${Math.round(G.sl[k])} %<br><span class="ex">${CG.position(cellLL(k))}</span><br>
    <span class="ex">Ruisseau ${L.ruisseau[k] > 0 ? "oui" : "non"} · voie ferrée ${L.fer[k] > 0 ? "oui" : "non"} · haie ${L.haie[k] > 0 ? "oui" : "non"} · route ${L.route[k] > 0 ? "oui" : "non"} · vue depuis ${vc} point(s) haut(s)</span>
-   <hr style="margin:4px 0">${ARMS.map(a => explain(a, k)).join("")}
-   <hr style="margin:4px 0">Passent en GO : ${m ? ARMS.filter(a => m & ARM_BIT[a]).map(a => ARM_LBL[a].toLowerCase()).join(", ") : "personne"}`).addTo(map);
+   <hr style="margin:4px 0">${armes().map(a => explain(a, k)).join("")}
+   <hr style="margin:4px 0">Passent en GO : ${m ? armes().filter(a => m & ARM_BIT[a]).map(a => ARM_LBL[a].toLowerCase()).join(", ") : "personne"}`).addTo(map);
 });
 function featPopup(i, ll){
  const f = G.feats[i], j = G.coupeIdx ? G.coupeIdx[i] : -1, cu = j >= 0 ? G.coupures[j] : null;
- const g = ARMS.filter(k => f.g[k] != null).map(k => `${ARM_LBL[k].toLowerCase()} (isole ${Math.round(f.g[k])} % de la zone)`);
+ const g = armes().filter(k => f.g[k] != null).map(k => `${ARM_LBL[k].toLowerCase()} (isole ${Math.round(f.g[k])} % de la zone)`);
  const coupable = f.ways.length > 0 || f.nodes.length > 0;
  const pop = new maplibregl.Popup({maxWidth:"300px"}).setLngLat(ll).setHTML(
   `<b>${esc(typeLabel(f))}</b>${f.nm ? "<br>" + esc(f.nm) : ""}<br><span class="ex">${CG.position([f.lon, f.lat])}</span><br>
@@ -642,7 +654,7 @@ function eauTxt(f, brut){
 // (classes au même verdict regroupées ; chaque classe est nommée)
 function verdictsEau(r){
  const grp = new Map();
- for (const k of ARMS) { const v = verdictEau(r, k), cle = (v.ok ? "1" : "0") + v.raison; if (!grp.has(cle)) grp.set(cle, {v, k:[]}); grp.get(cle).k.push(ARM_LBL[k].toLowerCase()); }
+ for (const k of armes()) { const v = verdictEau(r, k), cle = (v.ok ? "1" : "0") + v.raison; if (!grp.has(cle)) grp.set(cle, {v, k:[]}); grp.get(cle).k.push(ARM_LBL[k].toLowerCase()); }
  return [...grp.values()].map(({v, k}) => `${k.join(", ")} : <b style="color:${v.ok ? "#2e7d32" : "#c00"}">${v.ok ? "passe à gué" : "NO-GO"}</b> (${esc(v.raison)})`).join(" ; ");
 }
 /* ---------- cours d'eau : valeurs et origine, fiche de saisie (largeur, profondeur), seuils de franchissement ---------- */
@@ -686,7 +698,7 @@ function eauPopup(ri, ll){
 // verdict par classe, compact : seuils de la classe, valeur qui bloque et son origine
 function tableVerdictsEau(r){
  const V = valeursEau(r), o = x => x.o === "inconnue" ? "inconnue, prudence" : x.o === "mesuree" ? "mesurée" : ORIG_TXT[x.o];
- return `<table class="tvEau"><tr><th>Sans pont</th><th>Largeur max</th><th>Profondeur max</th><th>Verdict</th></tr>` + ARMS.map(k => { const v = verdictEau(r, k), p = P[k];
+ return `<table class="tvEau"><tr><th>Sans pont</th><th>Largeur max</th><th>Profondeur max</th><th>Verdict</th></tr>` + armes().map(k => { const v = verdictEau(r, k), p = P[k];
   const cL = V.largeur.v <= p.eau_largeur_max_m, cP = V.profondeur.v <= p.eau_profondeur_max_m;
   const pourquoi = v.ok ? `${nEau(p.franchissement_eau_min)} min` : r.k === "c" && P.eau.canal_infranchissable ? "canal" : !(p.franchissement_eau_min >= 0) ? "classe sans gué" : [!cL ? "largeur " + o(V.largeur) : "", !cP ? "profondeur " + o(V.profondeur) : ""].filter(Boolean).join(", ");
   return `<tr><td>${ARM_LBL[k].split(" ")[0]}</td><td>${nEau(p.eau_largeur_max_m)} m ${cL ? "✓" : "✗"}</td><td>${nEau(p.eau_profondeur_max_m)} m ${cP ? "✓" : "✗"}</td><td><b style="color:${v.ok ? "#2e7d32" : "#c00"}">${v.ok ? "passe à gué" : "NO-GO"}</b> <span class="ex">(${esc(pourquoi)})</span></td></tr>`; }).join("") + `</table>`;
@@ -723,14 +735,14 @@ var SEUILS_EAU = [["eau_largeur_max_m", "Largeur max (m)"], ["eau_profondeur_max
 var SUPP_EAU = [["largeur_supposee_riviere_m", "Rivière : largeur supposée (m)"], ["profondeur_supposee_riviere_m", "Rivière : profondeur supposée (m)"], ["largeur_supposee_canal_m", "Canal : largeur supposée (m)"], ["profondeur_supposee_canal_m", "Canal : profondeur supposée (m)"]];
 function majSeuilsEau(){   // (var ci-dessus : showParams peut être appelé avant leur définition)
  const el = $("seuilsEau"); if (!el || !SEUILS_EAU || !SUPP_EAU) return;
- if (!el.dataset.fait) {
-  el.dataset.fait = "1";
+ if (el.dataset.fait !== armes().join()) {   // tableau refait quand les classes changent (zone Division : pas de fantassin)
+  el.dataset.fait = armes().join();
   el.innerHTML = `<table><tr><th>Classe</th>${SEUILS_EAU.map(c => `<th>${c[1]}</th>`).join("")}</tr>`
-   + ARMS.map(k => `<tr><td>${ARM_LBL[k]}</td>${SEUILS_EAU.map(c => `<td><input data-k="${k}" data-f="${c[0]}" inputmode="decimal" aria-label="${ARM_LBL[k]} – ${c[1]}"></td>`).join("")}</tr>`).join("")
+   + armes().map(k => `<tr><td>${ARM_LBL[k]}</td>${SEUILS_EAU.map(c => `<td><input data-k="${k}" data-f="${c[0]}" inputmode="decimal" aria-label="${ARM_LBL[k]} – ${c[1]}"></td>`).join("")}</tr>`).join("")
    + `</table><table style="margin-top:4px">${SUPP_EAU.map(c => `<tr><td>${c[1]}</td><td><input data-e="${c[0]}" inputmode="decimal"></td></tr>`).join("")}</table>
    <div class="row"><button class="sec" id="seuilsEauDef">Valeurs par défaut</button></div><div class="small" id="seuilsEauMsg"></div>`;
   el.querySelectorAll("input").forEach(i => i.onchange = () => changerSeuilEau(i));
-  $("seuilsEauDef").onclick = () => { for (const k of ARMS) for (const [c] of SEUILS_EAU) P[k][c] = DEF[k][c]; for (const [c] of SUPP_EAU) P.eau[c] = DEF.eau[c];
+  $("seuilsEauDef").onclick = () => { const D0 = G && G.echelon === "DIV" ? DEF_TERRAIN_DIV : DEF; for (const k of armes()) for (const [c] of SEUILS_EAU) P[k][c] = D0[k][c]; for (const [c] of SUPP_EAU) P.eau[c] = D0.eau[c];
    appliquerSeuilsEau("Seuils de franchissement des cours d'eau remis aux valeurs par défaut."); };
  }
  el.querySelectorAll("input[data-k]").forEach(i => i.value = nEau(P[i.dataset.k][i.dataset.f]).replace(/\s/g, ""));
@@ -760,7 +772,7 @@ function consequence(f, cu){
  else if (f.type === "fer") t = `Route coupée au franchissement de la voie ferrée.`;
  else if (f.type === "gue") t = `Gué inutilisable.`;
  else t = `Route supérieure coupée (la voie du dessous n'est pas considérée comme encombrée).`;
- const iso = ARMS.filter(k => G.isoPct && G.isoPct[k] >= 0.05).map(k => `${ARM_LBL[k].split(" ")[0].toLowerCase()} ${num(G.isoPct[k], 1)} %`);
+ const iso = armes().filter(k => G.isoPct && G.isoPct[k] >= 0.05).map(k => `${ARM_LBL[k].split(" ")[0].toLowerCase()} ${num(G.isoPct[k], 1)} %`);
  return t + (iso.length ? `<br>Zones coupées (toutes coupures confondues) : ${iso.join(", ")} de la zone.` : "");
 }
 function couper(i, etat){
@@ -783,7 +795,7 @@ function majCoupures(){
  if (!G || !G.coupures.length) { el.innerHTML = G && G.journal.length ? journalHTML() : "Aucune coupure."; return; }
  const cuts = G.coupures.map((x, j) => ({x, j, f:x.i >= 0 ? G.feats[x.i] : null}));
  el.innerHTML = cuts.map(({x, j, f}) => `<div class="zone"><div style="flex:1"><b style="color:${ETAT_COUPE[x.etat] === 1 ? "#c00" : "#e65100"}">${ETAT_LBL[x.etat]}</b> · ${esc(f ? desigF(f) : typeLabel(Object.assign({subs:[]}, x)) + (x.nm ? " « " + x.nm + " »" : "") + " – introuvable dans cette analyse")}</div>${f ? `<button class="sec" data-voir="${x.i}">Voir</button>` : ""}<button class="sec" data-ret="${j}">Rétablir</button></div>`).join("")
-  + `<div style="margin-top:4px">Zones coupées : ` + ARMS.map(k => `${ARM_LBL[k].split(" ")[0].toLowerCase()} ${num(G.isoPct[k] || 0, 1)} %`).join(" · ") + `</div>`
+  + `<div style="margin-top:4px">Zones coupées : ` + armes().map(k => `${ARM_LBL[k].split(" ")[0].toLowerCase()} ${num(G.isoPct[k] || 0, 1)} %`).join(" · ") + `</div>`
   + `<div class="row"><button class="sec" id="cutAll">Tout rétablir</button></div>` + journalHTML();
  el.querySelectorAll("[data-voir]").forEach(b => b.onclick = () => { const f = G.feats[+b.dataset.voir]; map.flyTo({center:[f.lon, f.lat], zoom:Math.max(map.getZoom(), 14)}); featPopup(+b.dataset.voir, {lng:f.lon, lat:f.lat}); });
  el.querySelectorAll("[data-ret]").forEach(b => b.onclick = () => { const x = G.coupures[+b.dataset.ret]; if (x.i >= 0) couper(x.i, ""); else { if (occupe()) return; snapCtr(); G.coupures.splice(+b.dataset.ret, 1); calculer(reseauEtapes(), "Recalcul du réseau").then(() => { renderCtr(); updateFeats(); majCoupures(); save(); }); } });
@@ -840,7 +852,7 @@ function stats(){
   if (G.vueCnt[c]) st.vue++;
   if (L.ruisseau[c] > 0) st.rui++; if (L.autoroute[c] > 0) st.aut++; if (L.fer[c] > 0) st.fer++; if (L.haie[c] > 0) st.haie++;
  }
- for (const k of ARMS) { const a = {go:0, slow:0, no:0, cov:0}, cl = G.cls[k];
+ for (const k of armes()) { const a = {go:0, slow:0, no:0, cov:0}, cl = G.cls[k];
   for (let c = 0; c < N; c++) { if (cl[c] === 3) a.go++; else if (cl[c] === 2) a.slow++; else if (cl[c] === 1) a.no++; if (G.cov[k][c]) a.cov++; }
   st.arm[k] = a; }
  for (let c = 0; c < N; c++) { if (G.cls.chenille[c] === 0) continue; const m = qpoMask(c); const key = m ? qpoEntry(m).t : "Personne"; st.qpo[key] = (st.qpo[key] || 0) + 1; }
@@ -866,7 +878,7 @@ function fiche(){
  T.push(``, `A – AXES D'APPROCHE ET COULOIRS DE MOBILITÉ`);
  T.push(`(couloir = zone GO d'au moins ${num(P.largeur_couloir_m)} m de large et ${num(P.surface_min_couloir_km2, 2)} km² ; axe = au moins deux couloirs à moins de ${num(P.ecart_max_axe_m/1000, 1)} km)`);
  T.push(`- Qui passe où (GO) : ` + [...QPO.map(q => q.t), "Personne"].filter(t => st.qpo[t]).map(t => `${t.toLowerCase()} ${pl(st.qpo[t])}`).join(" ; ") + ".");
- for (const k of ARMS) {
+ for (const k of armes()) {
   const a = st.arm[k];
   T.push(`- ${ARM_LBL[k]} : GO ${pl(a.go)} · SLOW-GO ${pl(a.slow)} · NO-GO ${pl(a.no)} (hors eau).`);
   const z = G.zs[k].slice(0, 3);
@@ -878,7 +890,7 @@ function fiche(){
  T.push(`- À compléter : axes retenus pour ami et ennemi, direction de l'effort.`);
 
  T.push(``, `K – TERRAIN CLÉ (candidats proposés par l'outil)`);
- const gAll = new Map(); for (const k of ARMS) for (const g of G.gou[k]) { if (!gAll.has(g.f)) gAll.set(g.f, []); gAll.get(g.f).push(`${ARM_LBL[k].split(" ")[0].toLowerCase()} ${num(g.pct)} %`); }
+ const gAll = new Map(); for (const k of armes()) for (const g of G.gou[k]) { if (!gAll.has(g.f)) gAll.set(g.f, []); gAll.get(g.f).push(`${ARM_LBL[k].split(" ")[0].toLowerCase()} ${num(g.pct)} %`); }
  T.push(`- Points de passage obligés (goulets uniques) : ` + (gAll.size ? [...gAll].map(([f, a]) => `${desig(G.feats[f])}, isole ${a.join(", ")}`).join(" ; ") : `aucun au seuil de ${P.seuil_goulet_pct} %`) + ".");
  T.push(`- Points hauts dominants : ` + (G.hp.length ? G.hp.slice(0, 3).map(hpTxt).join(" ; ") : "aucun") + ".");
  T.push(`- À compléter : terrain clé retenu et justification (le contrôle de quoi donne un avantage marqué ?).`);
@@ -887,19 +899,19 @@ function fiche(){
  T.push(`- Eau : ${pz(st.eau)} de la zone. Mailles traversées par un ruisseau ${pz(st.rui)}, une autoroute ${pz(st.aut)}, une voie ferrée ${pz(st.fer)}, une haie ${pz(st.haie)}${st.haie/N > 0.15 ? " (bocage marqué)" : ""}.`);
  const cnt = t => G.feats.filter(f => f.type === t).length, maj = G.feats.filter(f => f.type === "pont" && f.maj).length;
  T.push(`- Points de franchissement : ${cnt("pont")} pont(s) sur l'eau (dont ${maj} sur cours d'eau important), ${cnt("gue")} gué(s), ${cnt("deniv")} passage(s) dénivelé(s), ${cnt("tunnel")} tunnel(s), ${cnt("echangeur")} échangeur(s) autoroutier(s), ${cnt("fer")} franchissement(s) de voie ferrée.`);
- for (const k of ARMS) { const g = G.gou[k].slice().sort((x, y) => y.pct - x.pct);
+ for (const k of armes()) { const g = G.gou[k].slice().sort((x, y) => y.pct - x.pct);
   T.push(`- Goulets uniques, ${ARM_LBL[k].toLowerCase()} : ` + (g.length ? g.map(x => `${desig(G.feats[x.f])}, isole ${num(x.pct)} %`).join(" ; ") : "aucun") + "."); }
  if (G.coupures.length) {
   T.push(`- Coupures d'ouvrages appliquées : ` + G.coupures.map(x => { const f = x.i >= 0 ? G.feats[x.i] : null;
    return `${f ? desigF(f).toLowerCase() : typeLabel(Object.assign({subs:[]}, x)).toLowerCase() + " (introuvable)"} ${ETAT_LBL[x.etat].toLowerCase()}` + (f && f.type === "pont" && f.maj && ETAT_COUPE[x.etat] === 1 ? ` – cours d'eau NO-GO hors pont À VÉRIFIER (${eauTxt(f, true).toLowerCase()})` : ""); }).join(" ; ") + ".");
-  T.push(`- Zones coupées du reste de la zone par ces coupures : ` + ARMS.map(k => `${ARM_LBL[k].split(" ")[0].toLowerCase()} ${num(G.isoPct[k] || 0, 1)} %`).join(" · ") + ".");
+  T.push(`- Zones coupées du reste de la zone par ces coupures : ` + armes().map(k => `${ARM_LBL[k].split(" ")[0].toLowerCase()} ${num(G.isoPct[k] || 0, 1)} %`).join(" · ") + ".");
  }
  if ((G.saisiesEau || []).length) T.push(`- Cours d'eau renseignés par saisie : ` + G.saisiesEau.map(x => { const r = x.i >= 0 ? G.rivs[x.i] : null;
   return `${r ? desigEau(r).toLowerCase() : "cours d'eau introuvable"} : ${[x.largeur_m > 0 ? "largeur " + nEau(x.largeur_m) + " m" : "", x.profondeur_m > 0 ? "profondeur " + nEau(x.profondeur_m) + " m" : ""].filter(Boolean).join(", ")}${x.source ? " (" + x.source + ")" : ""}`; }).join(" ; ") + ".");
  T.push(`- À compléter : obstacles artificiels, autres destructions possibles d'ouvrages, classe de charge des ponts (absente d'OSM).`);
 
  T.push(``, `C – COUVERTS ET DISSIMULATION`);
- T.push(`- Couvert accessible (forêt ≥ ${pc(P.seuil_couvert_foret)}) : ` + ARMS.map(k => `${ARM_LBL[k].split(" ")[0].toLowerCase()} ${pl(st.arm[k].cov)}`).join(" · ") + ".");
+ T.push(`- Couvert accessible (forêt ≥ ${pc(P.seuil_couvert_foret)}) : ` + armes().map(k => `${ARM_LBL[k].split(" ")[0].toLowerCase()} ${pl(st.arm[k].cov)}`).join(" · ") + ".");
  T.push(`- Masqué à tous les points hauts : ${pz(N - st.vue)} de la zone.`);
  T.push(`- À compléter : couverts face à la menace, zones de stationnement et de dissimulation retenues.`);
 
@@ -928,7 +940,7 @@ $("kmlBtn").onclick = () => {
  const no = new Uint8Array(n*n); for (let c = 0; c < n*n; c++) no[c] = G.cls[cls][c] === 1;
  const D = [
   {nom:"Cadre de la zone", items:[it(G.nom, `Zone de ${num(n*G.cell/1000)} km, maille ${G.cell} m, analyse du ${G.date}`, {ligne:ring(b)}, "#2b5fd9", 0, 3)]},
-  {nom:"Points de franchissement", ouvert:true, items:G.feats.map((f, i) => { const j = G.coupeIdx[i], et = j >= 0 ? ETAT_LBL[G.coupures[j].etat] : "intact", g = ARMS.filter(k => f.g[k] != null);
+  {nom:"Points de franchissement", ouvert:true, items:G.feats.map((f, i) => { const j = G.coupeIdx[i], et = j >= 0 ? ETAT_LBL[G.coupures[j].etat] : "intact", g = armes().filter(k => f.g[k] != null);
    return it(typeLabel(f) + (f.nm ? " – " + f.nm : "") + (j >= 0 ? " (" + et.toLowerCase() + ")" : ""), `${CG.mgrs(f.lon, f.lat)}\nÉtat : ${et}` + (g.length ? `\nGoulet unique pour : ${g.map(k => ARM_LBL[k].toLowerCase() + " (isole " + Math.round(f.g[k]) + " %)").join(", ")}` : ""), {pt:[f.lon, f.lat]}, j >= 0 ? "#111111" : g.length ? "#d50000" : PT[f.type].c); })},
   {nom:"Points hauts", items:G.hp.map((h, i) => it("PH" + (i + 1) + " " + Math.round(h.el) + " m", `${CG.mgrs(...cellLL(h.c))}\nDomine ses environs de ${Math.round(h.prom)} m, voit ${num(h.pct)} % de la zone`, {pt:cellLL(h.c)}, "#ffffff"))},
   {nom:"Points d'observation", items:G.obs.map((o, i) => it("Obs " + (i + 1), `${CG.mgrs(...cellLL(o))}\nVoit ${num(G.obsPct[i])} % de la zone`, {pt:cellLL(o)}, "#ff7800"))},
@@ -987,7 +999,7 @@ async function listZones(){
  for (const z of all) {
   const d = document.createElement("div"); d.className = "zone";
   const zi = infoZone(z);
-  d.innerHTML = `<div><b>${esc(z.nom)}</b>${esc(z.date)} · ${num(zi.km)} km, maille ${zi.cell} m${G && G.id === z.id ? " · <i>affichée</i>" : ""}</div>`;
+  d.innerHTML = `<div><b>${esc(z.nom)}</b>${esc(z.date)} · ${zi.echelon === "DIV" ? "Division, " + num(zi.km) + " × " + num(zi.km_y) : num(zi.km)} km, maille ${zi.cell} m${G && G.id === z.id ? " · <i>affichée</i>" : ""}</div>`;
   const bt = (t, f) => { const x = document.createElement("button"); x.className = "sec"; x.textContent = t; x.onclick = f; d.appendChild(x); };
   bt("Charger", () => { restore(z, true); setTimeout(listZones, 50); });
   bt("Prépa →", () => { window.open("ennemi.html?mode=planification&zone=" + encodeURIComponent(z.id), "_blank"); });   // outil Ennemi unique, nouvel onglet : l'outil terrain reste ouvert
@@ -1005,10 +1017,11 @@ async function restore(z, fit){
   try { await calculer(ouvrirTerrainEtapes(z), "Calcul de la zone"); }   // chemin unique (fichier ou zone enregistrée) : moteur-terrain.js
   catch(e) { console.error(e); status("Ouverture impossible : " + e.message, true); return; }
   if (!G.t) G.t = z.t || Date.now(); showParams(); $("nom").value = G.nom;
+  $("echelon").value = G.echelon === "DIV" ? "DIV" : "GTIA"; majEchelon();   // l'échelon affiché suit la zone ouverte
   renderAll(); majCoupures(); majSaisiesEau();
   if (fit) map.fitBounds([[G.b.w, G.b.s], [G.b.e, G.b.n]], {padding:20, duration:0});
   const nc = G.coupures.length, perdus = G.coupures.filter(x => x.i < 0).length;
-  status(`Zone « ${G.nom} » chargée : ${G.n}×${G.n} mailles de ${G.cell} m, ${G.feats.length} points de franchissement` + (nc ? `, ${nc} coupure(s)` + (perdus ? ` dont ${perdus} sans ouvrage correspondant` : "") : "") + ". " + CG.fondPourZone(G.b, $("base")));
+  status(`Zone « ${G.nom} » chargée : ${G.n}×${G.ny || G.n} mailles de ${G.cell} m, ${G.feats.length} points de franchissement` + (nc ? `, ${nc} coupure(s)` + (perdus ? ` dont ${perdus} sans ouvrage correspondant` : "") : "") + ". " + CG.fondPourZone(G.b, $("base")));
   listZones();
  }
 }
@@ -1056,15 +1069,18 @@ function majReprise(){
  const p = pendGet(), box = $("resumeBox");
  if (!p || ABORT) { box.style.display = "none"; return; }
  box.style.display = "";
- box.innerHTML = `Analyse interrompue : <b>${esc(p.nom || "zone de " + p.size + " km")}</b> (${p.size} km, maille ${p.cell} m, ${new Date(p.t).toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"})}).
+ const taille = p.echelon === "DIV" ? "Division, 120 × 40 km" : p.size + " km";
+ box.innerHTML = `Analyse interrompue : <b>${esc(p.nom || "zone de " + taille)}</b> (${taille}, maille ${p.cell} m, ${new Date(p.t).toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"})}).
   <div class="row"><button class="sec" id="resumeGo">Reprendre</button><button class="sec" id="resumeDrop">Abandonner</button></div>`;
  $("resumeGo").onclick = () => analyser(p);
- $("resumeDrop").onclick = async () => { pendSet(null); try { await osmPurge(tileKeys(elargir(p.b, 500))); } catch(e) {} majReprise(); status("Analyse interrompue abandonnée, tuiles en cache effacées."); };
+ $("resumeDrop").onclick = async () => { pendSet(null); try { await osmPurge(tileKeys(elargir(p.b, 500), p.echelon === "DIV" ? "structurant" : undefined)); } catch(e) {} majReprise(); status("Analyse interrompue abandonnée, tuiles en cache effacées."); };
 }
 $("stopBtn").onclick = () => { if (ABORT) { ABORT.abort(); $("progTxt").textContent = "Arrêt en cours…"; } };
 $("go").onclick = () => {
- const size = +$("size").value, cell = +$("cell").value, c = map.getCenter();
- analyser({c:[c.lng, c.lat], size, cell, nom:$("nom").value.trim(), b:bboxFrom(c, size*1000), t:Date.now()});
+ const c = map.getCenter(), nom = $("nom").value.trim();
+ if (echelonChoisi() === "DIV") { const E = ECHELONS.DIV; analyser({c:[c.lng, c.lat], echelon:"DIV", size:E.front_km, cell:E.maille_m, nom, b:bboxDivision(c), t:Date.now()}); return; }
+ const size = +$("size").value, cell = +$("cell").value;
+ analyser({c:[c.lng, c.lat], size, cell, nom, b:bboxFrom(c, size*1000), t:Date.now()});
 };
 async function analyser(job){
  if (ABORT) return;
@@ -1073,20 +1089,41 @@ async function analyser(job){
  status("Démarrage de l'analyse…");
  const G0 = G; let enCours = false;   // « Arrêter » pendant le calcul final : la zone affichée avant l'analyse est gardée
  try {
-  const size = job.size*1000, cell = job.cell, n = Math.round(size/cell), b = job.b;
+  // échelon Division (socle du 01/12/2026) : 120 × 40 km, maille 500 m, OpenStreetMap structurant, relief au niveau DZ_DIV, 3 classes
+  const div = job.echelon === "DIV", E = div ? ECHELONS.DIV : null;
+  const size = job.size*1000, cell = job.cell, n = div ? Math.round(E.front_km*1000/cell) : Math.round(size/cell), ny = div ? Math.round(E.profondeur_km*1000/cell) : n, b = job.b;
   if (Math.abs(map.getCenter().lng - job.c[0]) > 1e-4 || Math.abs(map.getCenter().lat - job.c[1]) > 1e-4) map.jumpTo({center:job.c});
-  $("size").value = String(job.size); $("cell").value = String(cell); updateFrame();
+  $("echelon").value = div ? "DIV" : "GTIA"; majEchelon();
+  if (!div) { $("size").value = String(job.size); $("cell").value = String(cell); updateFrame(); }
   pendSet(job);
   status("1/3 Téléchargement du relief…");
-  const elev = await loadDEM(b, (d, t) => prog(0.1*d/t, `Relief : tuile ${d}/${t}`));
+  const elev = await loadDEM(b, (d, t) => prog(0.1*d/t, `Relief : tuile ${d}/${t}`), div ? DZ_DIV : undefined);
   arretSi();
   status("2/3 Téléchargement OpenStreetMap…");
   const {els, keys, cached, avert} = await loadOSM(elargir(b, 500), (d, t, cached, msg) => prog(0.1 + 0.75*d/t,
-   `OpenStreetMap : tuile ${d}/${t}` + (cached ? ` (${cached} reprise(s) du cache)` : "") + ` · ${mn()}` + (msg ? " · " + msg : "")));
+   `OpenStreetMap : tuile ${d}/${t}` + (cached ? ` (${cached} reprise(s) du cache)` : "") + ` · ${mn()}` + (msg ? " · " + msg : "")), div ? E.profil_osm : undefined);
   arretSi();
   // calcul des faits bruts en séquences qui rendent la main (progression, bouton « Arrêter ») : mêmes résultats que d'un trait
-  status(`3/3 Calcul sur ${n*n} mailles (${els.length} objets OSM)…`);
+  status(`3/3 Calcul sur ${n*ny} mailles (${els.length} objets OSM)…`);
   const etape = (a, z, titre) => (t, f) => prog(a + (z - a)*f, `Calcul : ${titre} – ${t}… · ${mn()}`);
+  if (div) {   // chemin commun avec la démonstration Division (donnees-osm.js : faitsZoneEtapes ; moteur-terrain.js : nouvelleZone)
+   const f = await enSequences(faitsZoneEtapes(els, elev, b, {n, ny, cell, S:E.sur_echantillonnage}), etape(0.85, 0.93, "faits"));
+   prog(0.93, "Calcul : réseau, mobilité, goulets, intervisibilité…"); await pause(30); arretSi();
+   const ctr = job.c, now = new Date(), nom = job.nom || `Division ${CG.mgrs(ctr[0], ctr[1], 2)} – 120 × 40 km`;
+   nouvelleZone(b, f, {id:"z" + now.getTime().toString(36), t:now.getTime(), nom, date:now.toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"}), echelon:"DIV", profil_osm:E.profil_osm});
+   P = withDefaultsTerrain({}, "DIV");   // paramètres d'échelle de la Division (fictifs) ; leur réglage dans le panneau : lot Terrain
+   enCours = true;
+   buildNetwork(); await calculer(computeEtapes(), "Calcul"); finirTerrain(); enCours = false; ptA = null; setAB([]); UNDO.length = 0; majUndo(); renderAll(); majCoupures(); majSaisiesEau(); showParams();
+   $("nom").value = nom;
+   prog(0.99, "Enregistrement dans le navigateur…");
+   await idbDo("readwrite", s => s.put(record())).catch(e => { console.error(e); status("Sauvegarde dans le navigateur impossible : " + e.message, true); });
+   pendSet(null); osmPurge(keys).catch(e => console.warn(e));
+   listZones();
+   const fm = CG.fondPourZone(G.b, $("base"));
+   status(`${fm ? fm + " " : ""}Terminé et enregistré en ${mn()} : échelon Division, ${els.length} objets OSM${cached ? ` (${cached} tuile(s) reprise(s) du cache)` : ""}, ${G.R.lon.length} nœuds routiers, ${G.feats.length} points de franchissement, ${n}×${ny} mailles de ${cell} m.` + (avert.length ? " Attention : " + avert.join(" ; ") + "." : ""));
+   return;
+  }
+  if (!P.fantassin) P = clone(DEF);   // paramètres d'une zone Division encore en place : retour aux paramètres GTIA par défaut
   const {sl, el, gx, gy} = await enSequences(slopesEtapes(elev, b, n, cell), etape(0.85, 0.87, "relief"));
   const {L, M, W, ways, pnodes, rivs, rus} = await enSequences(extractFactsEtapes(els, b, n, cell, el), etape(0.87, 0.92, "rastérisation"));
   const F = await enSequences(barriersEtapes(M, n, W), etape(0.92, 0.93, "obstacles"));

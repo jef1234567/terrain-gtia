@@ -379,6 +379,40 @@ test("cours d'eau : largeur mesurée sur le tracé en surface", async T => {
  T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | "));
  await ctx.close(); });
 
+/* ---------- échelon Division (socle du 01/12/2026) : sélecteur, 120 × 40 km, profil OSM structurant, tuiles sur le seul rectangle ---------- */
+test("échelon Division : sélecteur, rectangle 120 × 40 km, profil structurant, maille 500 m, document v4", async T => {
+ const D = require("./fabriquer-demo-div.js"), c = D.CENTRE;
+ const dLat = 20000/110574, dLon = 60000/(111320*Math.cos(c.lat*Math.PI/180)), b = {w:c.lng - dLon, e:c.lng + dLon, s:c.lat - dLat, n:c.lat + dLat};   // = bboxDivision
+ const els = D.osmDemo(b), journal = [], zooms = new Set();
+ const ctx = await T.b.newContext({viewport:{width:1500, height:900}});
+ await ctx.route(/geopf\.fr|tile\.openstreetmap\.org/, r => r.fulfill({status:200, contentType:"image/png", body:PIXEL}));
+ await H.brancherRelief(ctx, reliefCotier(eval(D.RELIEF_SRC)(b)));
+ await ctx.route(/elevation-tiles-prod/, r => { const m = r.request().url().match(/terrarium\/(\d+)\//); if (m) zooms.add(+m[1]); return r.fallback(); });
+ const requetes = []; await brancherOverpass(ctx, els, (srv, rq) => { requetes.push(rq.q); return "jeu"; }, journal);
+ const p = await ouvrir(T, ctx);
+ await p.evaluate(([lon, lat]) => map.jumpTo({center:[lon, lat]}), [c.lng, c.lat]);
+ await p.selectOption("#echelon", "DIV");
+ const cadre = await p.evaluate(() => ({b:cadreZone(map.getCenter()), taille:getComputedStyle($("sizeRow")).display, info:getComputedStyle($("divInfo")).display}));
+ T.ok(Math.abs(cadre.b.w - b.w) < 1e-6 && Math.abs(cadre.b.n - b.n) < 1e-6 && cadre.taille === "none" && cadre.info !== "none", "sélecteur Division : cadre 120 × 40 km centré sur la carte, choix de taille et de maille masqué");
+ await p.fill("#nom", "Division test"); await p.click("#go");
+ const st = await fin(p);
+ T.ok(/Terminé et enregistré/.test(st) && /Division/.test(st), "analyse Division terminée (" + st.slice(0, 200) + ")");
+ const compl = journal.filter(x => x.type === "complete"), marge = {s:b.s - 600/110574, n:b.n + 600/110574, w:b.w - 600/(111320*Math.cos(c.lat*Math.PI/180)), e:b.e + 600/(111320*Math.cos(c.lat*Math.PI/180))};
+ const dedans = compl.every(x => { const [s, w, n, e] = x.bbox.split(",").map(Number); return s >= marge.s && n <= marge.n && w >= marge.w && e <= marge.e; });
+ T.ok(compl.length === 12 && dedans, "OpenStreetMap : 12 tuiles (6 × 2) d'environ 20 km, toutes dans le rectangle et sa marge de 500 m (" + compl.length + ")");
+ T.ok(requetes.length && requetes.every(q => /motorway\|motorway_link\|trunk/.test(q) && /secondary/.test(q) && !/track|hedge|stream|meadow|level_crossing|tertiary/.test(q)), "requêtes au profil structurant (ni pistes, ni haies, ni ruisseaux, ni routes tertiaires)");
+ T.ok(zooms.size === 1 && zooms.has(11), "relief en tuiles de niveau 11 seulement (" + [...zooms].join(", ") + ")");
+ const g = await p.evaluate(() => ({n:G.n, ny:G.ny, cell:G.cell, S:G.S, ech:G.echelon, armes:armes().join(), fant:!!G.cls.fantassin, fantP:"fantassin" in P, largeur:P.largeur_couloir_m,
+  types:G.feats.reduce((o, f) => (o[f.type] = (o[f.type] || 0) + 1, o), {}), ponts:G.feats.filter(f => f.type === "pont" && f.maj).length, eau:G.L.eau.reduce((s, v) => s + (v >= 0.5), 0)}));
+ T.ok(g.n === 240 && g.ny === 80 && g.cell === 500 && g.S === 4 && g.ech === "DIV", "grille 240 × 80 mailles de 500 m, raster fin à 4 pixels par maille, échelon DIV");
+ T.ok(g.armes === "chenille,roue,logistique" && !g.fant && !g.fantP && g.largeur === 3000, "trois classes (pas de fantassin), paramètres d'échelle Division");
+ T.ok(g.ponts === 5 && g.types.echangeur === 5 && g.types.deniv === 4, "ouvrages de la démonstration retrouvés après découpage en tuiles : " + JSON.stringify(g.types));
+ T.ok(g.eau > 40 && g.eau < 90, "eau ≥ 50 % : le lac seulement, les rivières ne sont pas élargies (" + g.eau + " mailles)");
+ const z = await p.evaluate(() => idbDo("readonly", s => s.getAll()).then(a => a.map(x => ({v:x.version, e:x.echelon, nx:x.faits.nx, ny:x.faits.ny, m:x.faits.maille_m, pr:x.faits.profil_osm, cl:Object.keys(x.resultats.par_arme).join()}))));
+ T.ok(z.length === 1 && z[0].v === 4 && z[0].e === "DIV" && z[0].nx === 240 && z[0].ny === 80 && z[0].m === 500 && z[0].pr === "structurant" && z[0].cl === "chenille,roue,logistique", "zone enregistrée au contrat v4 : " + JSON.stringify(z[0]));
+ T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | "));
+ await ctx.close(); });
+
 /* ---------- lancement ---------- */
 if (require.main === module) (async () => {
  const filtre = process.argv[2], {server, base} = await H.serveur(), b = await H.navigateur(); let n = 0;
