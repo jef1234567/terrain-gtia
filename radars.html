@@ -375,7 +375,7 @@ textarea#bibJson{width:100%;height:220px;font:11.5px/1.3 ui-monospace,Consolas,m
 const $ = id => document.getElementById(id);
 /* ---------- vocabulaire ---------- */
 const GLOSS = {
- "Masques": "Ce qui cache la cible au radar. En « zone terrain » : le relief, les forêts et le bâti, comptés à une hauteur forfaitaire par type (comme l'intervisibilité de l'outil terrain), sur la maille fine de la zone. En « grande zone » : le relief seul, maille de 0,5 à 1,25 km, pour les radars longue portée.",
+ "Masques": "Ce qui cache la cible au radar. En « zone terrain » : le relief, les forêts et le bâti, comptés à une hauteur forfaitaire par type (comme l'intervisibilité de l'outil terrain), sur la maille de la zone (maille fine en GTIA ; 500 m en Division, où une forêt ou un bâti compte s'il couvre au moins la moitié de la maille). En « grande zone » : le relief seul, maille de 0,5 à 1,25 km, pour les radars longue portée.",
  "Horizon radar": "Distance maximale à laquelle un radar voit une cible, limitée par la courbure de la terre. Elle dépend de la hauteur de l'antenne et de celle de la cible. Calcul avec une terre « à 4/3 de son rayon » (réglable), usage courant pour tenir compte de la courbure des ondes.",
  "Cible": "Ce que l'on cherche à voir, à une hauteur au-dessus du sol : piéton, véhicule, drone, aéronef, obus. La cible suit le relief. Chaque radar a sa portée de détection par cible ; une cible absente de sa fiche n'est pas vue par ce radar.",
  "Vu / non vu": "Mailles où la cible choisie est vue par au moins un radar du réseau (bleu ; violet si plusieurs radars la voient).",
@@ -1533,7 +1533,7 @@ navInit([
   {key:"aff", label:"Affichage", icon:"👁️", activate:() => ouvrirOnglet("aff")}
 ], "terr");
 CG.tuto("radars", "Radars : comment faire", [
-  "Choisissez la zone : « Zone terrain » (relief, forêts, bâti ; radars du GTIA) ou « Grande zone » (relief seul ; radars longue portée).",
+  "Choisissez la zone : « Zone terrain » (relief, forêts, bâti ; zone GTIA, ou zone Division de 120 × 40 km à 500 m) ou « Grande zone » (relief seul ; radars longue portée).",
   "Choisissez la cible (piéton, véhicule, drone, aéronef…) et le radar à poser ; touchez la carte pour le poser. Mélangez les types.",
   "Lisez la couverture cumulée, les trous du réseau et le plancher de détection (bouton « Plancher »).",
   "« 2. Chercher » propose les meilleurs emplacements et un plan à N radars ; « Ajouter au réseau » les pose.",
