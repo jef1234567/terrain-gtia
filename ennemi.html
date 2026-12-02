@@ -512,7 +512,7 @@ function nomOuvrage(id){ const i = featParId(id); if (i < 0) return id || "ouvra
  return (TYPE_OUV[f.type] || f.type) + (f.nm ? " « " + f.nm + " »" : "") + (etatOuvrage(i) !== "intact" ? " (" + ETAT_LBL[G.coupures[G.coupeIdx[i]].etat] + ")" : ""); }
 function dessinerTerrain(){
  if (!G || !mapReady || CHARGE) return;
- map.getSource("frame").setData(FC([lineFeat(anneauZone(G))]));   // rectangle orienté : cadre tourné ; sinon cadre de l'emprise
+ map.getSource("frame").setData(FC(contoursZone(G).map(lineFeat)));   // rectangle orienté : cadre tourné ; zone raccordée : contour(s) de la réunion ; sinon cadre de l'emprise
  CG.voileZone(map, G, map.getLayer("en-presence-z") ? "en-presence-z" : undefined);   // hors zone voilé, au-dessus du terrain et sous les produits de l'outil (rien sans orientation)
  const rv = vis("roads") ? "visible" : "none";
  ["roads", "roads-casing", "feats"].forEach(l => map.setLayoutProperty(l, "visibility", rv));

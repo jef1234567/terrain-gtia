@@ -272,9 +272,9 @@ function pointsHauts(R){
    Tous FACTUELS : mesures sur le relief et les objets OpenStreetMap, sans jugement tactique. Objets : G.objets (faits.objets_div du document
    v4) ; une zone qui ne les a pas (document v4 plus ancien) donne des listes vides. Seuils et rayons FICTIFS (R, _sources.complements). */
 const objets = k => G.objets && Array.isArray(G.objets[k]) ? G.objets[k] : [];
-const dansCadre = (lon, lat) => { if (G.cadre) return dansCadreOriente(G.cadre, lon, lat); const b = G.b; return lon >= b.w && lon <= b.e && lat >= b.s && lat <= b.n; };
-// polyligne coupée à la zone : rectangle orienté (moteur-terrain.js : couperLignePoly), sinon cadre de l'emprise
-const couperZone = g => G.cadre ? couperLignePoly(g, anneauZone(G)) : couperAuCadre(g, G.b);
+const dansCadre = (lon, lat) => { if (G.raccord) return dansZoneLL(G, lon, lat); if (G.cadre) return dansCadreOriente(G.cadre, lon, lat); const b = G.b; return lon >= b.w && lon <= b.e && lat >= b.s && lat <= b.n; };
+// polyligne coupée à la zone : rectangle orienté (moteur-terrain.js : couperLignePoly), zone raccordée (couperLigneZone), sinon cadre de l'emprise
+const couperZone = g => G.raccord ? couperLigneZone(g, G) : G.cadre ? couperLignePoly(g, anneauZone(G)) : couperAuCadre(g, G.b);
 const longueurM = g => { let l = 0; for (let q = 1; q < g.length; q++) l += distM(g[q-1], g[q]); return l; };
 const kmDansCadre = g => couperZone(g).reduce((s, l) => s + longueurM(l), 0)/1000;
 // surface (km²) d'anneaux [[lon, lat], …] (projection locale, formule du lacet ; les anneaux sont des contours extérieurs)
@@ -518,6 +518,7 @@ function fiche(fmt){
  const desF = f => { const F = G.feats[f]; return `${F.type === "pont" ? "pont" : F.type}${F.nm ? " « " + F.nm + " »" : ""}${etatOuvrage(f) ? " – " + ETAT_LBL[etatOuvrage(f)].toUpperCase() : ""} (${ou(F.lon, F.lat)})`; };
  T.push(`FICHE TERRAIN DIVISION (FAITS) – ${G.nom}`);
  if (G.cadre) T.push(`Zone de ${nf(G.cadre.front_m/1000)} km de front sur ${nf(G.cadre.profondeur_m/1000)} km de profondeur, ORIENTÉE : front face à l'azimut ${nf(G.cadre.orientation_deg, G.cadre.orientation_deg % 1 ? 1 : 0)}° (perpendiculaire au front), centrée sur ${mg(G.cadre.centre[0], G.cadre.centre[1])} ; maille ${G.cell} m ; analyse du ${G.date}. Calcul sur l'emprise nord-sud de ${nf(n*km)} × ${nf(ny*km)} km, mailles hors du rectangle masquées (${nf(Nz*km*km)} km² dans la zone). Positions : x vers l'est et y vers le nord depuis le coin sud-ouest de cette emprise.`);
+ else if (G.raccord) T.push(`Zone RACCORDÉE de ${G.raccord.sources.length} zones voisines (${G.raccord.sources.map(s => "« " + s.nom + " »").join(", ")}), calculée d'un bloc sur l'emprise nord-sud de ${nf(n*km)} × ${nf(ny*km)} km centrée sur ${mg((b.w + b.e)/2, (b.s + b.n)/2)} ; maille ${G.cell} m ; analyse du ${G.date}. Mailles hors de la réunion des cadres masquées (${nf(Nz*km*km)} km² dans la zone). Positions : x vers l'est et y vers le nord depuis le coin sud-ouest de cette emprise.`);
  else T.push(`Zone de ${nf(n*km)} km (ouest-est) sur ${nf(ny*km)} km (sud-nord), centrée sur ${mg((b.w + b.e)/2, (b.s + b.n)/2)} ; maille ${G.cell} m ; analyse du ${G.date}. Positions : x vers l'est et y vers le nord depuis le coin sud-ouest de la zone.`);
  T.push(`Sources : OpenStreetMap (réseau structurant : autoroutes, routes principales et secondaires, voies ferrées, gares, rivières et canaux, plans d'eau, zones humides, côte, forêts, bâti, localités, aérodromes, ports, barrages, lignes électriques de 60 kV et plus), relief Terrarium. Sol ${P.sol_humide ? "HUMIDE" : "sec"}.`);
  if (!G.objets) T.push(`Zone analysée avant l'ajout des objets complémentaires (gares, aérodromes, ports, barrages, lignes électriques, localités, zones humides, côte) : ces faits sont vides ; réanalyser la zone pour les obtenir.`);

@@ -633,10 +633,11 @@ function* slopesEtapes(elev, b, n, cell, ny){
    dims = {n (colonnes), ny (lignes), cell (m), S (pixels par maille, défaut 4)} ; « yield [texte, avancement 0-1] ».
    Renvoie {n, ny, cell, sl, el, gx, gy, L, M, W, Wy, S, ways, pnodes, rivs, rus, objets_div, F} (à passer à nouvelleZone de moteur-terrain.js). */
 function* plageEtapes(gen, a, z){ let r; while (!(r = gen.next()).done) yield [r.value[0], a + (z - a)*(r.value[1] || 0)]; return r.value; }
+// dims.objets === false : sans les objets complémentaires de la Division (zone raccordée GTIA)
 function* faitsZoneEtapes(els, elev, b, dims){
  const n = dims.n, ny = dims.ny || n, cell = dims.cell, SF = dims.S || S;
  const rel = yield* plageEtapes(slopesEtapes(elev, b, n, cell, ny), 0, 0.3);
- const fx = yield* plageEtapes(extractFactsEtapes(els, b, n, cell, rel.el, {ny, S:SF, objets:true}), 0.3, 0.9);
+ const fx = yield* plageEtapes(extractFactsEtapes(els, b, n, cell, rel.el, {ny, S:SF, objets:dims.objets !== false}), 0.3, 0.9);
  const F = yield* barriersEtapes(fx.M, n, fx.W, 0.9, 0.1, ny, SF);
  return Object.assign({n, ny, cell}, rel, fx, {F});
 }

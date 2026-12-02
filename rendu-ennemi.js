@@ -792,7 +792,7 @@ RE.kml = (etat, resultats, opts) => {
  dos.push({nom:"Nos positions", items:(e.nos_positions || []).filter(p => p.lonlat).map(p => it(p.nom || "Nos positions", `Position ${_mg(p.lonlat)}.`, {pt:p.lonlat}, {couleur:RE.AMI}))});
  // rectangle orienté (moteur-terrain.js) : produits calculés (axes, isochrones, regroupements, zones à survoler…) coupés au rectangle ;
  // les positions saisies (unités, contacts, nos positions) restent telles quelles. Zone sans orientation : rien ne change.
- const SAISIES = ["Unités ennemies", "Contacts", "Nos positions"], dz = g && g.cadre && typeof couperDossiersZone === "function"
+ const SAISIES = ["Unités ennemies", "Contacts", "Nos positions"], dz = g && (g.cadre || g.raccord) && typeof couperDossiersZone === "function"
   ? dos.map(d => SAISIES.includes(d.nom) ? d : couperDossiersZone([d], g)[0]) : dos;
  return (o.format === "nvg" ? CG.nvg : CG.kml)(o.titre || e.nom || "Ennemi", dz, o.note || "Outil Ennemi GTIA, démonstrateur, doctrine fictive. Positions en MGRS dans les descriptions.");
 };

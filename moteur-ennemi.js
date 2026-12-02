@@ -157,6 +157,8 @@ ME.empreinteTerrain = src => {
  const r6 = v => Math.round(v*1e6)/1e6;
  // rectangle orienté (moteur-terrain.js, faits.cadre_oriente) : orientation ajoutée seulement si elle existe (empreinte d'une zone non orientée inchangée)
  const cad = doc ? src.faits.cadre_oriente : src.cadre, x = cad && isFinite(+cad.orientation_deg) ? [["orientation", +cad.orientation_deg, +cad.front_m, +cad.profondeur_m]] : [];
+ // zone raccordée (faits.raccord) : identifiants des zones sources ajoutés seulement si elle l'est (empreinte des autres zones inchangée)
+ const rac = doc ? src.faits.raccord : src.raccord; if (rac && Array.isArray(rac.sources)) x.push(["raccord", ...rac.sources.map(s => String(s.id))]);
  return "e" + _fnv(JSON.stringify([[r6(b.w), r6(b.s), r6(b.e), r6(b.n)], n, cell, par, coup, eau, ...x]));
 };
 ME.referenceTerrain = () => Object.assign({id:G.id, nom:G.nom, date:G.date, empreinte:ME.empreinteTerrain(G),

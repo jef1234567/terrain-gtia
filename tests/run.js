@@ -1351,9 +1351,101 @@ test("rectangle orienté : poignée, emprise annoncée, analyse Division orient�
  await p.mouse.click(...await pxZ(p, 0.5, 0.5)); await p.keyboard.press("Escape"); await calmeR(p);
  const r1 = await p.evaluate(() => { const R = RESEAU, N = Z.n*Z.ny; let dehors = 0; if (R && R.cnt) for (let c = 0; c < N; c++) if (R.cnt[c] && !Z.zone[c]) dehors++;
   return {nb:postes().length, dehors, vu:R && R.vuKm2, zk:R && R.zoneKm2, nz:Z.zone.reduce((s, v) => s + v, 0)*Z.cell*Z.cell/1e6}; });
- T.ok(r1.nb === 1 && r1.vu > 0 && r1.dehors === 0 && Math.abs(r1.zk - r1.nz) < 1e-6 && Math.abs(r1.zk - 4800) < 50, `Radars : radar au centre, ${Math.round(r1.vu)} km² vus, rien hors zone, surface de référence = zone (${Math.round(r1.zk)} km²)`);
+ T.ok(r1.nb === 1 && r1.vu > 1 && r1.dehors === 0 && Math.abs(r1.zk - r1.nz) < 1e-6 && Math.abs(r1.zk - 4800) < 50, `Radars : radar au centre, ${Math.round(r1.vu)} km² vus, rien hors zone, surface de référence = zone (${Math.round(r1.zk)} km²)`);
  await p.click(".tabs button[data-tab=res]"); await p.waitForTimeout(300); try { await p.evaluate(() => closePopup()); } catch(e) {}
  await p.screenshot({path:path.join(OUT, "oriente-4-radars.png")});
+ T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
+
+/* ---------- zones voisines raccordées (02/12/2026) : deux zones GTIA voisines analysées (serveurs simulés), coupure dans la seconde,
+   sélection des deux zones, refus d'un raccord avec la démonstration Division, raccord, analyse d'un bloc, itinéraire A (zone 1) → B (zone 2),
+   ouverture dans les outils Ennemi (axe de part en part) et Radars (PC 1600 × 900). ---------- */
+test("zones raccordées : deux zones GTIA voisines, refus, raccord, itinéraire traversant, Ennemi et Radars (PC)", async T => {
+ const {osmSynthetique, decouper, lireRequete} = require("./donnees.js");
+ const c1 = {lng:0.30, lat:47.26}, kx = 111320*Math.cos(47.26*Math.PI/180), c2 = {lng:c1.lng + 9000/kx, lat:c1.lat + 4000/110574};   // zone 2 : 9 km à l'est (1 km de chevauchement), 4 km au nord
+ const bU = {w:c1.lng - 5000/kx, e:c2.lng + 5000/kx, s:c1.lat - 5000/110574, n:c2.lat + 5000/110574};
+ const els = osmSynthetique(bU, {cote:false, ile:false, densite:0.4}), bbx = [];
+ const ctx = await contexte(T, false, {viewport:{width:1600, height:900}});
+ await H.brancherRelief(ctx, H.reliefSynthetique({lon0:0.38, lat0:47.29, pic:300, sigmaKm:5}));
+ await ctx.route(/dresel\.systems|overpass-api\.de|private\.coffee|kumi\.systems/, r => { const rq = lireRequete(r.request().postData()), [s, w, n, e] = rq.bbox || [0, 0, 0, 0], sel = decouper(els, s, w, n, e);
+  if (!/out count/.test(rq.q)) bbx.push(rq.bbox);
+  r.fulfill({status:200, contentType:"application/json", body:JSON.stringify(/out count/.test(rq.q) ? {elements:[{type:"count", id:0, tags:{total:String(sel.length)}}]} : {elements:sel})}); });
+ const p = await page(ctx, T); await p.goto(T.base + "index.html"); await prets(p); await p.waitForTimeout(400);
+ const fin = () => p.waitForFunction(() => !ABORT && !BUSY && /Terminé et enregistré|Échec|arrêtée|impossible/.test(document.getElementById("status").textContent), null, {timeout:400000}).then(() => p.textContent("#status"));
+ await p.click(".ptabs button[data-k=zone]").catch(() => {});
+ // 1. deux zones GTIA de 10 km, maille 100 m
+ const ids = [];
+ for (const c of [c1, c2]) {
+  await p.evaluate(([lon, lat]) => map.jumpTo({center:[lon, lat], zoom:10}), [c.lng, c.lat]); await p.selectOption("#size", "10"); await p.waitForTimeout(200);
+  await p.click("#go"); const st = await fin(); T.ok(/Terminé et enregistré/.test(st), "zone GTIA analysée (" + st.slice(0, 90) + ")");
+  ids.push(await p.evaluate(() => G.id)); }
+ // coupure d'un pont de la zone 2 (le plus à l'est, hors de la zone 1), enregistrée avec la zone
+ const pont = await p.evaluate(e1 => { const i = G.feats.map((f, i) => [f, i]).filter(([f]) => f.type === "pont" && f.lon > e1).sort((a, b) => b[0].lon - a[0].lon)[0]; if (!i) return null; couper(i[1], "detruit"); return {id:i[0].id, lon:i[0].lon, lat:i[0].lat}; }, c1.lng + 5200/kx);
+ await p.waitForFunction(() => !BUSY, null, T_MAP); await p.waitForTimeout(1500); await p.evaluate(() => sauverNom()); await p.waitForTimeout(500);
+ T.ok(pont && await p.evaluate(id => idbDo("readonly", s => s.get(id)).then(z => z.coupures.length === 1), ids[1]), "pont de la zone 2 détruit et enregistré avec la zone (" + (pont && pont.id) + ")");
+ // 2. refus : zone GTIA et démonstration Division cochées ensemble
+ await p.click("#demoDivBtn"); await p.waitForFunction(() => G && G.echelon === "DIV" && G.div && !BUSY, null, {timeout:120000}); await p.waitForTimeout(500);
+ const idDiv = await p.evaluate(() => G.id);
+ await p.check(`.raccChk[data-id="${ids[0]}"]`); await p.check(`.raccChk[data-id="${idDiv}"]`); await p.waitForTimeout(200);
+ const ref = await p.evaluate(() => ({t:$("raccInfo").textContent, dis:$("raccGo").disabled}));
+ T.ok(/Raccord impossible/.test(ref.t) && /Échelons différents/.test(ref.t) && ref.dis, "zone GTIA + démonstration Division : raccord refusé, motif affiché (« " + ref.t.slice(0, 110) + "… »), bouton inactif");
+ await p.uncheck(`.raccChk[data-id="${idDiv}"]`); await p.check(`.raccChk[data-id="${ids[1]}"]`); await p.waitForTimeout(200);
+ await p.evaluate(([lon, lat]) => map.jumpTo({center:[lon, lat], zoom:10.3}), [(bU.w + bU.e)/2, (bU.s + bU.n)/2]); await p.waitForTimeout(400);
+ const ok1 = await p.evaluate(() => ({t:$("raccInfo").textContent, dis:$("raccGo").disabled, prev:map.getSource("racc")._data.features.length, rend:map.queryRenderedFeatures({layers:["racc"]}).length}));
+ T.ok(!ok1.dis && /2 zones GTIA, maille 100 m/.test(ok1.t) && /19(,1)? × 14(,1)? km = 26\d km²/.test(ok1.t.replace(/[  ]/g, " ")) && /fois la réunion des zones/.test(ok1.t) && /1 coupure/.test(ok1.t),
+  "deux zones voisines cochées : emprise (19 × 14 km = 266 km²) et facteur annoncés, 1 coupure à reprendre (« " + ok1.t.slice(0, 160) + "… »)");
+ T.ok(ok1.prev === 1 && ok1.rend > 0, "contour de la réunion dessiné sur la carte avant le raccord");
+ await p.screenshot({path:path.join(OUT, "raccord-1-selection.png")});
+ // 3. raccord : nouvelle zone analysée d'un bloc ; zones sources intactes
+ const avant = await p.evaluate(() => idbDo("readonly", s => s.getAll()).then(a => a.length)); bbx.length = 0;
+ await p.click("#raccGo"); const st = await fin();
+ T.ok(/Terminé et enregistré/.test(st) && /zone raccordée de 2 zones/.test(st) && /1 coupure\(s\)/.test(st) && !/sans ouvrage correspondant/.test(st), "zone raccordée analysée, coupure reprise (« " + st.slice(0, 200) + " »)");
+ const a = await p.evaluate(() => { const N = G.n*G.ny, Z = G.masque; let nz = 0, hz = 0; for (let c = 0; c < N; c++) { if (Z[c]) nz++; else if (G.cls.roue[c] === HORS_ZONE && G.v.roue[c] === 0) hz++; }
+  return {r:!!G.raccord, src:G.raccord.sources.map(s => s.id), n:G.n, ny:G.ny, N, nz, hz, b:G.b, id:G.id, coupe:G.coupures.map(x => [x.ouvrage, x.i >= 0 && G.coupe[x.i]]), voile:map.getSource("horszone")._data.features.length, nom:G.nom}; });
+ T.ok(a.r && a.src.join() === ids.join() && [190, 191].includes(a.n) && [140, 141].includes(a.ny) && a.hz === a.N - a.nz && Math.abs(a.nz/100 - 194) < 2, `zone raccordée : ${a.n} × ${a.ny} mailles, ${a.nz/100} km² dans la réunion (2 × 100 − 6 km² de chevauchement), le reste HORS_ZONE`);
+ T.ok(a.coupe.length === 1 && a.coupe[0][1] === 1, "pont détruit de la zone 2 coupé dans la zone raccordée (" + JSON.stringify(a.coupe) + ")");
+ const cou = bbx.reduce((u, q) => ({s:Math.min(u.s, q[0]), w:Math.min(u.w, q[1]), n:Math.max(u.n, q[2]), e:Math.max(u.e, q[3])}), {s:90, w:180, n:-90, e:-180});
+ T.ok(cou.s <= a.b.s && cou.n >= a.b.n && cou.w <= a.b.w && cou.e >= a.b.e, `OpenStreetMap redemandé sur toute l'emprise de la réunion (${bbx.length} tuiles)`);
+ T.ok(a.voile === 1 && /Raccord « .+ » \+ « .+ »/.test(a.nom), `voile « hors zone » affiché ; nom automatique « ${a.nom} »`);
+ const lz = await p.evaluate(() => idbDo("readonly", s => s.getAll()).then(all => ({n:all.length, src:all.filter(z => !z.faits.raccord).map(z => z.id), txt:$("zlist").textContent})));
+ T.ok(lz.n === avant + 1 && ids.every(id => lz.src.includes(id)) && /raccordée \(2 zones\)/.test(lz.txt), "nouvelle zone enregistrée, zones sources intactes, liste « raccordée (2 zones) »");
+ // 4. itinéraire A (zone 1) → B (zone 2) : outil « Couloir A→B »
+ await p.click(".ptabs button[data-k=outil]").catch(() => {});
+ await p.evaluate(() => document.querySelector('.tool[data-tool="couloir"]').click());
+ const xy = ll => p.evaluate(ll => { const q = map.project(ll), m = map.getContainer().getBoundingClientRect(); return [q.x + m.left, q.y + m.top]; }, ll);
+ const A = [c1.lng - 3000/kx, c1.lat - 2500/110574], B = [c2.lng + 3000/kx, c2.lat + 2500/110574];
+ await p.evaluate(() => map.fitBounds([[G.b.w, G.b.s], [G.b.e, G.b.n]], {padding:{left:420, right:40, top:80, bottom:60}, duration:0})); await p.waitForTimeout(300);
+ await p.mouse.click(...await xy(A)); await p.waitForTimeout(300); await p.mouse.click(...await xy(B));
+ await p.waitForFunction(() => G.cl.length === 1 && !BUSY, null, T_MAP); await p.waitForTimeout(400);
+ const it = await p.evaluate(([e1, w2]) => { const cl = G.cl[0], N = G.n*G.ny, Z = G.masque, LL = []; let dehors = 0; if (!cl.ok) return {ok:false};
+  for (let c = 0; c < N; c++) if (cl.m[c]) { if (!Z[c]) dehors++; LL.push(cellLL(c)); }
+  return {ok:true, best:cl.best, cnt:cl.cnt, dehors, z1:LL.filter(q => q[0] < w2).length, z2:LL.filter(q => q[0] > e1).length, info:$("toolInfo").textContent}; }, [c1.lng + 5000/kx, c2.lng - 5000/kx]);
+ T.ok(it.ok && it.dehors === 0 && it.z1 > 20 && it.z2 > 20, `couloir A (zone 1) → B (zone 2) : meilleur temps ${it.best && (it.best*60).toFixed(0)} min, ${it.cnt} mailles, ${it.z1} dans la zone 1 seule et ${it.z2} dans la zone 2 seule, aucune hors de la réunion`);
+ await p.screenshot({path:path.join(OUT, "raccord-2-zone.png")});
+ // 5. outil Ennemi : la zone raccordée s'ouvre, contour de la réunion et voile, axe de A à B de part en part
+ await p.goto(T.base + "ennemi.html?mode=planification&zone=" + a.id); await prets(p);
+ await p.waitForFunction(id => typeof G !== "undefined" && G && G.id === id && calmeEnnemi(), a.id, {timeout:120000}); await calme(p);
+ const e = await p.evaluate(() => ({r:!!G.raccord, voile:map.getSource("horszone")._data.features.length, frame:map.getSource("frame")._data.features.length, hors:cellAt({lng:G.b.w + 1e-4, lat:G.b.n - 1e-4}), coupe:G.coupe.reduce((s, v) => s + v, 0)}));
+ T.ok(e.r && e.voile === 1 && e.frame === 1 && e.hors === -1 && e.coupe === 1, "Ennemi : zone raccordée ouverte, contour de la réunion et voile, coin vide = hors terrain, pont détruit repris");
+ await p.click('#tools button[data-t=dep]'); await p.mouse.click(...await xy(A));
+ await p.click('#tools button[data-t=obj]'); await p.mouse.click(...await xy(B)); await calme(p);
+ const ax = await p.evaluate(([e1, w2]) => { const r = RP.unites[curU().id]; if (!r || !r.axes.length) return null; const Z = G.masque;
+  return r.axes.map(x => ({z1:x.coords.some(q => q[0] < w2), z2:x.coords.some(q => q[0] > e1), dans:x.coords.every(q => { const c = cellAt({lng:q[0], lat:q[1]}); return c >= 0 || dansZoneLL(G, q[0], q[1]); })})); }, [c1.lng + 5000/kx, c2.lng - 5000/kx]);
+ T.ok(ax && ax.length >= 1 && ax.every(x => x.z1 && x.z2 && x.dans), `Ennemi : ${ax ? ax.length : 0} axe(s) de la zone 1 à la zone 2, dans la réunion`);
+ await p.screenshot({path:path.join(OUT, "raccord-3-ennemi.png")});
+ // 6. outil Radars : la zone raccordée s'ouvre, contour et voile
+ await p.goto(T.base + "radars.html?zone=" + a.id); await prets(p);
+ await p.waitForFunction(id => typeof Z !== "undefined" && Z && Z.kind === "terrain" && G && G.id === id, a.id, {timeout:120000}); await calmeR(p);
+ const r0 = await p.evaluate(() => ({zone:!!Z.zone, rac:!!Z.raccord, voile:map.getSource("horszone")._data.features.length, frame:map.getSource("frame")._data.features.length}));
+ T.ok(r0.zone && r0.rac && r0.voile === 1 && r0.frame === 1, "Radars : zone raccordée ouverte, contour de la réunion et voile « hors zone »");
+ await p.click(".tabs button[data-tab=reseau]"); await p.selectOption("#poseSel", "murin");
+ // emplacement dégagé (ni forêt, ni bâti, ni eau) le plus proche du milieu de la jonction
+ const site = await p.evaluate(ll => { const n = Z.n, ny = Z.ny, b = Z.b; let best = null, bd = Infinity;
+  for (let c = 0; c < n*ny; c++) { if (!Z.ok(c) || Z.couv[c]) continue; const q = [b.w + (c % n + 0.5)/n*(b.e - b.w), b.n - (((c/n) | 0) + 0.5)/ny*(b.n - b.s)], d = Math.hypot(q[0] - ll[0], (q[1] - ll[1])*1.5);
+   if (d < bd) { bd = d; best = q; } } return best; }, [(c1.lng + c2.lng)/2, (c1.lat + c2.lat)/2]);
+ await p.mouse.click(...await xy(site)); await p.keyboard.press("Escape"); await calmeR(p);
+ const r1 = await p.evaluate(() => { const R = RESEAU, N = Z.n*Z.ny; let dehors = 0; if (R && R.cnt) for (let c = 0; c < N; c++) if (R.cnt[c] && !Z.zone[c]) dehors++; return {nb:postes().length, dehors, zk:R && R.zoneKm2, vu:R && R.vuKm2}; });
+ T.ok(r1.nb === 1 && r1.vu > 1 && r1.dehors === 0 && Math.abs(r1.zk - a.nz/100) < 1e-6, `Radars : radar sur la jonction, ${r1.vu} km² vus, rien hors de la réunion, surface de référence ${r1.zk} km²`);
+ await p.screenshot({path:path.join(OUT, "raccord-4-radars.png")});
  T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
 
 /* ---------- lancement ---------- */

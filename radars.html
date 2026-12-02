@@ -843,8 +843,8 @@ const mk = (ll, cls, txt, title, onclick, drag) => { const el = document.createE
 function renderAll(){
  if (!mapReady) return; markers.forEach(m => m.remove()); markers = [];
  if (!Z) { ["frame", "ring", "ringP", "itin", "itinVu", "traj"].forEach(s => map.getSource(s).setData(FC([]))); CG.voileZone(map, null); visibility(); return; }
- map.getSource("frame").setData(lineFeat(Z.cadre ? anneauZone(Z) : ring(Z.b)));   // rectangle orienté (zone de l'outil Terrain) : cadre tourné
- CG.voileZone(map, Z.cadre ? Z : null, map.getLayer("ring") ? "ring" : undefined);   // hors zone voilé (sous les cercles, itinéraires et trajectoires)
+ map.getSource("frame").setData(Z.raccord ? FC(contoursZone(Z).map(lineFeat)) : lineFeat(Z.cadre ? anneauZone(Z) : ring(Z.b)));   // rectangle orienté (zone de l'outil Terrain) : cadre tourné ; zone raccordée : contour de la réunion
+ CG.voileZone(map, zoneDecoupee(Z) ? Z : null, map.getLayer("ring") ? "ring" : undefined);   // hors zone voilé (sous les cercles, itinéraires et trajectoires)
  const R = RESEAU, n = Z.n, ny = nyDe(Z), N = n*ny;
  const vueRch = ST.vue.startsWith("top:") || ST.vue === "plan";
  peindre("heat", im => { if (!vueRch || !RCH || RCH.key !== Z.key || !RCH.gainKm2) return; let mx = 0; for (const v of RCH.gainKm2) if (v > mx) mx = v; if (!mx) return; const h = RCH.sp;

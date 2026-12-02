@@ -336,6 +336,11 @@ body.sheet{--sh:40vh}
  </div>
  <div class="small" style="margin:4px 0">Ou : <a href="#" id="demoDivBtn" title="Zone Division synthétique de 120 × 40 km, maille de 500 m (terrain-div-demo.json) : les objets ne correspondent pas au fond de carte">la démonstration Division (120 × 40 km, synthétique)</a>.</div>
  <div id="zlist" class="small">Aucune zone enregistrée dans ce navigateur.</div>
+ <div id="raccBox" class="small" style="margin:8px 0;padding:7px 9px;border:1px dashed var(--bord);border-radius:var(--rayon)">
+  <b>Zones voisines raccordées</b> : cochez « raccorder » sur deux zones ou plus du même échelon et de la même maille, accolées ou se chevauchant. Une <b>nouvelle zone</b> est analysée d'un bloc sur l'emprise de leur réunion (relief et OpenStreetMap retéléchargés) : mobilité et itinéraires passent d'une zone à l'autre ; hors de la réunion, rien n'est calculé. Les zones cochées restent intactes.
+  <div id="raccInfo" style="margin:4px 0">Aucune zone cochée.</div>
+  <div class="row" style="margin:0"><button class="sec" id="raccGo" disabled>Raccorder les zones cochées</button></div>
+ </div>
 
  <details style="margin-top:10px"><summary><b>Modèle et paramètres (JSON)</b></summary>
   <div class="small" style="margin:6px 0">
@@ -495,6 +500,9 @@ CG.quandPret(map, () => {   // et non map.on("load") : voir commun.js
  map.addLayer({id:"frame", type:"line", source:"frame", filter:["!=", ["get", "k"], "emprise"], paint:{"line-color":"#b3261e","line-width":2,"line-dasharray":[3,2]}});
  // emprise englobante téléchargée (cadre orienté seulement) : pointillé fin ; couche à part, le pointillé ne pouvant dépendre des données
  map.addLayer({id:"frame-e", type:"line", source:"frame", filter:["==", ["get", "k"], "emprise"], paint:{"line-color":"#b3261e","line-width":1.2,"line-opacity":0.8,"line-dasharray":[1,3]}});
+ // zones voisines raccordées : contour de la réunion des zones cochées (aperçu avant le raccord)
+ map.addSource("racc", {type:"geojson", data:FC([])});
+ map.addLayer({id:"racc", type:"line", source:"racc", paint:{"line-color":"#6a1b9a","line-width":2.5,"line-dasharray":[2,1.5]}});
  map.addSource("roads", {type:"geojson", data:FC([])});
  const W1 = ["match",["get","c"],0,2.6,1,2,2,1.3,0.8], CW1 = ["match",["get","c"],0,4.6,1,3.8,2,2.8,2];
  const zx = e => ["interpolate",["linear"],["zoom"],11,e,16,["*",2.2,e]];   // routes plus larges en zoomant (trait fin au zoom 15 auparavant)
@@ -541,7 +549,7 @@ CG.quandPret(map, () => {   // et non map.on("load") : voir commun.js
  map.addLayer({id:"ab", type:"circle", source:"ab", paint:{"circle-radius":7,"circle-color":"#6a1b9a","circle-stroke-color":"#fff","circle-stroke-width":2}});
  for (const l of ["feats","cuts","hp"]) { map.on("mouseenter", l, () => map.getCanvas().style.cursor = "pointer"); map.on("mouseleave", l, () => map.getCanvas().style.cursor = ""); }
  mapReady = true;
- updateFrame();
+ updateFrame(); majRaccord();
  if (G) renderAll();
 });
 // échelon choisi (GTIA ou DIV) : il fixe la zone et la maille (socle Division, moteur-terrain.js : ECHELONS)
@@ -978,7 +986,7 @@ function secteur(lon, lat){
  return "secteur " + ["N","NE","E","SE","S","SO","O","NO"][Math.round(a/45) % 8];
 }
 function stats(){
- const N = G.n*G.n, L = G.L, st = {eau:0, qpo:{}, arm:{}, vue:0, rui:0, aut:0, fer:0, haie:0}, Z = G.masque;   // rectangle orienté : mailles hors zone non comptées
+ const N = G.n*(G.ny || G.n), L = G.L, st = {eau:0, qpo:{}, arm:{}, vue:0, rui:0, aut:0, fer:0, haie:0}, Z = G.masque;   // rectangle orienté : mailles hors zone non comptées
  for (let c = 0; c < N; c++) {
   if (Z && !Z[c]) continue;
   if (G.cls.chenille[c] === 0) st.eau++;
@@ -998,6 +1006,7 @@ function fiche(){
  const hpTxt = (h, i) => `PH${i+1} ${Math.round(h.el)} m (${secteur(...cellLL(h.c))}, ${CG.mgrs(...cellLL(h.c), 4)}), domine de ${Math.round(h.prom)} m, voit ${num(h.pct)} % de la zone`;
  T.push(`FICHE TERRAIN (OAKOC) – ${G.nom}`);
  T.push(G.cadre ? `Zone de ${num(G.cadre.front_m/1000)} × ${num(G.cadre.profondeur_m/1000)} km ORIENTÉE (côté face à l'azimut ${numDeg(G.cadre.orientation_deg)}°) centrée sur ${CG.mgrs(lon, lat)} ; maille ${G.cell} m ; calcul sur l'emprise nord-sud de ${num(G.n*G.cell/1000)} × ${num(G.n*G.cell/1000)} km, mailles hors du rectangle masquées. Analyse du ${G.date}.`
+  : G.raccord ? `Zone RACCORDÉE de ${G.raccord.sources.length} zones voisines (${G.raccord.sources.map(s => "« " + s.nom + " »").join(", ")}), calculée d'un bloc sur l'emprise nord-sud de ${num(G.n*G.cell/1000)} × ${num((G.ny || G.n)*G.cell/1000)} km centrée sur ${CG.mgrs(lon, lat)} ; maille ${G.cell} m ; mailles hors de la réunion des zones masquées (${num(N*G.cell*G.cell/1e6)} km² dans la zone). Analyse du ${G.date}.`
   : `Zone de ${num(G.n*G.cell/1000)} × ${num(G.n*G.cell/1000)} km centrée sur ${CG.mgrs(lon, lat)} ; maille ${G.cell} m. Analyse du ${G.date}.`);
  T.push(`Sources : OpenStreetMap, relief Terrarium (~30 m). État du sol retenu : ${P.sol_humide ? "HUMIDE" : "sec"}.`);
  T.push(`Seuils fictifs ou de seconde main (voir « _sources » dans les paramètres) : ordres de grandeur, à valider par l'analyste. Les lignes « À compléter » relèvent de son jugement.`);
@@ -1079,7 +1088,9 @@ function exporterCalques(fmt){
  const no = new Uint8Array(n*ny); for (let c = 0; c < n*ny; c++) no[c] = G.cls[cls][c] === 1;
  const D = [
   {nom:"Cadre de la zone", items:[it(G.nom, G.cadre ? `Rectangle orienté de ${num(G.cadre.front_m/1000)} × ${num(G.cadre.profondeur_m/1000)} km, front face à l'azimut ${numDeg(G.cadre.orientation_deg)}°, maille ${G.cell} m, analyse du ${G.date}`
-   : `Zone de ${num(n*G.cell/1000)}${ny !== n ? " × " + num(ny*G.cell/1000) : ""} km, maille ${G.cell} m, analyse du ${G.date}`, {ligne:anneauZone(G)}, "#2b5fd9", 0, 3)]},
+   : G.raccord ? `Zone raccordée de ${G.raccord.sources.length} zones voisines (${G.raccord.sources.map(s => s.nom).join(", ")}), maille ${G.cell} m, analyse du ${G.date}`
+   : `Zone de ${num(n*G.cell/1000)}${ny !== n ? " × " + num(ny*G.cell/1000) : ""} km, maille ${G.cell} m, analyse du ${G.date}`, {ligne:anneauZone(G)}, "#2b5fd9", 0, 3),
+   ...(G.raccord ? contoursZone(G).slice(1).map((r, i) => it(G.nom + " (contour " + (i + 2) + ")", "Autre contour de la zone raccordée", {ligne:r}, "#2b5fd9", 0, 3)) : [])]},
   {nom:"Points de franchissement", ouvert:true, items:G.feats.map((f, i) => { const j = G.coupeIdx[i], et = j >= 0 ? ETAT_LBL[G.coupures[j].etat] : "intact", g = armes().filter(k => f.g[k] != null);
    return it(typeLabel(f) + (f.nm ? " – " + f.nm : "") + (j >= 0 ? " (" + et.toLowerCase() + ")" : ""), `${CG.mgrs(f.lon, f.lat)}\nÉtat : ${et}` + (g.length ? `\nGoulet unique pour : ${g.map(k => ARM_LBL[k].toLowerCase() + " (isole " + Math.round(f.g[k]) + " %)").join(", ")}` : ""), {pt:[f.lon, f.lat]}, j >= 0 ? "#111111" : g.length ? "#d50000" : PT[f.type].c); })},
   {nom:"Points hauts", items:G.hp.map((h, i) => it("PH" + (i + 1) + " " + Math.round(h.el) + " m", `${CG.mgrs(...cellLL(h.c))}\nDomine ses environs de ${Math.round(h.prom)} m, voit ${num(h.pct)} % de la zone`, {pt:cellLL(h.c)}, "#ffffff"))},
@@ -1282,7 +1293,7 @@ function szClick(ll){
  if (!estDiv()) return;
  const cote = +$("szCote").value, z = AD.sousZone(ll, cote, G.b); if (!z) return;
  // rectangle orienté : le centre de la sous-zone doit être dans le rectangle (la sous-zone, carrée et nord-sud, peut en déborder)
- if (G.cadre && !dansCadreOriente(G.cadre, z.centre.lng, z.centre.lat)) { status("Sous-zone hors du rectangle orienté de la zone Division : touchez plus à l'intérieur.", true); return; }
+ if (zoneDecoupee(G) && !dansZoneLL(G, z.centre.lng, z.centre.lat)) { status(`Sous-zone hors ${G.raccord ? "de la zone raccordée" : "du rectangle orienté de la zone Division"} : touchez plus à l'intérieur.`, true); return; }
  SZ = {b:z, c:z.centre, cote}; map.getSource("szf").setData(lineFeat(ring(z))); $("szGo").disabled = false;
  $("toolInfo").textContent = `Sous-zone de ${cote} km centrée sur ${CG.mgrs(z.centre.lng, z.centre.lat)}. « Analyser la sous-zone » lance l'analyse GTIA (maille 100 m, OpenStreetMap complet) ; la zone Division reste enregistrée et accessible par le lien « Revenir à la zone Division ».`;
 }
@@ -1378,16 +1389,51 @@ function majZoneCourante(){
  if (window.NAV && NAV.zone) NAV.zone(G.nom, G.id, G.echelon);   // échelon : l'onglet Implantation est grisé sur une zone Division
  else { try { localStorage.setItem("terrain-gtia-zone-courante", G.id); } catch(e) {} }
 }
+/* ---------- zones voisines raccordées (02/12/2026) : zones cochées dans la liste → contrôle (moteur-terrain.js : analyseRaccord), aperçu du
+   contour de la réunion sur la carte, puis analyse d'une nouvelle zone sur l'emprise de la réunion (analyser, job.raccord) ---------- */
+const RACC = new Set(); let ZALL = [];
+function raccordCoche(){ const docs = [...RACC].map(id => ZALL.find(z => z.id === id)).filter(Boolean); docs.sort((a, b) => (a.t || 0) - (b.t || 0)); return {docs, R:docs.length ? analyseRaccord(docs) : null}; }
+function majRaccord(){
+ for (const id of [...RACC]) if (!ZALL.some(z => z.id === id)) RACC.delete(id);   // zone supprimée entre-temps
+ const {docs, R} = raccordCoche(), info = $("raccInfo"), src = map.getSource && map.getSource("racc");
+ info.classList.remove("err"); $("raccGo").disabled = true;
+ if (src) src.setData(FC(R && R.ok ? R.raccord.contours.map(lineFeat) : []));
+ if (!docs.length) { info.textContent = "Aucune zone cochée."; return; }
+ if (docs.length === 1) { info.textContent = `« ${docs[0].nom} » cochée : cochez au moins une autre zone voisine.`; return; }
+ if (!R.ok) { info.innerHTML = `<span style="color:var(--rouge,#b3261e)"><b>Raccord impossible.</b> ${esc(R.erreur)}</span>`; return; }
+ const sx = R.saisies, nc = sx.coupures.length, ne = sx.saisiesEau.length, z0 = docs[0];
+ const autres = docs.reduce((s, z) => s + (z.couloirs || []).length + (z.obs || []).length + (z.vus || []).length, 0);
+ info.innerHTML = `${docs.length} zones ${R.echelon === "DIV" ? "Division" : "GTIA"}, maille ${R.cell} m (contour en tirets violets sur la carte). Emprise téléchargée et calculée : <b>${R.dim}, ${num(R.facteur, 1)} fois la réunion des zones</b> (${num(R.km2Zone)} km²) ; téléchargement et calcul en proportion.`
+  + ` Saisies reprises : ${nc} coupure(s) d'ouvrage et ${ne} saisie(s) de cours d'eau (rattachées par identifiant, sinon par position).`
+  + (autres ? ` Non repris : ${autres} couloir(s) A→B, point(s) d'observation ou « qui voit » (à reposer).` : "")
+  + ` Paramètres repris de « ${esc(z0.nom)} ».`;
+ $("raccGo").disabled = false;
+}
+$("raccGo").onclick = () => {
+ if (ABORT || occupe()) return;
+ const {docs, R} = raccordCoche();
+ if (!R || !R.ok) { status("Raccord impossible : " + (R ? R.erreur : "cochez au moins deux zones."), true); return; }
+ const {nom} = nomPourAnalyse(), now = Date.now();
+ analyser({raccord:{sources:R.sources}, echelon:R.echelon, cell:R.cell, c:[R.c.lng, R.c.lat], b:R.b, t:now, saisies:R.saisies, parametres:docs[0].parametres || {},
+  nom:nom || ("Raccord " + docs.map(z => "« " + z.nom + " »").join(" + ")).slice(0, 160)});
+};
 async function listZones(){
  if (G) majZoneCourante();   // les autres outils (Ennemi, Radars, Implantation) ouvrent cette zone
  let all; try { all = await idbDo("readonly", s => s.getAll()); } catch(e) { $("zlist").textContent = "Stockage du navigateur indisponible."; return; }
  all.sort((a, b) => (b.t || 0) - (a.t || 0) || String(b.id).localeCompare(String(a.id)));
+ ZALL = all; majRaccord();
  if (!all.length) { $("zlist").textContent = "Aucune zone enregistrée dans ce navigateur."; return; }
  $("zlist").innerHTML = "";
  for (const z of all) {
   const d = document.createElement("div"); d.className = "zone";
   const zi = infoZone(z);
-  d.innerHTML = `<div><b>${esc(z.nom)}</b>${esc(z.date)} · ${zi.echelon === "DIV" ? "Division, " + num(zi.km) + " × " + num(zi.km_y) : num(zi.km)} km${zi.orientation ? ", orientée " + numDeg(zi.orientation) + "°" : ""}, maille ${zi.cell} m${G && G.id === z.id ? " · <i>affichée</i>" : ""}</div>`;
+  const dimTxt = zi.raccord ? `raccordée (${zi.raccord} zones), ${zi.echelon === "DIV" ? "Division, " : ""}emprise ${num(zi.km)} × ${num(zi.km_y)}` : zi.echelon === "DIV" ? "Division, " + num(zi.km) + " × " + num(zi.km_y) : num(zi.km);
+  d.innerHTML = `<div><b>${esc(z.nom)}</b>${esc(z.date)} · ${dimTxt} km${zi.orientation ? ", orientée " + numDeg(zi.orientation) + "°" : ""}, maille ${zi.cell} m${G && G.id === z.id ? " · <i>affichée</i>" : ""}</div>`;
+  // zones voisines raccordées : case « raccorder » (sélection gardée d'un affichage de la liste à l'autre)
+  const lb = document.createElement("label"); lb.className = "raccLbl"; lb.title = "Cocher pour raccorder cette zone à d'autres zones voisines (même échelon, même maille)";
+  lb.innerHTML = `<input type="checkbox" class="raccChk" data-id="${esc(z.id)}"${RACC.has(z.id) ? " checked" : ""}> raccorder`;
+  lb.querySelector("input").onchange = e => { if (e.target.checked) RACC.add(z.id); else RACC.delete(z.id); majRaccord(); };
+  d.appendChild(lb);
   const bt = (t, f) => { const x = document.createElement("button"); x.className = "sec"; x.textContent = t; x.onclick = f; d.appendChild(x); };
   bt("Charger", () => { restore(z, true); setTimeout(listZones, 50); });
   bt("Prépa →", () => { window.open("ennemi.html?mode=planification&zone=" + encodeURIComponent(z.id), "_blank"); });   // outil Ennemi unique, nouvel onglet : l'outil terrain reste ouvert
@@ -1492,7 +1538,7 @@ function majReprise(){
  const p = pendGet(), box = $("resumeBox");
  if (!p || ABORT) { box.style.display = "none"; return; }
  box.style.display = "";
- const taille = (p.echelon === "DIV" ? "Division, 120 × 40 km" : p.size + " km") + (p.orient ? `, front face à ${numDeg(p.orient)}°` : "");
+ const taille = p.raccord ? `zone raccordée de ${p.raccord.sources.length} zones${p.echelon === "DIV" ? ", Division" : ""}` : (p.echelon === "DIV" ? "Division, 120 × 40 km" : p.size + " km") + (p.orient ? `, front face à ${numDeg(p.orient)}°` : "");
  box.innerHTML = `Analyse interrompue : <b>${esc(p.nom || "zone de " + taille)}</b> (${taille}, maille ${p.cell} m, ${new Date(p.t).toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"})}).
   <div class="row"><button class="sec" id="resumeGo">Reprendre</button><button class="sec" id="resumeDrop">Abandonner</button></div>`;
  $("resumeGo").onclick = () => analyser(p);
@@ -1531,11 +1577,14 @@ async function analyser(job){
   // échelon Division (socle du 01/12/2026) : 120 × 40 km, maille 500 m, OpenStreetMap structurant, relief au niveau DZ_DIV, 3 classes
   const div = job.echelon === "DIV", E = div ? ECHELONS.DIV : null;
   // emprise et grille (orientation 0 : celles d'avant, bboxDivision / bboxFrom) ; rectangle orienté : grille nord-sud sur l'emprise englobante
-  const cell = job.cell, EM = empriseAnalyse({lng:job.c[0], lat:job.c[1]}, div ? "DIV" : "GTIA", job.size, cell, job.orient || 0), n = EM.n, ny = EM.ny, b = EM.b, cadre = EM.cadre;
+  // zone raccordée (job.raccord) : grille nord-sud sur l'emprise englobante de la réunion des cadres des zones sources (empriseRaccord)
+  const cell = job.cell, EM = job.raccord ? empriseRaccord(job.raccord.sources, cell) : empriseAnalyse({lng:job.c[0], lat:job.c[1]}, div ? "DIV" : "GTIA", job.size, cell, job.orient || 0);
+  if (!EM) throw new Error("zones sources illisibles");
+  const n = EM.n, ny = EM.ny, b = EM.b, cadre = EM.cadre || null;
   $("orient").value = String(cadre ? cadre.orientation_deg : 0);
   if (Math.abs(map.getCenter().lng - job.c[0]) > 1e-4 || Math.abs(map.getCenter().lat - job.c[1]) > 1e-4) map.jumpTo({center:job.c});
   $("echelon").value = div ? "DIV" : "GTIA"; majEchelon();
-  if (!div) { $("size").value = String(job.size); $("cell").value = String(cell); }
+  if (!div && !job.raccord) { $("size").value = String(job.size); $("cell").value = String(cell); }
   updateFrame();
   pendSet(job);
   status("1/3 Téléchargement du relief…");
@@ -1548,6 +1597,31 @@ async function analyser(job){
   // calcul des faits bruts en séquences qui rendent la main (progression, bouton « Arrêter ») : mêmes résultats que d'un trait
   status(`3/3 Calcul sur ${n*ny} mailles (${els.length} objets OSM)…`);
   const etape = (a, z, titre) => (t, f) => prog(a + (z - a)*f, `Calcul : ${titre} – ${t}… · ${mn()}`);
+  if (job.raccord) {   // zone raccordée : même chemin que la Division (faitsZoneEtapes, nouvelleZone), en GTIA comme en Division
+   const f = await enSequences(faitsZoneEtapes(els, elev, b, {n, ny, cell, S:div ? E.sur_echantillonnage : S, objets:div}), etape(0.85, 0.93, "faits"));
+   prog(0.93, "Calcul : réseau, mobilité, goulets, intervisibilité…"); await pause(30); arretSi();
+   const now = new Date(), nom = job.nom;
+   nouvelleZone(b, f, Object.assign({id:"z" + now.getTime().toString(36), t:now.getTime(), nom, date:now.toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"}), raccord:EM.raccord},
+    div ? {echelon:"DIV", profil_osm:E.profil_osm} : {}));
+   const sx = job.saisies || {};   // saisies des zones sources (fusionSaisies) : rattachées par identifiant, sinon par position
+   G.coupures = (sx.coupures || []).map(x => Object.assign({}, x)); G.saisiesEau = (sx.saisiesEau || []).map(x => Object.assign({}, x));
+   G.journal = (sx.journal || []).concat([{t:now.getTime(), txt:"Zone raccordée créée à partir de " + EM.raccord.sources.map(s => "« " + s.nom + " »").join(", ")}]);
+   P = div ? AD.completer(withDefaultsTerrain(job.parametres || {}, "DIV")) : withDefaultsTerrain(job.parametres || {}, "GTIA");
+   enCours = true;
+   idsCoursEau(G.rivs); buildNetwork(); appliquerSaisiesEau(); await calculer(computeEtapes(), "Calcul"); finirTerrain();
+   if (div) await calculer(AD.analyseEtapes(), "Faits de terrain Division");
+   enCours = false; ptA = null; setAB([]); UNDO.length = 0; majUndo(); majClasses(); renderAll(); majCoupures(); majSaisiesEau(); majParent(); majPanneauDiv(); showParams();
+   $("nom").value = nom; RENOMME = null; $("orient").value = "0";
+   cadrerZone();
+   prog(0.99, "Enregistrement dans le navigateur…");
+   await idbDo("readwrite", s => s.put(record())).catch(e => { console.error(e); status("Sauvegarde dans le navigateur impossible : " + e.message, true); });
+   pendSet(null); osmPurge(keys).catch(e => console.warn(e));
+   RACC.clear(); listZones();
+   const pc = G.coupures.filter(x => x.i < 0).length, pe = G.saisiesEau.filter(x => x.i < 0).length, fm = CG.fondPourZone(G.b, $("base"));
+   status(`${fm ? fm + " " : ""}Terminé et enregistré en ${mn()} : zone raccordée de ${EM.raccord.sources.length} zones, ${els.length} objets OSM${cached ? ` (${cached} tuile(s) reprise(s) du cache)` : ""}, ${G.R.lon.length} nœuds routiers, ${G.feats.length} points de franchissement, ${n}×${ny} mailles de ${cell} m (${num(nbZone()*cell*cell/1e6)} km² dans la zone)`
+    + `. Reprises : ${G.coupures.length} coupure(s)${pc ? ` dont ${pc} sans ouvrage correspondant` : ""}, ${G.saisiesEau.length} saisie(s) de cours d'eau${pe ? ` dont ${pe} sans tronçon correspondant` : ""}.` + (avert.length ? " Attention : " + avert.join(" ; ") + "." : ""));
+   return;
+  }
   if (div) {   // chemin commun avec la démonstration Division (donnees-osm.js : faitsZoneEtapes ; moteur-terrain.js : nouvelleZone)
    const f = await enSequences(faitsZoneEtapes(els, elev, b, {n, ny, cell, S:E.sur_echantillonnage}), etape(0.85, 0.93, "faits"));
    prog(0.93, "Calcul : réseau, mobilité, goulets, intervisibilité…"); await pause(30); arretSi();

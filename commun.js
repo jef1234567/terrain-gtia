@@ -189,9 +189,9 @@ CG.voileZone = (map, g, avant) => {
   const av = avant && map.getLayer(avant) ? avant : undefined;
   map.addLayer({id:"horszone", type:"fill", source:"horszone", paint:{"fill-color":"#4a4f57", "fill-opacity":0.55}}, av);
   map.addLayer({id:"horszone-l", type:"line", source:"horszone-l", paint:{"line-color":"#1d2430", "line-width":2.5}}, av); }
- const v = g && g.cadre && typeof voileHorsZone === "function" ? voileHorsZone(g) : null;
+ const v = g && (g.cadre || g.raccord) && typeof voileHorsZone === "function" ? voileHorsZone(g) : null;   // rectangle orienté ou zone raccordée
  map.getSource("horszone").setData({type:"FeatureCollection", features:v ? [v] : []});
- map.getSource("horszone-l").setData({type:"FeatureCollection", features:v ? [{type:"Feature", properties:{}, geometry:{type:"LineString", coordinates:anneauZone(g)}}] : []});
+ map.getSource("horszone-l").setData({type:"FeatureCollection", features:v ? (typeof contoursZone === "function" ? contoursZone(g) : [anneauZone(g)]).map(r => ({type:"Feature", properties:{}, geometry:{type:"LineString", coordinates:r}})) : []});
  if (!avant) { map.moveLayer("horszone"); map.moveLayer("horszone-l"); }
  return !!v;
 };

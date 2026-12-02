@@ -225,7 +225,7 @@ MR.grilleTerrain = (g, o) => {
  if (g.echelon === "DIV") Z.echelon = "DIV";
  // rectangle orienté (moteur-terrain.js) : mailles hors zone ni emplacement, ni position de tir, ni comptées (balayage : plancher infini) ;
  // le relief hors zone masque encore les rayons (il existe), mais rien n'y est vu ni compté
- if (g.masque) { const m = g.masque, ok = Z.ok, tir = Z.tir; Z.zone = m; Z.cadre = g.cadre; Z.ok = c => m[c] === 1 && ok(c); Z.tir = c => m[c] === 1 && tir(c); }
+ if (g.masque) { const m = g.masque, ok = Z.ok, tir = Z.tir; Z.zone = m; Z.cadre = g.cadre; if (g.raccord) Z.raccord = g.raccord; Z.ok = c => m[c] === 1 && ok(c); Z.tir = c => m[c] === 1 && tir(c); }
  return Z;
 };
 // dimensions en km d'une grille : {x (front, ouest-est), y (profondeur, nord-sud)}
@@ -598,6 +598,8 @@ MR.empreinteTerrain = src => {
  const r6 = v => Math.round(v*1e6)/1e6;
  // rectangle orienté (moteur-terrain.js, faits.cadre_oriente) : orientation ajoutée seulement si elle existe (empreinte d'une zone non orientée inchangée)
  const cad = doc ? src.faits.cadre_oriente : src.cadre, x = cad && isFinite(+cad.orientation_deg) ? [["orientation", +cad.orientation_deg, +cad.front_m, +cad.profondeur_m]] : [];
+ // zone raccordée (faits.raccord) : identifiants des zones sources ajoutés seulement si elle l'est (empreinte des autres zones inchangée)
+ const rac = doc ? src.faits.raccord : src.raccord; if (rac && Array.isArray(rac.sources)) x.push(["raccord", ...rac.sources.map(s => String(s.id))]);
  return "e" + fnv(JSON.stringify([[r6(b.w), r6(b.s), r6(b.e), r6(b.n)], n, cell, par, coup, eau, ...x]));
 };
 

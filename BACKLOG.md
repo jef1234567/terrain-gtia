@@ -72,6 +72,16 @@ Statuts : `[ ]` à faire · `[x]` fait · `[~]` en cours · `[à valider]`
   Réussite : cadre tourné et voile, chars refusés hors zone, test dans `tests/run.js`.
 - [ ] **Export KML de l'outil Ennemi** : unités, contacts et nos positions saisis ne sont pas coupés au rectangle (choix : ce sont des saisies). À confirmer.
 
+### Zones voisines raccordées (02/12/2026)
+
+- [ ] **Essai réel sur un PC de l'utilisateur** : fait sur données simulées seulement, **non testé sur serveurs réels**. Raccorder deux zones GTIA voisines de 20 km, puis deux zones Division accolées (240 × 40 km = 9 600 km²) : durée, tuiles Overpass refusées ou non, rendu, itinéraire traversant, exports.
+  Réussite : compte rendu avec captures ; plafonds (`RACCORD_MAX_KM2`) confirmés ou ajustés.
+- [ ] **Tuiles hors de la réunion** : comme pour le rectangle orienté, relief et OpenStreetMap sont retéléchargés sur toute l'emprise englobante (deux zones en escalier : coins vides téléchargés), et les tuiles déjà reçues pour les zones sources ne sont pas réutilisées (le cache est vidé après chaque analyse réussie ; les tuiles d'une zone raccordée ne coïncident pas avec celles des sources).
+  Réussite : tuiles entièrement hors de la réunion non demandées (attention au trait de côte et à la mer, calculés depuis les tuiles) ; test Chromium.
+- [ ] **Zones voisines non jointives** : refusées (choix retenu : refus avec l'écart chiffré). Deux zones posées à l'œil ne sont presque jamais exactement accolées : il faut les faire se chevaucher. À reconsidérer si l'usage le demande (tolérance d'écart, ou outil pour accoler une nouvelle zone au bord d'une zone ouverte).
+- [ ] **Saisies non reprises** : couloirs A→B, points d'observation et « qui voit » des zones sources ne passent pas dans la zone raccordée (annoncé dans l'interface). Deux coupures du même ouvrage venues de deux zones : toutes deux gardées, la plus récente s'applique.
+- [ ] **Outil Implantation** : n'ouvre pas les zones raccordées (grille rectangulaire), comme les zones Division.
+
 ## Priorité moyenne
 
 - [x] **Radars : plancher de détection plus lisible** : légende chiffrée en mètres faite (13/11/2026, 7 classes). Reste : courbes de niveau de détection tous les 100 m.
@@ -101,6 +111,7 @@ Statuts : `[ ]` à faire · `[x]` fait · `[~]` en cours · `[à valider]`
 
 ## Fait récemment
 
+- [x] Zones voisines raccordées (02/12/2026) : choix de 2 zones ou plus du même échelon dans « Zones enregistrées », contrôle (échelons, mailles, zones disjointes, contact en un point, emprise plafonnée) et aperçu, nouvelle zone calculée d'un bloc sur l'emprise de la réunion, masque = réunion des cadres, coupures et saisies d'eau reprises, outils Ennemi et Radars ; zones simples identiques octet pour octet. Non testé sur serveurs réels.
 - [x] Rectangle orienté, calcul masqué (02/12/2026) : orientation du cadre (champ et poignée), emprise englobante annoncée, mailles hors zone masquées dans tous les calculs et les rendus, exports KML et NVG coupés, outils Ennemi et Radars masqués ; orientation 0 identique octet pour octet. Non testé sur serveurs réels.
 
 - [x] Outil Terrain Division, faits complémentaires (mission 2, 01/12/2026) : teintes hypsométriques, lignes de crête, dénivelée locale, vues à longue portée réglable, cours d'eau par franchissabilité avec inventaire des ponts / gués / barrages, littoral et zones humides, routes par classe, voies ferrées / gares / triages, nœuds, aérodromes, ports, barrages et zone plus basse que la retenue (approximative), lignes électriques, localités par emprise ; couches à cocher, légende, fiches, KML ; `faits.objets_div` (v4) ; démonstration étendue ; tests Node et scénario PC. Faits seulement, aucune déduction tactique.

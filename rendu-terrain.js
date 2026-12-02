@@ -150,7 +150,7 @@ function majEauV(){   // cours d'eau en vraies lignes : rivières et canaux (lar
  const f = [];
  const b = G.b, dans = p => p[0] >= b.w && p[0] <= b.e && p[1] >= b.s && p[1] <= b.n;
  const ajoute = (g, properties) => {   // seulement les tronçons qui touchent la zone (les tracés OSM débordent du cadre)
-  if (G.cadre) { for (const r of couperLignePoly(g, anneauZone(G))) f.push({type:"Feature", properties, geometry:{type:"LineString", coordinates:r}}); return; }   // rectangle orienté : coupés au rectangle
+  if (zoneDecoupee(G)) { for (const r of couperLigneZone(g, G)) f.push({type:"Feature", properties, geometry:{type:"LineString", coordinates:r}}); return; }   // rectangle orienté, zone raccordée : coupés à la zone
   if (G.echelon === "DIV") { for (const r of AD.couperAuCadre(g, b)) f.push({type:"Feature", properties, geometry:{type:"LineString", coordinates:r}}); return; }   // Division : coupés au bord
   let run = [];
   const fin = () => { if (run.length > 1) f.push({type:"Feature", properties, geometry:{type:"LineString", coordinates:run}}); run = []; };
@@ -413,8 +413,8 @@ function visibility(){
 function renderAll(){
  if (!G || !mapReady) return;
  // rectangle orienté : routes coupées au rectangle (calculé une fois par zone)
- if (G.cadre && !G._roadsZ) { const poly = anneauZone(G); G._roadsZ = FC(G.roadsFC.features.flatMap(f => couperLignePoly(f.geometry.coordinates, poly).map(l => ({type:"Feature", properties:f.properties, geometry:{type:"LineString", coordinates:l}})))); }
- map.getSource("roads").setData(G.cadre ? G._roadsZ : G.roadsFC);
+ if (zoneDecoupee(G) && !G._roadsZ) { G._roadsZ = FC(G.roadsFC.features.flatMap(f => couperLigneZone(f.geometry.coordinates, G).map(l => ({type:"Feature", properties:f.properties, geometry:{type:"LineString", coordinates:l}})))); }
+ map.getSource("roads").setData(zoneDecoupee(G) ? G._roadsZ : G.roadsFC);
  if (typeof CG !== "undefined" && CG.voileZone) CG.voileZone(map, G, "szf");   // voile « hors zone » et contour du rectangle orienté (rien sans orientation)
  renderOv(); updateFeats(); updateObsPts(); visibility();   // fond de mobilité et points tout de suite
  const id = G.id; setTimeout(() => { if (G && G.id === id && !BUSY) { renderObs(); renderCtr(); renderDiv(); visibility(); } }, 0);   // surcouches plus coûteuses juste après
