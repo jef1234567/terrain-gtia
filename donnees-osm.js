@@ -3,8 +3,8 @@
    faits bruts (rastérisation, voies, barrières), masque mer / trait de côte, pentes.
    Script classique chargé avant le script principal d'index.html : même portée globale. */
 /* ---------- relief (tuiles Terrarium) ---------- */
-/* Noms OSM lisibles : français, puis anglais, puis nom international, sinon nom local translittéré (cyrillique → latin, translittération simple). */
-const TRANSLIT = {"а":"a","б":"b","в":"v","г":"g","ґ":"g","д":"d","е":"e","ё":"yo","є":"ye","ж":"zh","з":"z","и":"i","і":"i","ї":"yi","й":"y","к":"k","л":"l","м":"m","н":"n","о":"o","п":"p","р":"r","с":"s","т":"t","у":"u","ф":"f","х":"kh","ц":"ts","ч":"ch","ш":"sh","щ":"shch","ъ":"","ы":"y","ь":"","э":"e","ю":"yu","я":"ya","ў":"u","’":"","ʼ":""};
+/* Noms OSM lisibles : français, puis anglais, puis nom international, sinon nom local translittéré à la française (cyrillique → latin). */
+const TRANSLIT = {"а":"a","б":"b","в":"v","г":"g","ґ":"g","д":"d","е":"e","ё":"io","є":"ie","ж":"j","з":"z","и":"i","і":"i","ї":"ï","й":"ï","к":"k","л":"l","м":"m","н":"n","о":"o","п":"p","р":"r","с":"s","т":"t","у":"ou","ф":"f","х":"kh","ц":"ts","ч":"tch","ш":"ch","щ":"chtch","ъ":"","ы":"y","ь":"","э":"e","ю":"iou","я":"ia","ў":"ou","’":"","ʼ":""};   // translittération à la française (usage courant, simplifiée)
 function translitterer(s){
  return String(s).replace(/[\u0400-\u04FF’ʼ]/g, c => { const lc = c.toLowerCase(), t = TRANSLIT[lc]; if (t === undefined) return c; return c !== lc && t ? t[0].toUpperCase() + t.slice(1) : t; });
 }

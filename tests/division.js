@@ -278,7 +278,7 @@ section("noms OSM lisibles (français, anglais, international, sinon translitté
  ok(n({name:"Таганрог", "name:en":"Taganrog", "name:fr":"Taganrog (FR)"}) === "Taganrog (FR)", "name:fr d'abord");
  ok(n({name:"Таганрог", "name:en":"Taganrog"}) === "Taganrog", "puis name:en");
  ok(n({name:"Ростов", int_name:"Rostov"}) === "Rostov", "puis int_name");
- ok(n({name:"Кальміуське"}) === "Kalmiuske" && n({name:"Щастя"}) === "Shchastya" && n({name:"Жовте озеро"}) === "Zhovte ozero", "sinon translittération (ukrainien, russe), majuscules gardées");
+ ok(n({name:"Кальміуське"}) === "Kalmiouske" && n({name:"Щастя"}) === "Chtchastia" && n({name:"Жовте озеро"}) === "Jovte ozero" && n({name:"Чугуев"}) === "Tchougouev", "sinon translittération à la française (ukrainien, russe), majuscules gardées");
  ok(n({name:"Paris"}) === "Paris" && n({}) === "" && n2({"bridge:name":"Міст"}, "bridge:name") === "Mist", "nom latin inchangé, nom absent vide, autres clés de nom");
 }
 
