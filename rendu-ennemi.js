@@ -788,5 +788,5 @@ RE.kml = (etat, resultats, opts) => {
  dos.push({nom:"Contacts", items:contacts.filter(c => c.lonlat).sort((a, b) => a.h - b.h).map(c => it(`Contact ${isFinite(c.h) ? _hm(c.h) : "?"} – ${nomU(c.unite)}`,
   `${c.elements_vus || "?"} éléments vus à ${isFinite(c.h) ? _hm(c.h) : "?"}.` + (c.note ? " " + c.note + "." : "") + ` Position ${_mg(c.lonlat)}.`, {pt:c.lonlat}, {couleur:RE.couleurUnite(c.unite)}))});
  dos.push({nom:"Nos positions", items:(e.nos_positions || []).filter(p => p.lonlat).map(p => it(p.nom || "Nos positions", `Position ${_mg(p.lonlat)}.`, {pt:p.lonlat}, {couleur:RE.AMI}))});
- return CG.kml(o.titre || e.nom || "Ennemi", dos, o.note || "Outil Ennemi GTIA, démonstrateur, doctrine fictive. Positions en MGRS dans les descriptions.");
+ return (o.format === "nvg" ? CG.nvg : CG.kml)(o.titre || e.nom || "Ennemi", dos, o.note || "Outil Ennemi GTIA, démonstrateur, doctrine fictive. Positions en MGRS dans les descriptions.");
 };

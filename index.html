@@ -321,6 +321,7 @@ body.sheet{--sh:40vh}
  <button class="sec" id="ficheBtn" style="width:100%">Fiche de synthèse (OAKOC)</button>
  <div class="row"><button class="sec" id="imgBtn" title="Carte affichée, symboles, légende, échelle et cartouche">Carte en image (.png)</button><button class="sec" id="prnBtn" title="Ouvre la carte prête à imprimer ; choisir « Enregistrer au format PDF »">Imprimer / PDF</button></div>
  <div class="row"><button class="sec" id="kmlBtn" style="width:100%" title="Google Earth, Géoportail, QGIS">Export KML (ouvrages, points hauts, couloirs, NO-GO de l'arme affichée)</button></div>
+ <div class="row"><button class="sec" id="nvgBtn" style="width:100%" title="NVG 2.0.2 (Holographe, SitaWare) : mêmes calques que l'export KML">Export NVG (Holographe) : mêmes calques que le KML</button></div>
  <div class="kbd"><b>Clavier</b> : <span id="kbdArme">1 à 4</span> arme · Ctrl+Z annuler · Ctrl+Y rétablir · Échap fermer / annuler le point A · Ctrl+F « Aller à »</div>
 
  <h2>Zones enregistrées</h2>
@@ -1034,7 +1035,7 @@ function optsImage(){
 }
 $("imgBtn").onclick = () => { if (!G) return status("Analysez ou chargez d'abord une zone.", true); CG.exporterImage(map, optsImage()).then(() => status("Image enregistrée dans les téléchargements.")); };
 $("prnBtn").onclick = () => { if (!G) return status("Analysez ou chargez d'abord une zone.", true); CG.imprimer(map, optsImage()); };
-$("kmlBtn").onclick = () => {
+function exporterCalques(fmt){
  if (!G) return status("Analysez ou chargez d'abord une zone.", true);
  const n = G.n, ny = G.ny || n, b = G.b, a = ARM_LBL[cls], it = (nom, desc, geo, couleur, remplissage, epaisseur) => Object.assign({nom, desc, couleur, remplissage, epaisseur}, geo);
  const polys = (m, nom, desc, couleur, rempl) => { const r = ny === n ? CG.masquePolys(m, n, b) : AD.polysRect(m, n, ny, b); return r.length ? [it(nom, desc, {polys:r}, couleur, rempl, 0)] : []; };
@@ -1053,9 +1054,11 @@ $("kmlBtn").onclick = () => {
   {nom:motAB("p") + " A→B", items:G.couloirs.flatMap((c, i) => G.cl[i].ok ? polys(G.cl[i].m, `${motAB("s")} ${i + 1} (${ARM_LBL[c.k].toLowerCase()})`, `Meilleur temps ≈ ${fmtT(G.cl[i].best)}`, "#6a1b9a", 0.3) : [])}
  ];
  if (estDiv() && G.div) D.push(...kmlDiv(it, polys));   // faits de terrain Division (seuils de description fictifs)
- CG.telecharger("terrain-" + CG.nomFichier(G.nom) + "-" + cls + ".kml", CG.kml(`${estDiv() ? "Terrain Division" : "Terrain"} – ${G.nom} – ${a}`, D, (estDiv() ? "Outil terrain, échelon Division (faits de terrain seulement)" : "Outil terrain GTIA") + ", démonstrateur, seuils fictifs. Polygones = mailles de " + G.cell + " m regroupées."), "application/vnd.google-earth.kml+xml");
- status("KML enregistré dans les téléchargements (arme " + a.toLowerCase() + ").");
-};
+ CG.telecharger("terrain-" + CG.nomFichier(G.nom) + "-" + cls + "." + fmt, (fmt === "nvg" ? CG.nvg : CG.kml)(`${estDiv() ? "Terrain Division" : "Terrain"} – ${G.nom} – ${a}`, D, (estDiv() ? "Outil terrain, échelon Division (faits de terrain seulement)" : "Outil terrain GTIA") + ", démonstrateur, seuils fictifs. Polygones = mailles de " + G.cell + " m regroupées."), fmt === "nvg" ? "application/xml" : "application/vnd.google-earth.kml+xml");
+ status((fmt === "nvg" ? "NVG" : "KML") + " enregistré dans les téléchargements (arme " + a.toLowerCase() + ").");
+}
+$("kmlBtn").onclick = () => exporterCalques("kml");
+$("nvgBtn").onclick = () => exporterCalques("nvg");
 $("ficheCopy").onclick = async () => {
  try { await navigator.clipboard.writeText($("ficheTxt").value); $("ficheMsg").textContent = "Copié."; }
  catch(e) { $("ficheTxt").select(); document.execCommand("copy"); $("ficheMsg").textContent = "Texte sélectionné et copié."; }
