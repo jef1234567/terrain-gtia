@@ -75,6 +75,17 @@ node tests/run.js "intégration Division"          # parcours PC Terrain → sou
 
 Scénario « intégration Division » (PC, 1600 × 950) : démonstration Division ouverte par le lien de l'outil Terrain, bandeau (« Division », Implantation grisé), sous-zone GTIA de 10 km (Overpass et relief simulés) puis retour, outil Ennemi par le bandeau (deux brigades, couloirs calculés par l'outil Ennemi, titre « Ennemi – Division »), outil Radars par le bandeau (mode Ennemi, deux Kredo-M1, itinéraire roue), outil Implantation par le bandeau (confirmation, sous-zone GTIA ouverte, zones Division écartées), gel maximal à chaque étape < 1 s. Captures `tests/out/integration-div-1-terrain.png`, `-2-sous-zone-gtia.png`, `-3-ennemi.png`, `-4-radars.png`, `-5-implantation.png`.
 
+## Tests du rectangle orienté (02/12/2026)
+
+```
+node tests/oriente.js                       # Node pur (61 vérifications)
+node tests/run.js "rectangle orienté"       # scénario Chromium, PC 1600 × 900 (≈ 30 s)
+```
+
+`tests/oriente.js` : géométrie (coins, emprise englobante, masque, découpe des lignes et des anneaux) ; **non-régression à l'orientation 0** : les deux démonstrations (GTIA et Division) recalculées par le code d'une révision de référence (`REF`, par défaut `34b514d`, lue par git) et par le code courant donnent des documents identiques octet pour octet, la même analyse Division, la même fiche et la même empreinte ; zone synthétique masquée (forêt, colline et pont hors du rectangle : absents des comptes, points hauts et ouvrages ; témoin sans orientation qui les compte) ; démonstration Division tournée à 8° (110 × 20 km) ; aller-retour du document ; empreinte ; axes ennemis et radars (balayage, réseau, candidats) sans aucune maille hors zone.
+
+Scénario Chromium « rectangle orienté » (`tests/run.js`) : poignée tirée à la souris vers 30°, champ « Orientation », emprise annoncée (km², facteur) et cadre effectivement dessiné ; analyse Division orientée sur serveurs simulés (jeu de la démonstration Division) ; mailles hors zone masquées, ouvrages et points hauts dans le rectangle, OpenStreetMap demandé sur toute l'emprise ; KML et NVG téléchargés, tous leurs points dans le rectangle (tolérance 1 m) ; outil Ennemi (cadre tourné, voile, départ hors zone refusé, axes dans la zone) ; outil Radars (cadre, voile, radar hors zone refusé, rien de vu hors zone, surface de référence = zone). Captures `tests/out/oriente-1-cadre.png`, `oriente-2-analyse.png`, `oriente-3-ennemi.png`, `oriente-4-radars.png`.
+
 ## Démonstration Division
 
 `terrain-div-demo.json` (contrat v4, 120 × 40 km, maille 500 m) est fabriqué par `node tests/fabriquer-demo-div.js` dans Chromium, par le chemin réel de l'analyse Division (objets OpenStreetMap synthétiques du profil structurant, relief synthétique, `faitsZoneEtapes`, `nouvelleZone`, `buildNetwork`, `computeEtapes`, `documentTerrain`). `--verifier` vérifie que le fichier est à jour. Contenu : voir `CADRAGE.md`, « Échelon Division ».

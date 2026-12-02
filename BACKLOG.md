@@ -60,6 +60,18 @@ Statuts : `[ ]` à faire · `[x]` fait · `[~]` en cours · `[à valider]`
 - [ ] **Radars en Division : forêts et bâti sous la demi-maille** : une forêt ou un bâti ne masque que s'il couvre au moins la moitié d'une maille de 500 m ; un petit bois ou une lisière ne masquent pas.
   Réussite : décision du propriétaire (garder, ou masque partiel proportionnel à la surface) et test dans `tests/radars-div.js`.
 
+### Rectangle orienté (02/12/2026)
+
+- [ ] **Essai réel d'une zone orientée, sur un PC de l'utilisateur** : fait sur données simulées seulement, **non testé sur serveurs réels**. Analyser une zone Division à 30° puis à 45° (emprise 2,5 puis 2,7 fois le rectangle) : durée, tuiles Overpass refusées ou non, rendu, exports KML et NVG ouverts dans l'outil cible.
+  Réussite : compte rendu avec captures ; si la durée est excessive, réduire l'emprise (tuiles hors du rectangle non demandées) et test dans `tests/oriente.js`.
+- [ ] **Tuiles hors du rectangle** : OpenStreetMap et relief sont téléchargés sur toute l'emprise englobante, même les tuiles entièrement hors du rectangle. Ne pas demander ces tuiles.
+  Réussite : à 45° en Division, nombre de requêtes Overpass réduit, résultats identiques (test Chromium).
+- [ ] **Sous-zone GTIA depuis une zone orientée** : la sous-zone n'hérite pas de l'orientation et son carré peut déborder du rectangle. Décider : orientation héritée, ou carré coupé au rectangle.
+  Réussite : décision de l'utilisateur et test.
+- [ ] **Outil Implantation sur une zone GTIA orientée** : masque appliqué par le moteur, cadre affiché non tourné, non vérifié.
+  Réussite : cadre tourné et voile, chars refusés hors zone, test dans `tests/run.js`.
+- [ ] **Export KML de l'outil Ennemi** : unités, contacts et nos positions saisis ne sont pas coupés au rectangle (choix : ce sont des saisies). À confirmer.
+
 ## Priorité moyenne
 
 - [x] **Radars : plancher de détection plus lisible** : légende chiffrée en mètres faite (13/11/2026, 7 classes). Reste : courbes de niveau de détection tous les 100 m.
@@ -88,6 +100,8 @@ Statuts : `[ ]` à faire · `[x]` fait · `[~]` en cours · `[à valider]`
 - [à valider] **Hébergement** : accès restreint aux outils (aujourd'hui public sur GitHub Pages) si des données sensibles sont saisies.
 
 ## Fait récemment
+
+- [x] Rectangle orienté, calcul masqué (02/12/2026) : orientation du cadre (champ et poignée), emprise englobante annoncée, mailles hors zone masquées dans tous les calculs et les rendus, exports KML et NVG coupés, outils Ennemi et Radars masqués ; orientation 0 identique octet pour octet. Non testé sur serveurs réels.
 
 - [x] Outil Terrain Division, faits complémentaires (mission 2, 01/12/2026) : teintes hypsométriques, lignes de crête, dénivelée locale, vues à longue portée réglable, cours d'eau par franchissabilité avec inventaire des ponts / gués / barrages, littoral et zones humides, routes par classe, voies ferrées / gares / triages, nœuds, aérodromes, ports, barrages et zone plus basse que la retenue (approximative), lignes électriques, localités par emprise ; couches à cocher, légende, fiches, KML ; `faits.objets_div` (v4) ; démonstration étendue ; tests Node et scénario PC. Faits seulement, aucune déduction tactique.
 

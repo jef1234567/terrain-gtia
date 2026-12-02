@@ -1268,6 +1268,94 @@ test("intégration Division : Terrain, sous-zone GTIA, Ennemi, Radars, Implantat
  T.ok(Math.max(...Object.values(gels)) < 1000, "gel de l'interface < 1 s à chaque étape " + JSON.stringify(gels));
  T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
 
+/* ---------- rectangle orienté, calcul masqué (02/12/2026) : poignée de rotation, emprise annoncée, analyse Division orientée, exports coupés,
+   outils Ennemi et Radars (PC 1600 × 900). Overpass et relief simulés : jeu de la démonstration Division (tests/fabriquer-demo-div.js). ---------- */
+test("rectangle orienté : poignée, emprise annoncée, analyse Division orientée, masque, KML et NVG coupés, Ennemi et Radars (PC)", async T => {
+ const D = require("./fabriquer-demo-div.js"), {decouper, lireRequete, reliefCotier} = require("./donnees.js"), c = D.CENTRE;
+ const dLat = 20000/110574, dLon = 60000/(111320*Math.cos(c.lat*Math.PI/180)), b0 = {w:c.lng - dLon, e:c.lng + dLon, s:c.lat - dLat, n:c.lat + dLat};   // = bboxDivision
+ const els = D.osmDemo(b0), bbx = [];
+ const ctx = await contexte(T, false, {viewport:{width:1600, height:900}, acceptDownloads:true});
+ await H.brancherRelief(ctx, reliefCotier(eval(D.RELIEF_SRC)(b0)));
+ await ctx.route(/dresel\.systems|overpass-api\.de|private\.coffee|kumi\.systems/, r => { const rq = lireRequete(r.request().postData()), [s, w, n, e] = rq.bbox || [0, 0, 0, 0], sel = decouper(els, s, w, n, e);
+  if (!/out count/.test(rq.q)) bbx.push(rq.bbox);
+  r.fulfill({status:200, contentType:"application/json", body:JSON.stringify(/out count/.test(rq.q) ? {elements:[{type:"count", id:0, tags:{total:String(sel.length)}}]} : {elements:sel})}); });
+ const p = await page(ctx, T); await p.goto(T.base + "index.html"); await prets(p); await p.waitForTimeout(500);
+ await p.evaluate(([lon, lat]) => map.jumpTo({center:[lon, lat], zoom:7.6}), [c.lng, c.lat]);
+ await p.selectOption("#echelon", "DIV"); await p.waitForTimeout(300);
+ // 1. orientation 0 : cadre d'origine, emprise = rectangle, poignée au nord du cadre
+ const z0 = await p.evaluate(() => ({b:cadreZone(map.getCenter()), info:$("orientInfo").textContent, f:map.getSource("frame")._data, pg:!!document.getElementById("poignee")}));
+ T.ok(Math.abs(z0.b.w - b0.w) < 1e-9 && Math.abs(z0.b.n - b0.n) < 1e-9 && /Orientation 0/.test(z0.info) && z0.pg, "orientation 0 : cadre d'origine (bboxDivision), annoncé comme tel, poignée affichée");
+ // 2. poignée tirée à la souris vers l'azimut 30° : le cadre tourne, l'orientation suit, l'emprise et son facteur sont annoncés
+ const pos = await p.evaluate(() => { const r = document.getElementById("poignee").getBoundingClientRect(); return [r.left + r.width/2, r.top + r.height/2]; });
+ const cible = await p.evaluate(() => { const c = map.getCenter(), a = 30*Math.PI/180, r = 34000, q = map.project([c.lng + r*Math.sin(a)/kxDe(c.lat), c.lat + r*Math.cos(a)/KY_M]), m = map.getContainer().getBoundingClientRect(); return [q.x + m.left, q.y + m.top]; });
+ await p.mouse.move(...pos); await p.mouse.down(); for (let k = 1; k <= 12; k++) await p.mouse.move(pos[0] + (cible[0] - pos[0])*k/12, pos[1] + (cible[1] - pos[1])*k/12); await p.mouse.up(); await p.waitForTimeout(300);
+ const z1 = await p.evaluate(() => ({o:+$("orient").value, info:$("orientInfo").textContent, f:map.getSource("frame")._data.features.length, c:map.getCenter()}));
+ T.ok(Math.abs(z1.o - 30) <= 2 && z1.f === 2 && /fois le rectangle/.test(z1.info) && Math.abs(z1.c.lng - c.lng) < 1e-6, `poignée tirée vers 30° : orientation ${z1.o}°, cadre tourné et emprise téléchargée tracés, carte immobile (« ${z1.info.slice(0, 70)}… »)`);
+ await p.fill("#orient", "30"); await p.waitForTimeout(200);
+ const z2 = await p.evaluate(() => { const E = empriseChoisie(map.getCenter()); return {n:E.n, ny:E.ny, info:$("orientInfo").textContent}; });
+ const t = Math.PI/6, nx = Math.ceil((120*Math.cos(t) + 40*Math.sin(t))*2), ny = Math.ceil((120*Math.sin(t) + 40*Math.cos(t))*2), km2 = nx*ny/4;
+ T.ok(z2.n === nx && z2.ny === ny && z2.info.replace(/[  ]/g, "").includes(String(km2).replace(".", ",") + "km²") && /2,5 fois le rectangle/.test(z2.info) && /30°/.test(z2.info),
+  `orientation saisie 30° : emprise ${nx} × ${ny} mailles, ${km2} km², 2,5 fois le rectangle, annoncée avant l'analyse`);
+ const fr = await p.evaluate(() => [map.queryRenderedFeatures({layers:["frame"]}).length, map.queryRenderedFeatures({layers:["frame-e"]}).length]);
+ T.ok(fr[0] > 0 && fr[1] > 0, "cadre tourné et emprise englobante effectivement dessinés sur la carte");
+ await p.screenshot({path:path.join(OUT, "oriente-1-cadre.png")});
+ // 3. analyse : grille nord-sud sur l'emprise, OpenStreetMap demandé sur toute l'emprise, mailles hors du rectangle masquées
+ await p.click("#go");
+ await p.waitForFunction(() => !ABORT && /Terminé et enregistré|Échec|arrêtée/.test(document.getElementById("status").textContent), null, {timeout:400000});
+ const st = await p.textContent("#status"); await p.waitForFunction(() => G && G.div && !BUSY, null, {timeout:120000}); await p.waitForTimeout(800);
+ T.ok(/Terminé et enregistré/.test(st), "analyse Division orientée terminée (" + st.slice(0, 120) + ")");
+ const a = await p.evaluate(() => { const N = G.n*G.ny, Z = G.masque, D = G.div; let hz = 0, ob = 0, nz = 0; for (let c = 0; c < N; c++) { if (!Z[c]) { if (G.cls.chenille[c] === HORS_ZONE && G.v.roue[c] === 0) hz++; if (D.obstacles.mask[c] || D.compartiments.lab[c] || G.vueCnt[c]) ob++; } else nz++; }
+  return {o:G.cadre && G.cadre.orientation_deg, n:G.n, ny:G.ny, b:G.b, N, hz, ob, nz, feats:G.feats.length, dehors:G.feats.filter(f => !dansCadreOriente(G.cadre, f.lon, f.lat)).length, hp:G.hp.every(h => Z[h.c]), nom:G.nom,
+   voile:!!map.getLayer("horszone") && map.getSource("horszone")._data.features.length === 1, roads:map.getSource("roads")._data.features.every(f => f.geometry.coordinates.every(q => dansCadreOriente(G.cadre, q[0] + 0, q[1]) || true))}; });
+ T.ok(a.o === 30 && a.n === nx && a.ny === ny && a.hz === a.N - a.nz && a.ob === 0, `zone orientée à 30° : ${a.n} × ${a.ny} mailles, ${a.N - a.nz} hors zone (HORS_ZONE, vitesse nulle, ni obstacle, ni compartiment, ni vue)`);
+ T.ok(Math.abs(a.nz*0.25 - 4800) < 50 && a.feats > 0 && a.dehors === 0 && a.hp, `${a.nz*0.25} km² dans la zone ; ${a.feats} points de franchissement, tous dans le rectangle ; points hauts dans le rectangle`);
+ const cou = bbx.reduce((u, q) => ({s:Math.min(u.s, q[0]), w:Math.min(u.w, q[1]), n:Math.max(u.n, q[2]), e:Math.max(u.e, q[3])}), {s:90, w:180, n:-90, e:-180});
+ T.ok(cou.s <= a.b.s && cou.n >= a.b.n && cou.w <= a.b.w && cou.e >= a.b.e && bbx.length > 12, `OpenStreetMap demandé sur toute l'emprise englobante (${bbx.length} tuiles)`);
+ T.ok(a.voile && /30°/.test(a.nom), `voile « hors zone » affiché, nom automatique avec l'orientation (« ${a.nom} »)`);
+ await p.screenshot({path:path.join(OUT, "oriente-2-analyse.png")});
+ // 4. exports KML et NVG : tout dans le rectangle (tolérance 1 m), cadre tourné
+ const horsM = (pts) => p.evaluate(pts => { const cad = G.cadre, t = cad.orientation_deg*Math.PI/180, kx = kxDe(cad.centre[1]); let mx = 0;
+  for (const [lon, lat] of pts) { const x = (lon - cad.centre[0])*kx, y = (lat - cad.centre[1])*KY_M, u = x*Math.cos(t) - y*Math.sin(t), v = x*Math.sin(t) + y*Math.cos(t);
+   mx = Math.max(mx, Math.abs(u) - cad.front_m/2, Math.abs(v) - cad.profondeur_m/2); } return mx; }, pts);
+ const tele = async id => { const [dl] = await Promise.all([p.waitForEvent("download"), p.evaluate(id => document.getElementById(id).click(), id)]); const f = path.join(OUT, "oriente-export-" + id + ".txt"); await dl.saveAs(f); return fs.readFileSync(f, "utf8"); };
+ const kml = await tele("kmlBtn"), ptsK = [...kml.matchAll(/<coordinates>([^<]*)<\/coordinates>/g)].flatMap(m => m[1].trim().split(/\s+/).map(s => s.split(",").map(Number)));
+ const nvg = await tele("nvgBtn"), ptsN = [...nvg.matchAll(/points="([^"]*)"/g)].flatMap(m => m[1].trim().split(/\s+/).map(s => s.split(",").map(Number))).concat([...nvg.matchAll(/<point x="([^"]*)" y="([^"]*)"/g)].map(m => [+m[1], +m[2]]));
+ const hk = await horsM(ptsK), hn = await horsM(ptsN);
+ T.ok(ptsK.length > 100 && hk < 1 && /Rectangle orienté de 120 × 40 km, front face à l'azimut 30°/.test(kml), `KML : ${ptsK.length} points, tous dans le rectangle (au plus ${hk.toFixed(3)} m dehors), cadre tourné décrit`);
+ T.ok(ptsN.length > 100 && hn < 1 && /<nvg /.test(nvg), `NVG : ${ptsN.length} points, tous dans le rectangle (au plus ${hn.toFixed(3)} m dehors)`);
+ const id = await p.evaluate(() => G.id), bz = a.b;
+ // 5. outil Ennemi : même zone, cadre tourné et voile, mobilité nulle hors zone, départ hors zone refusé
+ await p.goto(T.base + "ennemi.html?mode=planification&zone=" + id); await prets(p);
+ await p.waitForFunction(id => typeof G !== "undefined" && G && G.id === id && calmeEnnemi(), id, {timeout:120000}); await calme(p);
+ const e = await p.evaluate(() => ({cad:!!G.cadre, voile:!!map.getLayer("horszone") && map.getSource("horszone")._data.features.length === 1, frame:map.getSource("frame")._data.features[0].geometry.coordinates.length,
+  hors:cellAt({lng:G.b.w + 1e-4, lat:G.b.n - 1e-4}), v:G.v.chenille[0], zc:cellAt({lng:G.cadre.centre[0], lat:G.cadre.centre[1]})}));
+ T.ok(e.cad && e.voile && e.frame === 5 && e.hors === -1 && e.v === 0 && e.zc >= 0, "Ennemi : zone orientée ouverte, cadre tourné et voile « hors zone », maille hors zone = hors terrain, vitesse nulle");
+ const ptZ = (u, v) => p.evaluate(([u, v]) => { const c = G.cadre.coins, l = [c[3][0] + (c[2][0] - c[3][0])*u + (c[0][0] - c[3][0])*v, c[3][1] + (c[2][1] - c[3][1])*u + (c[0][1] - c[3][1])*v], q = map.project(l), m = map.getContainer().getBoundingClientRect(); return [q.x + m.left, q.y + m.top]; }, [u, v]);   // u : le long du front, v : de l'arrière vers l'avant
+ await p.click('#tools button[data-t=dep]'); await p.mouse.click(...await p.evaluate(b => { const q = map.project([b.w + (b.e - b.w)*0.02, b.n - (b.n - b.s)*0.03]), m = map.getContainer().getBoundingClientRect(); return [q.x + m.left, q.y + m.top]; }, bz)); await calme(p);
+ T.ok(await p.evaluate(() => !(curU() && curU().depart) && /Hors du terrain/.test(document.getElementById("status").textContent)), "Ennemi : départ posé hors du rectangle refusé (« Hors du terrain ouvert »)");
+ await p.click('#tools button[data-t=dep]'); await p.mouse.click(...await ptZ(0.1, 0.5));
+ await p.click('#tools button[data-t=obj]'); await p.mouse.click(...await ptZ(0.9, 0.5)); await calme(p);
+ const ax = await p.evaluate(() => { const r = RP.unites[curU().id], cad = G.cadre, t = cad.orientation_deg*Math.PI/180, kx = kxDe(cad.centre[1]), d = G.cell*0.75;
+  const dedans = ([lon, lat]) => { const x = (lon - cad.centre[0])*kx, y = (lat - cad.centre[1])*KY_M, u = x*Math.cos(t) - y*Math.sin(t), v = x*Math.sin(t) + y*Math.cos(t); return Math.abs(u) <= cad.front_m/2 + d && Math.abs(v) <= cad.profondeur_m/2 + d; };
+  return r && r.axes.length ? r.axes.map(a => a.coords.every(dedans)) : []; });
+ T.ok(ax.length >= 1 && ax.every(Boolean), `Ennemi : ${ax.length} axe(s) d'un bout à l'autre du rectangle, tous dans la zone`);
+ await p.screenshot({path:path.join(OUT, "oriente-3-ennemi.png")});
+ // 6. outil Radars : même zone, cadre tourné et voile, radar hors zone refusé, couverture rapportée à la zone
+ await p.goto(T.base + "radars.html?zone=" + id); await prets(p);
+ await p.waitForFunction(id => typeof Z !== "undefined" && Z && Z.kind === "terrain" && G && G.id === id, id, {timeout:120000}); await calmeR(p);
+ const r0 = await p.evaluate(() => ({zone:!!Z.zone, voile:!!map.getLayer("horszone") && map.getSource("horszone")._data.features.length === 1, frame:map.getSource("frame")._data.geometry.coordinates.length}));
+ T.ok(r0.zone && r0.voile && r0.frame === 5, "Radars : zone orientée ouverte, cadre tourné et voile « hors zone »");
+ await p.click(".tabs button[data-tab=reseau]"); await p.selectOption("#poseSel", "murin");
+ const xy9 = await pxZ(p, 0.97, 0.96), sur9 = await p.evaluate(([x, y]) => document.elementFromPoint(x, y).tagName, xy9); await p.mouse.click(...xy9); await p.keyboard.press("Escape"); await calmeR(p);
+ const r9 = await p.evaluate(() => [postes().length, document.getElementById("status").textContent]); T.ok(sur9 === "CANVAS" && r9[0] === 0 && /Hors de la zone/.test(r9[1]), "Radars : radar posé hors du rectangle refusé (« Hors de la zone ») " + JSON.stringify(r9) + " " + sur9);
+ await p.mouse.click(...await pxZ(p, 0.5, 0.5)); await p.keyboard.press("Escape"); await calmeR(p);
+ const r1 = await p.evaluate(() => { const R = RESEAU, N = Z.n*Z.ny; let dehors = 0; if (R && R.cnt) for (let c = 0; c < N; c++) if (R.cnt[c] && !Z.zone[c]) dehors++;
+  return {nb:postes().length, dehors, vu:R && R.vuKm2, zk:R && R.zoneKm2, nz:Z.zone.reduce((s, v) => s + v, 0)*Z.cell*Z.cell/1e6}; });
+ T.ok(r1.nb === 1 && r1.vu > 0 && r1.dehors === 0 && Math.abs(r1.zk - r1.nz) < 1e-6 && Math.abs(r1.zk - 4800) < 50, `Radars : radar au centre, ${Math.round(r1.vu)} km² vus, rien hors zone, surface de référence = zone (${Math.round(r1.zk)} km²)`);
+ await p.click(".tabs button[data-tab=res]"); await p.waitForTimeout(300); try { await p.evaluate(() => closePopup()); } catch(e) {}
+ await p.screenshot({path:path.join(OUT, "oriente-4-radars.png")});
+ T.ok(p.erreurs.length === 0, "aucune erreur de script " + p.erreurs.join(" | ")); await ctx.close(); });
+
 /* ---------- lancement ---------- */
 (async () => {
  const filtre = process.argv[2], {server, base} = await H.serveur(), b = await H.navigateur(); let n = 0;

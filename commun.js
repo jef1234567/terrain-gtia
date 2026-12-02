@@ -178,6 +178,23 @@ CG.kml = (titre, dossiers, note) => {
   return `<Style id="${id}"><LineStyle><color>${kc(c)}</color><width>${w}</width></LineStyle><PolyStyle><color>${kc(c, +a)}</color><outline>${+w > 0 ? 1 : 0}</outline></PolyStyle></Style>`; }).join("\n");
  return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xe(titre)}</name>${note ? `<description>${xe(note)}</description>` : ""}\n${sty}\n${corps}\n</Document></kml>\n`;
 };
+/* ---------- rectangle orienté : voile « hors zone » et contour (outils Terrain, Ennemi, Radars) ----------
+   g : zone ouverte (G de moteur-terrain.js, ou grille Z de l'outil Radars : b, n, ny, cadre). Sans orientation : couches vides.
+   avant : couche sous laquelle placer le voile ; absent : voile et contour remis au-dessus de toutes les couches (à rappeler après un rendu). */
+CG.voileZone = (map, g, avant) => {
+ if (!map || !map.getSource) return false;
+ if (!map.getSource("horszone")) {
+  map.addSource("horszone", {type:"geojson", data:{type:"FeatureCollection", features:[]}});
+  map.addSource("horszone-l", {type:"geojson", data:{type:"FeatureCollection", features:[]}});
+  const av = avant && map.getLayer(avant) ? avant : undefined;
+  map.addLayer({id:"horszone", type:"fill", source:"horszone", paint:{"fill-color":"#4a4f57", "fill-opacity":0.55}}, av);
+  map.addLayer({id:"horszone-l", type:"line", source:"horszone-l", paint:{"line-color":"#1d2430", "line-width":2.5}}, av); }
+ const v = g && g.cadre && typeof voileHorsZone === "function" ? voileHorsZone(g) : null;
+ map.getSource("horszone").setData({type:"FeatureCollection", features:v ? [v] : []});
+ map.getSource("horszone-l").setData({type:"FeatureCollection", features:v ? [{type:"Feature", properties:{}, geometry:{type:"LineString", coordinates:anneauZone(g)}}] : []});
+ if (!avant) { map.moveLayer("horszone"); map.moveLayer("horszone-l"); }
+ return !!v;
+};
 /* ---------- NVG 2.0.2 (OTAN : Holographe, SitaWare) ----------
    Mêmes dossiers que CG.kml : un groupe <g> par dossier, un objet par élément. Polygone à plusieurs anneaux → un <polygon> par anneau.
    Sous-ensemble repris d'un export déjà accepté par Holographe (polygon, polyline, g, label) ; <point x y> ajouté pour les points. */

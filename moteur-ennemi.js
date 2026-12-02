@@ -155,7 +155,9 @@ ME.empreinteTerrain = src => {
  const eau = ((doc ? src.saisies_eau : src.saisiesEau) || []).map(x => [x.troncon, +x.largeur_m > 0 ? +x.largeur_m : null, +x.profondeur_m > 0 ? +x.profondeur_m : null])
   .sort((a, c) => String(a).localeCompare(String(c)));
  const r6 = v => Math.round(v*1e6)/1e6;
- return "e" + _fnv(JSON.stringify([[r6(b.w), r6(b.s), r6(b.e), r6(b.n)], n, cell, par, coup, eau]));
+ // rectangle orienté (moteur-terrain.js, faits.cadre_oriente) : orientation ajoutée seulement si elle existe (empreinte d'une zone non orientée inchangée)
+ const cad = doc ? src.faits.cadre_oriente : src.cadre, x = cad && isFinite(+cad.orientation_deg) ? [["orientation", +cad.orientation_deg, +cad.front_m, +cad.profondeur_m]] : [];
+ return "e" + _fnv(JSON.stringify([[r6(b.w), r6(b.s), r6(b.e), r6(b.n)], n, cell, par, coup, eau, ...x]));
 };
 ME.referenceTerrain = () => Object.assign({id:G.id, nom:G.nom, date:G.date, empreinte:ME.empreinteTerrain(G),
  bbox:{w:G.b.w, e:G.b.e, s:G.b.s, n:G.b.n}, n:G.n, maille_m:G.cell}, G.echelon === "DIV" ? {echelon:"DIV", nx:G.n, ny:G.ny} : {});

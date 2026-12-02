@@ -150,6 +150,7 @@ function majEauV(){   // cours d'eau en vraies lignes : rivières et canaux (lar
  const f = [];
  const b = G.b, dans = p => p[0] >= b.w && p[0] <= b.e && p[1] >= b.s && p[1] <= b.n;
  const ajoute = (g, properties) => {   // seulement les tronçons qui touchent la zone (les tracés OSM débordent du cadre)
+  if (G.cadre) { for (const r of couperLignePoly(g, anneauZone(G))) f.push({type:"Feature", properties, geometry:{type:"LineString", coordinates:r}}); return; }   // rectangle orienté : coupés au rectangle
   if (G.echelon === "DIV") { for (const r of AD.couperAuCadre(g, b)) f.push({type:"Feature", properties, geometry:{type:"LineString", coordinates:r}}); return; }   // Division : coupés au bord
   let run = [];
   const fin = () => { if (run.length > 1) f.push({type:"Feature", properties, geometry:{type:"LineString", coordinates:run}}); run = []; };
@@ -277,6 +278,7 @@ function renderOv(){
   const A = canvasImg(n, ny), d = A.im.data;
   for (let c = 0; c < N; c++) {
    let col = null;
+   if (cl[c] === HORS_ZONE) continue;   // rectangle orienté : maille hors zone non dessinée
    if (cl[c] === 0) col = COL.eau;
    else if (mode === "arme") col = cl[c] === 3 ? COL.go : cl[c] === 2 ? COL.slow : COL.no;
    else if (mode === "qpo") { const m = qpoMask(c); if (m) col = qpoEntry(m).c; }
@@ -291,6 +293,8 @@ function renderOv(){
  let pal;   // étiquette 0 = eau ; en vue « qui passe où », 1 = personne en GO (sans couleur)
  if (mode === "qpo") { pal = [COL.eau, null, ...QPO.map(q => q.c)]; for (let c = 0; c < N; c++) { if (cl[c] === 0) continue; const m = qpoMask(c); lab[c] = m ? 2 + QPO.indexOf(qpoEntry(m)) : 1; } }
  else { pal = [COL.eau, COL.no, COL.slow, COL.go]; for (let c = 0; c < N; c++) lab[c] = cl[c] === 0 ? 0 : cl[c] === 3 ? 3 : cl[c] === 2 ? 2 : 1; }
+ // rectangle orienté : étiquette « hors zone » sans couleur (dernière de la palette) ; zone sans orientation : palette inchangée
+ if (G.masque) { const hz = pal.length; pal.push(null); for (let c = 0; c < N; c++) if (!G.masque[c]) lab[c] = hz; }
  const up = plusFort(champsDe(lab, n, pal.length, true, ny), n, C, 0, 0, ny, Cy);
  let sc = null, scG = null;
  if (mode === "score") { const {ix, tx} = poids(n, C), py = poids(ny, Cy), r = Float32Array.from(rel, v => Math.min(1, v));
@@ -298,10 +302,10 @@ function renderOv(){
   scG = (gx, gy) => { const i = Math.min(n - 2, Math.floor(gx)), j = Math.min(ny - 2, Math.floor(gy)), u = gx - i, v = gy - j, k0 = j*n + i;   // même interpolation, en coordonnées de grille
    return (r[k0]*(1-u) + r[k0+1]*u)*(1-v) + (r[k0+n]*(1-u) + r[k0+n+1]*u)*v; }; }
  VUEZ.ov = {n, ny, lab, K:pal.length, mini:0, debut:0, C, prep:(ch, mw, mh) => { for (let k = 0; k < ch.length; k++) if (ch[k]) ch[k] = adoucir(ch[k], mw, mh); },
-  coul:(k, gx, gy) => { const col = scG && k !== 0 ? colScore(scG(gx, gy)) : pal[k]; if (!col) return null;
+  coul:(k, gx, gy) => { const col = scG && k !== 0 && pal[k] ? colScore(scG(gx, gy)) : pal[k]; if (!col) return null;
    return [col[0], col[1], col[2], (!scG && (col === COL.go || col === QPO[0].c)) ? aGO : ALPHA_PLEIN]; }};
  for (let y = 0; y < Cy; y++) for (let x = 0; x < C; x++) { const p = y*C + x, k = up[p]; let col = pal[k];
-  if (sc && k !== 0) col = colScore(sc(x, y));
+  if (sc && k !== 0 && pal[k]) col = colScore(sc(x, y));
   if (col) { d[p*4] = col[0]; d[p*4+1] = col[1]; d[p*4+2] = col[2]; d[p*4+3] = (!sc && (col === COL.go || col === QPO[0].c)) ? aGO : ALPHA_PLEIN; } }
  A.g.putImageData(A.im, 0, 0); setImage("ov", A.c, +$("op").value, "roads-casing");
  vueZ("ov"); visibility();
@@ -309,10 +313,11 @@ function renderOv(){
 const OBS_COL = [null, [0,70,180], [20,20,20], [122,79,30], [30,150,230], [30,125,30]];   // eau, autoroute, voie ferrée, ruisseau, haie
 function renderObs(){
  if (!G || !mapReady) return;
- const {W, M} = G, Wy = G.Wy || W;
+ const {W, M} = G, Wy = G.Wy || W, Sg = G.S || S, Zm = G.masque;
+ const hors = p => Zm && !Zm[(((p/W) | 0)/Sg | 0)*G.n + ((p % W)/Sg | 0)];   // rectangle orienté : pixel d'une maille hors zone, non dessiné
  if (!lisse()) {
   const A = canvasImg(W, Wy), d = A.im.data;
-  for (let p = 0; p < W*Wy; p++) { const m = M[p]; if (!(m & BARRIER_BITS)) continue;
+  for (let p = 0; p < W*Wy; p++) { const m = M[p]; if (!(m & BARRIER_BITS) || hors(p)) continue;
    const c = m & 1 ? OBS_COL[1] : m & 4 ? OBS_COL[2] : m & 8 ? OBS_COL[3] : m & 2 ? OBS_COL[4] : OBS_COL[5];
    d[p*4] = c[0]; d[p*4+1] = c[1]; d[p*4+2] = c[2]; d[p*4+3] = 255; }
   A.g.putImageData(A.im, 0, 0); setImage("obs", A.c, 0.9, "roads-casing"); VUEZ.obs = null; cacherZ("obs"); return;
@@ -321,7 +326,7 @@ function renderObs(){
  // rivières et ruisseaux dont le tracé est connu : en vraies lignes ; il reste en trame les nappes d'eau et les autres obstacles
  const rus = !G.rus, f = Math.max(1, Math.min(3, Math.floor(2400 / W))), C = W*f, Cy = Wy*f;
  const lab = new Uint8Array(W*Wy), seuleLigne = eauDeRiviere();
- for (let p = 0; p < W*Wy; p++) { const m = seuleLigne && seuleLigne[p] ? M[p] & ~1 : M[p]; lab[p] = m & 1 ? 1 : m & 4 ? 2 : m & 8 ? 3 : (m & 2 && rus) ? 4 : m & 32 ? 5 : 0; }
+ for (let p = 0; p < W*Wy; p++) { const m = hors(p) ? 0 : seuleLigne && seuleLigne[p] ? M[p] & ~1 : M[p]; lab[p] = m & 1 ? 1 : m & 4 ? 2 : m & 8 ? 3 : (m & 2 && rus) ? 4 : m & 32 ? 5 : 0; }
  const A = canvasImg(C, Cy), d = A.im.data;
  // un trait fin reste dessiné dès que sa classe dépasse 0,3 (sinon les diagonales se couperaient) ;
  // l'eau est adoucie pour arrondir les berges : les traits de rivière qui s'y perdent sont redessinés en vraies lignes
@@ -407,7 +412,10 @@ function visibility(){
 }
 function renderAll(){
  if (!G || !mapReady) return;
- map.getSource("roads").setData(G.roadsFC);
+ // rectangle orienté : routes coupées au rectangle (calculé une fois par zone)
+ if (G.cadre && !G._roadsZ) { const poly = anneauZone(G); G._roadsZ = FC(G.roadsFC.features.flatMap(f => couperLignePoly(f.geometry.coordinates, poly).map(l => ({type:"Feature", properties:f.properties, geometry:{type:"LineString", coordinates:l}})))); }
+ map.getSource("roads").setData(G.cadre ? G._roadsZ : G.roadsFC);
+ if (typeof CG !== "undefined" && CG.voileZone) CG.voileZone(map, G, "szf");   // voile « hors zone » et contour du rectangle orienté (rien sans orientation)
  renderOv(); updateFeats(); updateObsPts(); visibility();   // fond de mobilité et points tout de suite
  const id = G.id; setTimeout(() => { if (G && G.id === id && !BUSY) { renderObs(); renderCtr(); renderDiv(); visibility(); } }, 0);   // surcouches plus coûteuses juste après
 }
@@ -506,7 +514,7 @@ function renderDiv(){
  if (!estDiv() || !G.div) { for (const s of ["divv", "divp", "divf"]) map.getSource(s).setData(FC([])); for (const l of ["divr", "divhyp", "divcmd", "divvl"]) vis(l, false); return; }
  const D = G.div, n = G.n, ny = G.ny, L = [], Pts = [], Pol = [], k0 = G.id + "|" + D.ms + "|" + JSON.stringify(D.R);
  const ligne = (coords, props) => L.push({type:"Feature", properties:Object.assign({w:2, o:1, c:"#000", halo:0, tir:0}, props), geometry:{type:"LineString", coordinates:coords}});
- const lignesCadre = (g, props) => { for (const l of AD.couperAuCadre(g, G.b)) ligne(l, props); };
+ const lignesCadre = (g, props) => { for (const l of AD.couperZone(g)) ligne(l, props); };   // coupées au cadre, ou au rectangle orienté
  // étiquette près du bord ouest ou est (moins de BORD_ETIQ_KM) : ancrée de ce côté pour rester dans le cadre de la zone (elle passait sinon
  // sous le panneau, à gauche : « PH10 » de la démonstration)
  const largKm = AD.posKm(G.b.e, G.b.n)[0], cote = (a, d) => a === "center" ? d : /^(top|bottom)$/.test(a) ? a + "-" + d : a;

@@ -39,6 +39,102 @@ function bboxRect(c, largeurM, hauteurM){
 }
 // emprise de l'échelon Division (120 × 40 km) centrée sur c ; orientation fixe : front d'ouest en est
 function bboxDivision(c){ const E = ECHELONS.DIV; return bboxRect(c, E.front_km*1000, E.profondeur_km*1000); }
+/* ---------- rectangle orienté, calcul masqué (02/12/2026) ----------
+   Orientation = azimut (degrés, sens horaire depuis le nord) vers lequel fait face le front : le front (grand côté en Division, 120 km)
+   est perpendiculaire à cet azimut. 0 = front d'ouest en est, comportement d'origine. 180 donne le même cadre que 0 (et, pour le carré GTIA,
+   90 et 270 aussi) : ces valeurs sont traitées comme 0, rien n'est orienté ni masqué (résultats identiques au bit près).
+   La grille reste alignée nord-sud sur l'emprise englobante (bbox) du rectangle tourné ; les mailles dont le centre est hors du rectangle
+   sont HORS ZONE (G.masque[c] = 0) : ni mobilité, ni obstacles, ni points hauts, ni comptes. Classe de mobilité hors zone : HORS_ZONE (4). */
+const HORS_ZONE = 4;
+const KY_M = 110574, kxDe = lat => 111320*Math.cos(lat*Math.PI/180);   // mêmes constantes que bboxRect
+// orientation utile (0 si le cadre tourné est le cadre d'origine), arrondie au dixième de degré, dans [0, 360)
+function orientationUtile(deg, carre){
+ let a = Math.round((((+deg || 0) % 360) + 360) % 360*10)/10; if (a >= 360) a = 0;
+ const p = carre ? 90 : 180; return a % p === 0 ? 0 : a;
+}
+// rectangle de frontM (perpendiculaire à l'azimut deg) sur profM (le long de l'azimut), centré sur c ({lng, lat})
+// coins : avant gauche, avant droit, arrière droit, arrière gauche (vus face à l'azimut), en [lon, lat]
+function cadreOriente(c, frontM, profM, deg){
+ const t = deg*Math.PI/180, kx = kxDe(c.lat), F = frontM/2, D = profM/2, ct = Math.cos(t), st = Math.sin(t);
+ const pt = (u, v) => [c.lng + (u*ct + v*st)/kx, c.lat + (-u*st + v*ct)/KY_M];
+ return {orientation_deg:deg, centre:[c.lng, c.lat], front_m:frontM, profondeur_m:profM, coins:[pt(-F, D), pt(F, D), pt(F, -D), pt(-F, -D)]};
+}
+// le point (lon, lat) est-il dans le rectangle orienté ? (projection locale autour du centre, comme bboxRect)
+function dansCadreOriente(cad, lon, lat){
+ const t = cad.orientation_deg*Math.PI/180, x = (lon - cad.centre[0])*kxDe(cad.centre[1]), y = (lat - cad.centre[1])*KY_M;
+ const u = x*Math.cos(t) - y*Math.sin(t), v = x*Math.sin(t) + y*Math.cos(t);
+ return Math.abs(u) <= cad.front_m/2 + 1e-6 && Math.abs(v) <= cad.profondeur_m/2 + 1e-6;
+}
+// emprise d'une analyse : {b, n (colonnes), ny (lignes), cadre (null sans orientation)} ; c = {lng, lat} ; echelon "GTIA" (zone carrée de
+// sizeKm) ou "DIV" ; sans orientation : exactement l'emprise et la grille d'avant (bboxFrom, bboxDivision)
+function empriseAnalyse(c, echelon, sizeKm, cell, deg){
+ const div = echelon === "DIV", E = ECHELONS.DIV, a = orientationUtile(deg, !div);
+ if (!a) { if (div) return {b:bboxDivision(c), n:Math.round(E.front_km*1000/cell), ny:Math.round(E.profondeur_km*1000/cell), cadre:null};
+  const n = Math.round(sizeKm*1000/cell); return {b:bboxFrom(c, sizeKm*1000), n, ny:n, cadre:null}; }
+ const F = div ? E.front_km*1000 : sizeKm*1000, D = div ? E.profondeur_km*1000 : sizeKm*1000, t = a*Math.PI/180, ac = Math.abs(Math.cos(t)), as = Math.abs(Math.sin(t));
+ const n = Math.ceil((F*ac + D*as)/cell - 1e-6), ny = Math.ceil((F*as + D*ac)/cell - 1e-6);
+ return {b:bboxRect(c, n*cell, ny*cell), n, ny, cadre:cadreOriente(c, F, D, a)};
+}
+// masque de la zone g (Uint8Array n × ny, 1 = maille dont le centre est dans le rectangle orienté) ; null sans orientation
+function masqueCadre(g){
+ g = g || G; if (!g.cadre) return null;
+ const n = g.n, ny = g.ny || n, b = g.b, m = new Uint8Array(n*ny);
+ for (let j = 0; j < ny; j++) for (let i = 0; i < n; i++) m[j*n + i] = dansCadreOriente(g.cadre, b.w + (i + 0.5)/n*(b.e - b.w), b.n - (j + 0.5)/ny*(b.n - b.s)) ? 1 : 0;
+ return m;
+}
+// pose G.masque (masque lu, s'il a la bonne taille, sinon recalculé depuis le cadre) ; zone sans cadre : aucun masque
+function poserMasque(g, lu){ g = g || G; const N = g.n*(g.ny || g.n);
+ if (!g.cadre) { delete g.masque; return g; }
+ g.masque = lu && lu.length === N ? lu : masqueCadre(g); return g; }
+const dansZone = c => !G.masque || G.masque[c] === 1;
+// nombre de mailles de la zone (toutes, sans orientation)
+function nbZone(g){ g = g || G; const N = g.n*(g.ny || g.n); if (!g.masque) return N; let s = 0; for (let c = 0; c < N; c++) s += g.masque[c]; return s; }
+// contour de la zone (anneau fermé [lon, lat]) : rectangle orienté, sinon cadre de l'emprise
+function anneauZone(g){ g = g || G; if (g.cadre) { const k = g.cadre.coins; return [k[0], k[1], k[2], k[3], k[0]]; } return ring(g.b); }
+// voile « hors zone » : emprise (élargie d'une maille) percée du rectangle orienté ; null sans orientation
+function voileHorsZone(g){ g = g || G; if (!g || !g.cadre) return null;
+ const b = g.b, dx = (b.e - b.w)/(g.n || 1), dy = (b.n - b.s)/(g.ny || g.n || 1), e = [[b.w - dx, b.n + dy], [b.e + dx, b.n + dy], [b.e + dx, b.s - dy], [b.w - dx, b.s - dy], [b.w - dx, b.n + dy]];
+ return {type:"Feature", properties:{}, geometry:{type:"Polygon", coordinates:[e, anneauZone(g).slice().reverse()]}}; }
+/* découpe au polygone convexe poly (anneau [lon, lat], fermé ou non) : polyligne g → liste de polylignes dedans (Cyrus-Beck) ;
+   anneau r → anneau découpé (Sutherland-Hodgman, [] s'il est dehors). Calcul dans le plan lon/lat : le rectangle orienté y est un
+   parallélogramme (projection locale linéaire), donc convexe. */
+function _convexe(poly){ const p = poly.length > 1 && poly[0][0] === poly[poly.length-1][0] && poly[0][1] === poly[poly.length-1][1] ? poly.slice(0, -1) : poly.slice();
+ let a = 0; for (let q = 0; q < p.length; q++) { const u = p[q], v = p[(q + 1) % p.length]; a += u[0]*v[1] - v[0]*u[1]; } return a < 0 ? p.reverse() : p; }   // sens direct
+function couperLignePoly(g, poly){
+ const P_ = _convexe(poly), out = []; let run = [];
+ const fin = () => { if (run.length > 1) out.push(run); run = []; };
+ for (let q = 1; q < g.length; q++) {
+  const A = g[q-1], B = g[q], dx = B[0] - A[0], dy = B[1] - A[1]; let t0 = 0, t1 = 1, ok = true;
+  for (let k = 0; k < P_.length && ok; k++) { const u = P_[k], v = P_[(k + 1) % P_.length], nx = -(v[1] - u[1]), ny = v[0] - u[0];   // normale intérieure (sens direct)
+   const num = (A[0] - u[0])*nx + (A[1] - u[1])*ny, den = dx*nx + dy*ny;
+   if (den === 0) { if (num < 0) ok = false; continue; }
+   const t = -num/den; if (den > 0) { if (t > t0) t0 = t; } else { if (t < t1) t1 = t; } if (t0 > t1) ok = false; }
+  if (!ok) { fin(); continue; }
+  const A2 = t0 > 0 ? [A[0] + dx*t0, A[1] + dy*t0] : A, B2 = t1 < 1 ? [A[0] + dx*t1, A[1] + dy*t1] : B;
+  if (!run.length || t0 > 0) { fin(); run.push(A2); }
+  run.push(B2); if (t1 < 1) fin(); }
+ fin(); return out;
+}
+function couperAnneauPoly(r, poly){
+ const P_ = _convexe(poly), ferme = r.length > 1 && r[0][0] === r[r.length-1][0] && r[0][1] === r[r.length-1][1];
+ let s = ferme ? r.slice(0, -1) : r.slice();
+ for (let k = 0; k < P_.length && s.length; k++) { const u = P_[k], v = P_[(k + 1) % P_.length], ins = p => (v[0] - u[0])*(p[1] - u[1]) - (v[1] - u[1])*(p[0] - u[0]) >= 0;
+  const o = [];
+  for (let q = 0; q < s.length; q++) { const A = s[q], B = s[(q + 1) % s.length], ia = ins(A), ib = ins(B);
+   if (ia) o.push(A);
+   if (ia !== ib) { const ex = B[0] - A[0], ey = B[1] - A[1], wx = v[0] - u[0], wy = v[1] - u[1], d = ex*wy - ey*wx;
+    if (d !== 0) { const t = ((u[0] - A[0])*wy - (u[1] - A[1])*wx)/d; o.push([A[0] + ex*t, A[1] + ey*t]); } } }
+  s = o; }
+ return s.length >= 3 ? [...s, s[0]] : [];
+}
+// dossiers d'export (CG.kml, CG.nvg) coupés au rectangle orienté de g : points hors zone retirés, lignes et polygones découpés ;
+// zone sans orientation : dossiers rendus tels quels
+function couperDossiersZone(D, g){ g = g || G; if (!g || !g.cadre) return D; const poly = anneauZone(g);
+ return D.map(d => Object.assign({}, d, {items:(d.items || []).flatMap(it => {
+  if (it.pt) return dansCadreOriente(g.cadre, it.pt[0], it.pt[1]) ? [it] : [];
+  if (it.ligne) return couperLignePoly(it.ligne, poly).map(l => Object.assign({}, it, {ligne:l}));
+  if (it.polys) { const p = it.polys.map(r => couperAnneauPoly(r, poly)).filter(r => r.length); return p.length ? [Object.assign({}, it, {polys:p})] : []; }
+  return [it]; })})); }
 const ring = b => [[b.w,b.n],[b.e,b.n],[b.e,b.s],[b.w,b.s],[b.w,b.n]];
 const lineFeat = coords => ({type:"Feature", geometry:{type:"LineString", coordinates:coords}, properties:{}});
 const ptFeat = (ll, props) => ({type:"Feature", geometry:{type:"Point", coordinates:ll}, properties:props || {}});
@@ -349,6 +445,10 @@ function buildNetwork(){
    const k1 = hkey(f.lon, f.lat); if (k1 !== k0) { const a = H.get(k0); a.splice(a.indexOf(fi), 1); hput(k1, fi); } }
   else { feats.push({type:r.type, lon:r.lon, lat:r.lat, nm:r.nm, len:r.len, maj:r.maj, ways:r.ways.slice(), nodes:r.nodes.slice(), subs:r.sub ? [r.sub] : [], k:1, g:{}}); hput(hkey(r.lon, r.lat), feats.length - 1); }
  }
+ // rectangle orienté : ouvrages dont la position est hors zone retirés (ni points de franchissement, ni goulets)
+ if (G.masque) { const dedans = f => { const i = Math.floor((f.lon - b.w)/(b.e - b.w)*n), j = Math.floor((b.n - f.lat)/(b.n - b.s)*ny);
+   return i >= 0 && j >= 0 && i < n && j < ny && G.masque[j*n + i] === 1; };
+  for (let q = feats.length - 1; q >= 0; q--) if (!dedans(feats[q])) feats.splice(q, 1); }
  const wayFeat = new Int32Array(G.ways.length).fill(-1), nodeFeat = new Map();
  feats.forEach((f, i) => { f.ways.forEach(w => wayFeat[w] = i); f.nodes.forEach(k => nodeFeat.set(k, i)); });
  idsOuvrages(feats);
@@ -357,7 +457,7 @@ function buildNetwork(){
  //    arc = [destination, longueur km, catégorie, ouvrage, gué (délai appliqué une seule fois par gué)]
  const R = {lon:[], lat:[], cell:[], dc:[], adj:[], exit:[]}, ids = new Map(), gueDone = new Set();
  const cellOf = (lon, lat) => { const i = Math.floor((lon-b.w)/(b.e-b.w)*n), j = Math.floor((b.n-lat)/(b.n-b.s)*ny);
-  return (i < 0 || j < 0 || i >= n || j >= ny) ? -1 : j*n + i; };
+  return (i < 0 || j < 0 || i >= n || j >= ny || (G.masque && !G.masque[j*n + i])) ? -1 : j*n + i; };   // hors zone : nœud sans maille, arcs ignorés
  const nodeId = (key, lon, lat) => { let id = ids.get(key);
   if (id === undefined) { id = R.lon.length; ids.set(key, id); const c = cellOf(lon, lat);
    R.lon.push(lon); R.lat.push(lat); R.cell.push(c); R.adj.push([]); R.exit.push(0);
@@ -564,7 +664,7 @@ function zoneCoupee(k, any, N){
  const m = new Uint8Array(N); let s = 0;
  if (any) { const a = composantes(k, true), b2 = composantes(k, false);
   for (let c = 0; c < N; c++) if (a.root[c] === a.main && b2.root[c] !== b2.main) { m[c] = 1; s++; } }
- G.iso[k] = m; G.isoPct[k] = s/N*100;
+ G.iso[k] = m; G.isoPct[k] = s/nbZone()*100;   // part de la zone (rectangle orienté : mailles de la zone seulement ; sinon N)
 }
 function zonesCoupees(){ const N = G.n*(G.ny || G.n), any = G.coupe && G.coupe.some(x => x === 1); G.iso = {}; G.isoPct = {}; for (const k of armes()) zoneCoupee(k, any, N); }
 
@@ -721,7 +821,8 @@ function cheminVers(r, w){
 function cellAt(ll){
  const b = G.b, n = G.n, ny = G.ny || n;
  const i = Math.floor((ll.lng - b.w)/(b.e - b.w)*n), j = Math.floor((b.n - ll.lat)/(b.n - b.s)*ny);
- return (i < 0 || j < 0 || i >= n || j >= ny) ? -1 : j*n + i;
+ if (i < 0 || j < 0 || i >= n || j >= ny) return -1;
+ const k = j*n + i; return G.masque && !G.masque[k] ? -1 : k;   // rectangle orienté : maille hors zone = hors terrain
 }
 function cellLL(k){ const b = G.b, n = G.n, ny = G.ny || n, i = k % n, j = Math.floor(k/n);
  return [b.w + (i+0.5)/n*(b.e-b.w), b.n - (j+0.5)/ny*(b.n-b.s)]; }
@@ -740,7 +841,15 @@ function dec(o){ if (o == null || ArrayBuffer.isView(o)) return o;
 const VERSION_TERRAIN = 4;
 const ECHELON_DEFAUT = "GTIA";
 // le document de la zone G a-t-il besoin de la version 4 ?
-function besoinV4(g){ g = g || G; return g.echelon === "DIV" || !!g.parent || (g.ny || g.n) !== g.n || (g.S || S) !== S; }
+function besoinV4(g){ g = g || G; return g.echelon === "DIV" || !!g.parent || (g.ny || g.n) !== g.n || (g.S || S) !== S || !!g.cadre; }
+// rectangle orienté lu dans un document (faits.cadre_oriente) : {orientation_deg, centre, front_m, profondeur_m, coins} ; null s'il manque ou est
+// incomplet (le document se lit alors sans orientation, comme avant)
+function lireCadre(x){
+ if (!x || typeof x !== "object") return null;
+ const a = +x.orientation_deg, f = +x.front_m, p = +x.profondeur_m, c = x.centre;
+ if (!isFinite(a) || !(f > 0) || !(p > 0) || !Array.isArray(c) || c.length < 2 || !isFinite(+c[0]) || !isFinite(+c[1])) return null;
+ return cadreOriente({lng:+c[0], lat:+c[1]}, f, p, a);
+}
 // lien vers la zone parente (sous-zone GTIA ouverte depuis une zone Division) : {id, nom, bbox} ; id obligatoire
 function lireParent(x){
  if (!x || typeof x !== "object" || x.id == null) return null;
@@ -773,7 +882,8 @@ function lireTerrain(o){
   return {id:o.id || idFichier(o), t:o.t || null, nom:o.nom, date:o.date, version:v, parametres:o.parametres, echelon:ech, parent:v >= 4 ? lireParent(o.parent) : null,
    faits:{b:f.bbox, n:nx, ny, cell:f.maille_m, W, Wy, S:Sf, profil_osm:f.profil_osm || null, sl:dec(gr.pente_pct), el:dec(gr.altitude_m), gx:dec(gr.gradient_est), gy:dec(gr.gradient_sud),
     L:ensureLayers(L, nx, ny), M:dec(f.obstacles_fins.donnees), ways:f.voies || [], pnodes:f.points || [], rivs:f.cours_eau || null, rus:f.ruisseaux || null,
-    objets:v >= 4 && f.objets_div && typeof f.objets_div === "object" && !Array.isArray(f.objets_div) ? f.objets_div : null},
+    objets:v >= 4 && f.objets_div && typeof f.objets_div === "object" && !Array.isArray(f.objets_div) ? f.objets_div : null,
+    cadre:v >= 4 ? lireCadre(f.cadre_oriente) : null, masque:v >= 4 && f.cadre_oriente && f.masque_zone ? dec(f.masque_zone) : null},
    couloirs:o.couloirs || [], obs:o.obs || [], vus:o.vus || [], coupures:o.coupures || [], journal:o.journal_coupures || o.journal || [], saisiesEau:Array.isArray(o.saisies_eau) ? o.saisies_eau : []};
  }
  const f = o.faits;
@@ -800,7 +910,8 @@ function* preparerTerrainEtapes(o, params){
  if (f.S !== S) G.S = f.S;
  if (f.profil_osm) G.profil_osm = f.profil_osm;
  if (f.objets) G.objets = f.objets;   // objets complémentaires de l'échelon Division (v4, faits.objets_div), absents des fichiers plus anciens
- dimsG();
+ if (f.cadre) G.cadre = f.cadre;   // rectangle orienté (v4, faits.cadre_oriente) : mailles hors du rectangle masquées
+ dimsG(); poserMasque(G, f.masque);
  idsCoursEau(G.rivs);
  P = withDefaultsTerrain(params !== undefined ? params : z.parametres, G.echelon);
  G.F = yield* barriersEtapes(G.M, G.n, G.W, 0, 0.02, G.ny, G.S);
@@ -823,6 +934,7 @@ function nouvelleZone(b, faits, meta){
  if (m.profil_osm) G.profil_osm = m.profil_osm;
  if (f.objets_div) G.objets = f.objets_div;
  G.ny = f.ny || f.n; G.S = f.S || S; G.Wy = f.Wy || G.ny*G.S;
+ if (m.cadre) { G.cadre = m.cadre; poserMasque(G); }   // rectangle orienté (empriseAnalyse) : masque des mailles hors zone
  if (f.F) G.F = f.F;
  return G;
 }
@@ -843,7 +955,8 @@ function chargerTerrain(o){
 // taille d'une zone enregistrée (pour les listes), quel que soit son format
 // km : largeur (front) ; nx, ny : colonnes et lignes ; km_y : hauteur (profondeur) ; echelon : "GTIA" ou "DIV"
 function infoZone(z){ const f = z.faits || {}, n = f.nx || f.n, ny = f.ny || n, cell = f.maille_m || f.cell;
- return {n, cell, km:n*cell/1000, nx:n, ny, km_y:ny*cell/1000, echelon:z.echelon === "DIV" ? "DIV" : ECHELON_DEFAUT}; }
+ const cad = z.version >= 4 && f.cadre_oriente ? lireCadre(f.cadre_oriente) : null;   // rectangle orienté : dimensions du rectangle (km, km_y) et orientation
+ return {n, cell, km:cad ? cad.front_m/1000 : n*cell/1000, nx:n, ny, km_y:cad ? cad.profondeur_m/1000 : ny*cell/1000, echelon:z.echelon === "DIV" ? "DIV" : ECHELON_DEFAUT, orientation:cad ? cad.orientation_deg : 0}; }
 
 // Document terrain-gtia version 3 : contenu du fichier exporté ET de la zone enregistrée dans le navigateur (IndexedDB).
 const ENC_CACHE = new WeakMap();   // encodages déjà faits (les tableaux ne sont jamais modifiés en place : un recalcul crée de nouveaux tableaux)
@@ -852,7 +965,8 @@ function documentTerrain(){
  dimsG();
  const N = G.n*G.ny, v4 = besoinV4(), AR = armes(), zinfo = z => ({surface_km2:z.area, orientation:z.axe, longueur_km:z.len, largeur_moy_km:z.wid, centre:[z.lon, z.lat]});
  let eau = 0; for (let c = 0; c < N; c++) if (G.cls.chenille[c] === 0) eau++;
- const land = Math.max(1, N - eau), pct = (cl, v) => { let s = 0; for (let c = 0; c < N; c++) if (cl[c] === v) s++; return s/land*100; };
+ // rectangle orienté : land = mailles de la zone hors eau (classe HORS_ZONE comptée nulle part)
+ const land = Math.max(1, nbZone() - eau), pct = (cl, v) => { let s = 0; for (let c = 0; c < N; c++) if (cl[c] === v) s++; return s/land*100; };
  const etat = i => G.coupeIdx && G.coupeIdx[i] >= 0 ? G.coupures[G.coupeIdx[i]].etat : "intact";
  return {
   format:"terrain-gtia", version:v4 ? 4 : 3, id:G.id, t:G.t || null, nom:G.nom, date:G.date,
@@ -867,7 +981,9 @@ function documentTerrain(){
     ...Object.fromEntries(LAYERS.map(k => ["fraction_" + k, encC(G.L[k])]))},
    obstacles_fins:{bits:BIT, donnees:encC(G.M)},
    voies:G.ways, points:G.pnodes, cours_eau:G.rivs || null, ruisseaux:G.rus || null,
-   ...(v4 && G.objets ? {objets_div:G.objets} : {})   // objets complémentaires de l'échelon Division (CONTRAT-JSON.md) ; absents : rien n'est écrit
+   ...(v4 && G.objets ? {objets_div:G.objets} : {}),   // objets complémentaires de l'échelon Division (CONTRAT-JSON.md) ; absents : rien n'est écrit
+   ...(G.cadre ? {cadre_oriente:{orientation_deg:G.cadre.orientation_deg, centre:G.cadre.centre, front_m:G.cadre.front_m, profondeur_m:G.cadre.profondeur_m, coins:G.cadre.coins},
+    masque_zone:encC(G.masque || masqueCadre(G))} : {})   // rectangle orienté : absent sans orientation (document inchangé)
   },
   resultats:{
    sol:P.sol_humide ? "humide" : "sec",
@@ -954,12 +1070,14 @@ function* computeEtapes(){
  const {n, ny, cell, L, sl} = G, N = n*ny, wet = !!P.sol_humide, AR = armes();
  G.v = {}; G.rel = {}; G.cr = {}; G.cls = {}; G.corr = {}; G.cov = {}; G.gou = {}; G.zs = {}; G.axes = {}; G.axm = {};
  appliquerCoupures();
- const roadSeed = new Uint8Array(N); for (let c = 0; c < N; c++) roadSeed[c] = L.route[c] > 0;
+ const Z = G.masque || null;   // rectangle orienté : mailles hors zone en classe HORS_ZONE, vitesse nulle (infranchissables), sans couvert
+ const roadSeed = new Uint8Array(N); for (let c = 0; c < N; c++) roadSeed[c] = L.route[c] > 0 && (!Z || Z[c] === 1);
  const Droad = chamfer(roadSeed, n, ny);
  for (const k of AR) {
   yield ["Mobilité : " + ARM_LBL[k].toLowerCase(), 0.05 + 0.1*AR.indexOf(k)];
   const p = P[k], v = new Float32Array(N), cr = new Float32Array(N), rel = new Float32Array(N), cl = new Uint8Array(N), cov = new Uint8Array(N);
   for (let c = 0; c < N; c++) {
+   if (Z && !Z[c]) { cl[c] = HORS_ZONE; continue; }
    v[c] = cellSpeed(L, c, p, wet);
    cr[c] = v[c]/p.vitesse_tout_terrain_kmh;                    // facteur de couvert (et de sol), référence sol sec
    rel[c] = cr[c]*slopeIso(sl[c], p);
@@ -1004,7 +1122,7 @@ function computeVue(){
  for (let j = 0; j < ny; j++) { let s = 0; for (let i = 0; i < n; i++) { s += el[j*n + i]; I[(j+1)*(n+1) + i+1] = I[j*(n+1) + i+1] + s; } }
  const r = Math.max(2, Math.round(1000/cell)), cand = [];
  for (let c = 0; c < N; c++) {
-  if (L.foret[c] >= 0.5 || L.eau[c] >= 0.5 || L.bati[c] >= 0.5) continue;
+  if (L.foret[c] >= 0.5 || L.eau[c] >= 0.5 || L.bati[c] >= 0.5 || (G.masque && !G.masque[c])) continue;
   const i = c % n, j = (c/n) | 0, x0 = Math.max(0, i-r), y0 = Math.max(0, j-r), x1 = Math.min(n, i+r+1), y1 = Math.min(ny, j+r+1);
   const m = (I[y1*(n+1)+x1] - I[y0*(n+1)+x1] - I[y1*(n+1)+x0] + I[y0*(n+1)+x0])/((x1-x0)*(y1-y0));
   cand.push([c, el[c] - m]);
@@ -1016,21 +1134,21 @@ function computeVue(){
   if (hp.some(h => distM(cellLL(h.c), cellLL(c)) < V.ecart_points_hauts_m)) continue;
   hp.push({c, prom, el:el[c]});
  }
- const cnt = new Uint8Array(N);
- for (const h of hp) { const vs = viewshed(h.c, H); let s = 0; for (let c = 0; c < N; c++) if (vs[c]) { cnt[c]++; s++; } h.pct = s/N*100; }
+ const cnt = new Uint8Array(N), Z = G.masque, Nz = nbZone();   // rectangle orienté : seules les mailles de la zone comptent
+ for (const h of hp) { const vs = viewshed(h.c, H); let s = 0; for (let c = 0; c < N; c++) if (vs[c] && (!Z || Z[c])) { cnt[c]++; s++; } h.pct = s/Nz*100; }
  G.hp = hp; G.vueCnt = cnt;
 }
 // qui voit ce point : mailles d'où un observateur (hauteur_observateur_m) voit le point (hauteur_cible_m)
 function computeVus(){
- const N = G.n*(G.ny || G.n), H = surfaceHeights(), u = new Uint8Array(N), V = P.vue;
+ const N = G.n*(G.ny || G.n), H = surfaceHeights(), u = new Uint8Array(N), V = P.vue, Z = G.masque, Nz = nbZone();
  G.vusInfo = (G.vus || []).map(o => { const vs = viewshed(o, H, V.hauteur_cible_m, V.hauteur_observateur_m); let s = 0;
-  for (let c = 0; c < N; c++) if (vs[c]) { u[c] = 1; s++; }
-  return {pct:s/N*100, hp:G.hp.map((h, i) => vs[h.c] ? i : -1).filter(i => i >= 0)}; });
+  for (let c = 0; c < N; c++) if (vs[c] && (!Z || Z[c])) { u[c] = 1; s++; }
+  return {pct:s/Nz*100, hp:G.hp.map((h, i) => vs[h.c] ? i : -1).filter(i => i >= 0)}; });
  G.vusV = u;
 }
 function computeObs(){
- const N = G.n*(G.ny || G.n), H = surfaceHeights(), u = new Uint8Array(N);
- G.obsPct = G.obs.map(o => { const vs = viewshed(o, H); let s = 0; for (let c = 0; c < N; c++) if (vs[c]) { u[c] = 1; s++; } return s/N*100; });
+ const N = G.n*(G.ny || G.n), H = surfaceHeights(), u = new Uint8Array(N), Z = G.masque, Nz = nbZone();
+ G.obsPct = G.obs.map(o => { const vs = viewshed(o, H); let s = 0; for (let c = 0; c < N; c++) if (vs[c] && (!Z || Z[c])) { u[c] = 1; s++; } return s/Nz*100; });
  G.obsV = u;
 }
 // goulets uniques : ouvrages dont la suppression isole au moins seuil_goulet_pct % des mailles
@@ -1054,13 +1172,13 @@ function goulets(k){
    for (const f of adj.get(r) || []) { if (f === skip) continue; for (const r2 of fr[f]) if (!seen.has(r2)) { seen.add(r2); st.push(r2); } } }
   return tot;
  };
- const res = [], lim = P.seuil_goulet_pct/100*N;
+ const res = [], Nz = nbZone(), lim = P.seuil_goulet_pct/100*Nz;   // rectangle orienté : part des mailles de la zone (hors zone : isolées, comptées nulle part)
  fr.forEach((rs, f) => {
   if (rs.length < 2) return;
   const whole = piece(rs[0], -1, new Set([rs[0]]));
   const seen = new Set(); let max = 0;
   for (const r of rs) if (!seen.has(r)) { seen.add(r); max = Math.max(max, piece(r, f, seen)); }
-  if (whole - max >= lim) res.push({f, pct:(whole - max)/N*100});
+  if (whole - max >= lim) res.push({f, pct:(whole - max)/Nz*100});
  });
  return res;
 }

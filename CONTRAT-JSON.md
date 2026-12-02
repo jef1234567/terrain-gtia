@@ -32,8 +32,10 @@ Un seul document décrit un terrain analysé. **Le fichier exporté (`.json`) et
 | `faits.cours_eau` | oui (peut être `null`) | tronçons de rivières et canaux : `{id, w: largeur OSM m (0 = absente), p: profondeur OSM m (0 ou absent = absente), wm: largeur mesurée sur le tracé m (0 ou absent = non mesurée), k: "r"/"c", nm, g}` (`id` et `wm` depuis le 12/11/2026, facultatifs à la lecture) |
 | `faits.ruisseaux` | oui (peut être `null`) | tracés des ruisseaux `[[lon, lat], …]` |
 | `faits.objets_div` | v4, Division (facultatif) | objets complémentaires lus dans OpenStreetMap pour la description du terrain Division (voies ferrées, gares, aérodromes, ports, barrages, lignes électriques, lieux, zones humides, côte) : voir « Objets complémentaires de l'échelon Division ». Absent d'une zone GTIA et des documents Division antérieurs au 01/12/2026 |
+| `faits.cadre_oriente` | v4, facultatif | rectangle orienté de la zone (02/12/2026) : `{orientation_deg, centre:[lon, lat], front_m, profondeur_m, coins:[[lon, lat] × 4]}` ; absent = zone sans orientation, lue comme avant. Voir « Rectangle orienté » |
+| `faits.masque_zone` | v4, avec `faits.cadre_oriente` | `Uint8Array` nx × ny : 1 = maille dans le rectangle, 0 = maille masquée ; absent ou de mauvaise taille = recalculé depuis `faits.cadre_oriente` |
 | `resultats.sol` | oui | `"sec"` ou `"humide"` |
-| `resultats.par_arme.<classe>` | oui | pour `chenille`, `roue`, `logistique`, `fantassin` (Division : les trois premières seulement) : `classes` (0 eau, 1 NO-GO, 2 SLOW-GO, 3 GO), `vitesse_kmh`, `couloirs_mobilite`, `couvert`, `pourcentages_hors_eau`, `couloirs`, `axes_approche`, `goulets` (`{ouvrage: indice, id_ouvrage, isole_pct}`), `zones_coupees` ; Division : ni `couloirs_mobilite`, ni `couloirs`, ni `axes_approche` (voir « Échelon Division ») |
+| `resultats.par_arme.<classe>` | oui | pour `chenille`, `roue`, `logistique`, `fantassin` (Division : les trois premières seulement) : `classes` (0 eau, 1 NO-GO, 2 SLOW-GO, 3 GO ; 4 hors zone, seulement sur une zone orientée), `vitesse_kmh`, `couloirs_mobilite`, `couvert`, `pourcentages_hors_eau`, `couloirs`, `axes_approche`, `goulets` (`{ouvrage: indice, id_ouvrage, isole_pct}`), `zones_coupees` ; Division : ni `couloirs_mobilite`, ni `couloirs`, ni `axes_approche` (voir « Échelon Division ») |
 | `resultats.ouvrages` | oui | `{id: indice, id_ouvrage, type, precision, nom, lon, lat, longueur_m, cours_eau_important, etat}` |
 | `resultats.intervisibilite`, `resultats.couloirs_AB` | oui | points hauts, observations, « qui voit », couloirs A→B |
 | `couloirs`, `obs`, `vus` | oui | saisies (indices de mailles) |
@@ -75,6 +77,17 @@ Exemple : `terrain-div-demo.json` (démonstration synthétique, fabriquée par `
 - **Couloirs pour l'outil Ennemi** : en Division, l'outil Ennemi calcule ses couloirs lui-même (`ME.couloirsDiv`, `couloirsMobilite` de `moteur-terrain.js`) avec la doctrine ennemie (`DOCTRINE_DIV.axes.couloirs`, FICTIVE) ; rien n'est lu dans `parametres.division`, rien n'est ajouté au document.
 - **Outils qui lisent une zone Division** : Terrain (`index.html`), Ennemi (`ennemi.html`) et Radars (`radars.html`). L'outil Implantation (`implantation.html`) refuse une zone ou un fichier d'échelon `"DIV"` et ne liste que les zones GTIA.
 
+## Rectangle orienté (version 4, facultatif, 02/12/2026)
+
+Le cadre de la zone peut être tourné (outil Terrain, échelons GTIA et Division). **La grille reste nord-sud** : elle couvre l'emprise englobante du rectangle tourné (`faits.bbox`, `faits.nx` × `faits.ny`), et le relief et OpenStreetMap sont téléchargés sur cette emprise. Les mailles hors du rectangle sont **masquées**.
+
+- **`faits.cadre_oriente`** : `orientation_deg` = azimut (degrés, sens horaire depuis le nord, arrondi au dixième) **vers lequel fait face le front** ; le front (`front_m`, 120 km en Division, côté du carré en GTIA) lui est perpendiculaire, la profondeur (`profondeur_m`) est comptée dans cet azimut. `centre` = centre du rectangle ; `coins` = avant gauche, avant droit, arrière droit, arrière gauche (redondants, pour les lecteurs simples ; à la lecture le rectangle est recalculé depuis l'orientation, le centre et les dimensions). Projection locale : 111 320 × cos(latitude du centre) m par degré de longitude, 110 574 m par degré de latitude (celle des cadres de l'outil). 0 (et 180, ou 90, 180 et 270 pour le carré GTIA) donne le cadre d'origine : **aucun champ n'est alors écrit**, et le document est identique, octet pour octet, à celui d'avant cette évolution.
+- **`faits.masque_zone`** : grille `Uint8Array` (encodage habituel), 1 si le centre de la maille est dans le rectangle. Les faits bruts (`faits.grilles`, `obstacles_fins`, voies, cours d'eau) couvrent toute l'emprise ; ce qui est hors du rectangle n'est pas utilisé.
+- **Résultats** : hors zone, `classes` = 4 (hors zone), `vitesse_kmh` = 0, couvert nul ; aucun obstacle, compartiment, point haut, goulet, ouvrage de franchissement ni nœud routier n'est retenu hors du rectangle ; tous les pourcentages et surfaces (classes, couvert, zones coupées, goulets, points hauts, faits Division) sont rapportés aux mailles de la zone. Les exports KML et NVG sont coupés au rectangle.
+- **Version** : un document qui porte `faits.cadre_oriente` est écrit en version 4 (`besoinV4`), même en GTIA. Un lecteur plus ancien de la v4 l'ouvrirait sans masque (emprise entière).
+- **Empreinte** (`ME.empreinteTerrain`, `MR.empreinteTerrain`) : l'élément `["orientation", orientation_deg, front_m, profondeur_m]` est ajouté **seulement** si `faits.cadre_oriente` existe ; l'empreinte d'une zone sans orientation est inchangée.
+- **Outils Ennemi et Radars** : même masque (maille hors zone = hors terrain : aucun départ, objectif, radar ni calcul hors du rectangle), cadre tourné et voile gris sur l'extérieur.
+
 ## Objets complémentaires de l'échelon Division (`faits.objets_div`)
 
 Écrit seulement en version 4, sur une zone Division analysée depuis le 01/12/2026 (`extractFactsEtapes` avec l'option `objets`, `donnees-osm.js` ; requête `OSM_FILTRES_DIV`, cache `d2`). Coordonnées en degrés arrondies à 1e-5 ; tracés `g` simplifiés à 25 m (Douglas-Peucker). Toutes les listes sont présentes (éventuellement vides) :
@@ -98,6 +111,8 @@ Exemple : `terrain-div-demo.json` (démonstration synthétique, fabriquée par `
 **Lecture** : `lireTerrain` garde `faits.objets_div` s'il s'agit d'un objet (version 4) ; sinon `G.objets = null`. **Un ancien document v4 sans ce champ se lit sans changement** : les faits tirés des grilles (teintes, crêtes, dénivelée, vues, cours d'eau par franchissabilité, routes par classe, nœuds routiers, localités par emprise, côte et mer déduites de l'altitude) sont calculés ; les objets qui manquent (gares, aérodromes, ports, barrages, lignes électriques, noms de lieux, marais et lagunes OSM) sont absents, et la fiche de synthèse le signale (« réanalyser la zone »). Ces objets **n'entrent pas dans l'empreinte** (ils ne changent pas la mobilité ; les marais restent dans la grille `fraction_marais` comme avant). Exemple : `terrain-div-demo.json` (objets de démonstration FICTIFS).
 
 ## Lecture des anciens formats
+
+- **Document sans `faits.cadre_oriente`** (tous ceux d'avant le 02/12/2026) : lu exactement comme avant (pas de masque, mêmes résultats, même empreinte ; vérifié par `tests/oriente.js`).
 
 - **v2** : mêmes champs sans `id`, `t`, `coupures[].ouvrage`, `id_ouvrage` ; paramètres souvent incomplets (complétés).
 - **Zone enregistrée avant la v3** : `{id, t, nom, date, parametres, faits:{b, n, cell, W, sl, el, gx, gy, L, M, ways, pnodes, rivs, rus}, couloirs, obs, vus, coupures, journal}` (tableaux binaires, ou `{type, b64}`). Réenregistrée en v3 à la première sauvegarde.

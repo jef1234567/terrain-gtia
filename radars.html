@@ -454,7 +454,8 @@ const pos = ll => CG.position(ll);   // MGRS seul
 const dateCourte = () => new Date().toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"});
 // grille de n colonnes sur ny lignes (ny = n hors Division) : maille c = j*n + i
 const nyDe = d => d.ny || d.n, NZ = () => Z ? Z.n*nyDe(Z) : 0, DIV = () => !!(Z && Z.echelon === "DIV");
-const gCell = (d, lng, lat) => { const ny = nyDe(d), i = Math.floor((lng - d.b.w)/(d.b.e - d.b.w)*d.n), j = Math.floor((d.b.n - lat)/(d.b.n - d.b.s)*ny); return (i < 0 || j < 0 || i >= d.n || j >= ny) ? -1 : j*d.n + i; };
+const gCell = (d, lng, lat) => { const ny = nyDe(d), i = Math.floor((lng - d.b.w)/(d.b.e - d.b.w)*d.n), j = Math.floor((d.b.n - lat)/(d.b.n - d.b.s)*ny); if (i < 0 || j < 0 || i >= d.n || j >= ny) return -1;
+ const k = j*d.n + i; return d.zone && !d.zone[k] ? -1 : k; };   // rectangle orienté : maille hors zone = hors de la zone
 const gLL = (d, c) => { const i = c % d.n, j = (c/d.n) | 0; return [d.b.w + (i + 0.5)/d.n*(d.b.e - d.b.w), d.b.n - (j + 0.5)/nyDe(d)*(d.b.n - d.b.s)]; };
 // zoom de détail : plus large en Division (zone de 120 km)
 const zoomDetail = z => DIV() ? z - 2 : z;
@@ -687,7 +688,7 @@ const clsTxt = (k, v) => CLS_TXT[v || vueCB()][k];
 const nomRadarCB = (X, k) => { const x = X.R.info[X.idx[k]]; return x ? nomRadar(x.r) : "?"; };
 // explication en clair d'une position de tir (maille c)
 function expliquerTir(c, X){ X = X || CBR; const t = traceTir(c, X); if (!t) return ""; const vue = X.vue, cible = X.visee === "azimut" ? "l'azimut " + num(X.v.az_deg, 0) + "°" : X.visee === "radar" ? "notre radar" : vue === "ennemi" ? "l'objectif" : "la zone amie";
- if (!Z.tir(c)) return "Position de tir impossible (eau).";
+ if (!Z.tir(c)) return Z.zone && !Z.zone[c] ? "Hors de la zone (rectangle orienté) : position non évaluée." : "Position de tir impossible (eau).";
  if (!t.traj) return `Objectif à ${km(t.R/1000)} km : hors de portée du système depuis ici (${num(X.rmin)} à ${num(X.rmax)} km).`;
  const r = t.r, tr = t.traj, az = ((t.az*180/Math.PI) % 360 + 360) % 360, L = [];
  L.push(`Tir vers ${cible} : azimut ${num(az, 0)}°, ${km(t.R/1000)} km, site ${num(tr.site_deg, 1)}° (${X.angle === "haut" ? "tir courbe" : "tir tendu"}) ; sommet ≈ ${num(tr.sommet_m, 0)} m à ${km(tr.dSommet_m/1000)} km, durée de vol ≈ ${num(tr.duree_s, 0)} s (parabole sans traînée).`);
@@ -823,6 +824,7 @@ const rgb = c => "rgb(" + c.join(",") + ")";
 // peint une couche maille par maille ; avec « contour », l'image est agrandie (2 à 4 pixels par maille) et chaque plage de couleur
 // reçoit un liseré plus sombre : limites nettes entre vu, trou, défilé… même à travers l'opacité
 function peindre(id, fn, contour){ const n = Z.n, ny = nyDe(Z), A = canvasImg(n, ny); fn(A.im.data);
+ if (Z.zone) for (let c = 0; c < n*ny; c++) if (!Z.zone[c]) A.im.data[c*4 + 3] = 0;   // rectangle orienté : rien n'est peint hors zone
  const s = contour ? Math.min(4, Math.floor(1200/Math.max(n, ny))) : 1;
  if (s < 2) { A.g.putImageData(A.im, 0, 0); return setImage(id, A.c, +$("op").value, "ring"); }
  const W = n*s, B = canvasImg(W, ny*s), d = A.im.data, o = B.im.data;
@@ -840,8 +842,9 @@ const mk = (ll, cls, txt, title, onclick, drag) => { const el = document.createE
  const m = new maplibregl.Marker({element:el, draggable:!!drag}).setLngLat(ll).addTo(map); markers.push(m); return m; };
 function renderAll(){
  if (!mapReady) return; markers.forEach(m => m.remove()); markers = [];
- if (!Z) { ["frame", "ring", "ringP", "itin", "itinVu", "traj"].forEach(s => map.getSource(s).setData(FC([]))); visibility(); return; }
- map.getSource("frame").setData(lineFeat(ring(Z.b)));
+ if (!Z) { ["frame", "ring", "ringP", "itin", "itinVu", "traj"].forEach(s => map.getSource(s).setData(FC([]))); CG.voileZone(map, null); visibility(); return; }
+ map.getSource("frame").setData(lineFeat(Z.cadre ? anneauZone(Z) : ring(Z.b)));   // rectangle orienté (zone de l'outil Terrain) : cadre tourné
+ CG.voileZone(map, Z.cadre ? Z : null, map.getLayer("ring") ? "ring" : undefined);   // hors zone voilé (sous les cercles, itinéraires et trajectoires)
  const R = RESEAU, n = Z.n, ny = nyDe(Z), N = n*ny;
  const vueRch = ST.vue.startsWith("top:") || ST.vue === "plan";
  peindre("heat", im => { if (!vueRch || !RCH || RCH.key !== Z.key || !RCH.gainKm2) return; let mx = 0; for (const v of RCH.gainKm2) if (v > mx) mx = v; if (!mx) return; const h = RCH.sp;
@@ -1120,7 +1123,7 @@ function majMode(){ const e = ENN(), cb = CB(), er = ENNR();
  majAB(); majObj(); }
 function testerIci(p){ ST.test = p; ST.vue = "test"; ST.trou = null; recalculer(); results(); saveWork(); }
 function onMapClick(ll){
- if (!Z) return; const c = gCell(Z, ll.lng, ll.lat); if (c < 0) return; const p = [ll.lng, ll.lat];
+ if (!Z) return; const c = gCell(Z, ll.lng, ll.lat); if (c < 0) return Z.zone && ll.lng > Z.b.w && ll.lng < Z.b.e && ll.lat > Z.b.s && ll.lat < Z.b.n ? status("Hors de la zone (rectangle orienté) : rien n'est posé ni calculé ici.", true) : undefined; const p = [ll.lng, ll.lat];
  if (tool === "A" || tool === "B") return poserAB(tool, p);
  if (tool === "obj" && CB()) return poserObj(p);
  if (tool === "info" && CB()) { ST.tir = c; renderAll(); results(); const X = CBR, k = X && !X.manque ? X.cb.classe[c] : null, pl = RESEAU && RESEAU.mode === "cb" ? RESEAU.plancher[c] : null;
