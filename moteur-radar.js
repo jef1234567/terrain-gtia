@@ -223,6 +223,9 @@ MR.grilleTerrain = (g, o) => {
  for (let c = 0; c < N; c++) { const f = L.foret[c] >= 0.5 ? hf : L.bati[c] >= 0.5 ? hb : 0; couv[c] = f; H[c] = g.el[c] + f; }
  const Z = {kind:"terrain", nom:g.nom, b:g.b, n, ny, cell:g.cell, el:g.el, H, couv, ok:c => L.eau[c] < 0.5 && L.foret[c] < 0.5 && L.bati[c] < 0.5, tir:c => L.eau[c] < 0.5};
  if (g.echelon === "DIV") Z.echelon = "DIV";
+ // rectangle orienté (moteur-terrain.js) : mailles hors zone ni emplacement, ni position de tir, ni comptées (balayage : plancher infini) ;
+ // le relief hors zone masque encore les rayons (il existe), mais rien n'y est vu ni compté
+ if (g.masque) { const m = g.masque, ok = Z.ok, tir = Z.tir; Z.zone = m; Z.cadre = g.cadre; if (g.raccord) Z.raccord = g.raccord; Z.ok = c => m[c] === 1 && ok(c); Z.tir = c => m[c] === 1 && tir(c); }
  return Z;
 };
 // dimensions en km d'une grille : {x (front, ouest-est), y (profondeur, nord-sud)}
@@ -248,7 +251,7 @@ MR.balayage = (Z, s, o) => {
    const cc = j*n + i; if (cc === s.c) continue;
    const dr = kc*d*d, z = el[cc] - dr - zr; let hm = maxA*d - z;
    if (C && C[cc] > hm) hm = C[cc];
-   if (d >= s.min_m) { const h = hm > 0 ? hm : 0; if (h < pl[cc]) pl[cc] = h; }
+   if (d >= s.min_m && (!Z.zone || Z.zone[cc])) { const h = hm > 0 ? hm : 0; if (h < pl[cc]) pl[cc] = h; }   // hors zone (rectangle orienté) : rien n'est vu
    const a = (H[cc] - dr - zr)/d; if (a > maxA) maxA = a;
   }
  }
@@ -267,12 +270,13 @@ MR.boucher = (pl, n, ny) => { const add = []; ny = ny || n;
 /* ---------- réseau : couverture cumulée, plancher, trous ---------- */
 // planchers : liste de Float32Array (un par radar qui voit la cible) ; h : hauteur de la cible ; ajout : planchers d'emplacements proposés
 MR.reseau = (Z, planchers, h, ajout) => {
- const N = Z.n*(Z.ny || Z.n), cnt = new Uint8Array(N), plan = new Float32Array(N).fill(Infinity), env = new Uint8Array(N), neuf = new Uint8Array(N);
- for (const p of planchers) for (let c = 0; c < N; c++) { const v = p[c]; if (v === Infinity) continue; env[c] = 1; if (v < plan[c]) plan[c] = v; if (v <= h && cnt[c] < 255) cnt[c]++; }
- for (const p of ajout || []) for (let c = 0; c < N; c++) { const v = p[c]; if (v === Infinity) continue; env[c] = 1; if (v < plan[c]) plan[c] = v; if (v <= h && !cnt[c]) neuf[c] = 1; }
+ const N = Z.n*(Z.ny || Z.n), cnt = new Uint8Array(N), plan = new Float32Array(N).fill(Infinity), env = new Uint8Array(N), neuf = new Uint8Array(N), zo = Z.zone;
+ for (const p of planchers) for (let c = 0; c < N; c++) { const v = p[c]; if (v === Infinity || (zo && !zo[c])) continue; env[c] = 1; if (v < plan[c]) plan[c] = v; if (v <= h && cnt[c] < 255) cnt[c]++; }
+ for (const p of ajout || []) for (let c = 0; c < N; c++) { const v = p[c]; if (v === Infinity || (zo && !zo[c])) continue; env[c] = 1; if (v < plan[c]) plan[c] = v; if (v <= h && !cnt[c]) neuf[c] = 1; }
  const a = Z.cell*Z.cell/1e6; let vu = 0, plus = 0, trou = 0, envS = 0;
  for (let c = 0; c < N; c++) { if (cnt[c]) vu++; if (neuf[c]) plus++; if (env[c]) { envS++; if (!cnt[c] && !neuf[c]) trou++; } }
- return {cnt, plancher:plan, env, neuf, vuKm2:vu*a, ajoutKm2:plus*a, trousKm2:trou*a, envKm2:envS*a, zoneKm2:N*a, vuPct:vu/N*100};
+ const Nz = zo ? zo.reduce((s, v) => s + v, 0) : N;   // rectangle orienté : surface de la zone seulement
+ return {cnt, plancher:plan, env, neuf, vuKm2:vu*a, ajoutKm2:plus*a, trousKm2:trou*a, envKm2:envS*a, zoneKm2:Nz*a, vuPct:vu/Nz*100};
 };
 // trous du réseau : mailles dans la portée d'au moins un radar mais vues par aucun, groupées (8 voisines), les plus grandes d'abord ;
 // en mode Ennemi ce sont les zones défilées (plancher_min_m : hauteur sous laquelle une cible passe sans être vue partout dans la zone)
@@ -359,8 +363,9 @@ MR.enveloppe = (Z, s, r_m, o) => { const g = MR.enveloppeEtapes(Z, s, r_m, o); l
 // zones de défilement pour la cible choisie, d'après le réseau ennemi R (MR.reseau) : vu, défilé (dans la portée d'au moins
 // un radar mais caché par les masques), hors de portée (dans la zone, hors portée ou hors secteur de tous les radars)
 MR.defilement = (Z, R) => { const N = Z.n*(Z.ny || Z.n), a = Z.cell*Z.cell/1e6; let vu = 0, def = 0, hors = 0;
- for (let c = 0; c < N; c++) { if (R.cnt[c]) vu++; else if (R.env[c]) def++; else hors++; }
- return {vuKm2:vu*a, defileKm2:def*a, horsKm2:hors*a, nonVuKm2:(def + hors)*a, zoneKm2:N*a, nonVuPct:(def + hors)/N*100}; };
+ for (let c = 0; c < N; c++) { if (Z.zone && !Z.zone[c]) continue; if (R.cnt[c]) vu++; else if (R.env[c]) def++; else hors++; }   // hors zone (rectangle orienté) : non compté
+ const Nz = vu + def + hors;
+ return {vuKm2:vu*a, defileKm2:def*a, horsKm2:hors*a, nonVuKm2:(def + hors)*a, zoneKm2:Nz*a, nonVuPct:(def + hors)/Nz*100}; };
 
 /* ---------- itinéraires défilés ---------- */
 // Un « graphe » de déplacement : {N (mailles), M (nœuds), voisins(u, cb(w, dt_h, longueur_km, maille_arrivée, ouvrage)), maille(u), ll(u),
@@ -539,7 +544,7 @@ MR.contreBatterieEtapes = function* (Z, radars, o){
     k = tv <= 0 ? MR.CB.NON : tv < dmin ? MR.CB.PEU : MR.CB.VU; ev.push([c, k, tv, mg, R, r.sort]); } }
   for (let y = jb; y < Math.min(ny, jb + pas); y++) for (let x = ib; x < Math.min(n, ib + pas); x++) { const cc = y*n + x; cls[cc] = k; tVu[cc] = tv; marge[cc] = mg; qui[cc] = w; }
   if ((++q & 1023) === 0) yield ["trajectoires (" + q + " / " + nbB + " positions)", q/nbB]; }
- const km2 = [0, 0, 0, 0, 0]; for (let c = 0; c < N; c++) km2[cls[c]] += a;
+ const km2 = [0, 0, 0, 0, 0]; for (let c = 0; c < N; c++) if (!Z.zone || Z.zone[c]) km2[cls[c]] += a;   // rectangle orienté : hors zone non compté
  // Meilleures positions (MR.ORDRE_TOPS) : 1. non repérables d'abord (à défaut, les moins longtemps vues), et parmi elles celles dont
  // la branche montante reste dans la zone (une partie hors zone n'est pas évaluée : peut-être vue) ; 2. la plus grande marge
  // sous le plancher, par paliers de 50 m, plafonnée à 1 000 m (une position hors de portée de tous les radars compte 1 000 m) ;
@@ -591,7 +596,11 @@ MR.empreinteTerrain = src => {
  const coup = (src.coupures || []).map(x => [x.ouvrage == null ? null : String(x.ouvrage), x.etat]).sort((a, c) => String(a).localeCompare(String(c)));
  const eau = ((doc ? src.saisies_eau : src.saisiesEau) || []).map(x => [x.troncon, +x.largeur_m > 0 ? +x.largeur_m : null, +x.profondeur_m > 0 ? +x.profondeur_m : null]).sort((a, c) => String(a).localeCompare(String(c)));
  const r6 = v => Math.round(v*1e6)/1e6;
- return "e" + fnv(JSON.stringify([[r6(b.w), r6(b.s), r6(b.e), r6(b.n)], n, cell, par, coup, eau]));
+ // rectangle orienté (moteur-terrain.js, faits.cadre_oriente) : orientation ajoutée seulement si elle existe (empreinte d'une zone non orientée inchangée)
+ const cad = doc ? src.faits.cadre_oriente : src.cadre, x = cad && isFinite(+cad.orientation_deg) ? [["orientation", +cad.orientation_deg, +cad.front_m, +cad.profondeur_m]] : [];
+ // zone raccordée (faits.raccord) : identifiants des zones sources ajoutés seulement si elle l'est (empreinte des autres zones inchangée)
+ const rac = doc ? src.faits.raccord : src.raccord; if (rac && Array.isArray(rac.sources)) x.push(["raccord", ...rac.sources.map(s => String(s.id))]);
+ return "e" + fnv(JSON.stringify([[r6(b.w), r6(b.s), r6(b.e), r6(b.n)], n, cell, par, coup, eau, ...x]));
 };
 
 /* ---------- export / import au contrat « radars-gtia » v1 (CONTRAT-JSON.md) ---------- */

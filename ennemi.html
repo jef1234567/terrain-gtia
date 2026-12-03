@@ -211,7 +211,7 @@ body.sheet{--sh:40vh}
   <div id="lstCoupures"></div>
   <h2>Travail</h2>
   <div class="small">Le travail (scénarios, unités, contacts, nos positions) est enregistré tout seul sur cet appareil, terrain par terrain.</div>
-  <div class="row"><button class="btn" id="exp2" title="Fichier ennemi-gtia version 3 (référence au terrain, sans le terrain)">Enregistrer (.json)</button><button class="btn" id="kml2">Export KML</button><button class="btn" id="newWork">Nouveau travail…</button></div>
+  <div class="row"><button class="btn" id="exp2" title="Fichier ennemi-gtia version 3 (référence au terrain, sans le terrain)">Enregistrer (.json)</button><button class="btn" id="kml2">Export KML</button><button class="btn" id="nvg2" title="NVG 2.0.2 (Holographe, SitaWare)">Export NVG</button><button class="btn" id="newWork">Nouveau travail…</button></div>
  </div>
 
  <!-- Saisie -->
@@ -252,7 +252,7 @@ body.sheet{--sh:40vh}
    <div class="row" style="margin-top:8px"><button class="btn" id="copyH" title="Texte prêt à coller dans un message ou un ordre">Copier les horaires</button></div></div>
   <div class="mode conduite"><div id="resCond"><div class="empty">Ouvrez d'abord un terrain.</div></div>
    <div class="row" style="margin-top:8px"><button class="btn" id="copyZ" title="Liste ordonnée, MGRS et rayon, pour les drones">Copier la liste à survoler</button></div></div>
-  <div class="row"><button class="btn" id="exp" title="Fichier ennemi-gtia version 3 (référence au terrain, sans le terrain)">Enregistrer (.json)</button><button class="btn" id="kmlBtn" title="Google Earth, Géoportail, QGIS">Export KML</button></div>
+  <div class="row"><button class="btn" id="exp" title="Fichier ennemi-gtia version 3 (référence au terrain, sans le terrain)">Enregistrer (.json)</button><button class="btn" id="kmlBtn" title="Google Earth, Géoportail, QGIS">Export KML</button><button class="btn" id="nvgBtn" title="NVG 2.0.2 (Holographe, SitaWare)">Export NVG</button></div>
  </div>
 
  <!-- Affichage -->
@@ -512,7 +512,8 @@ function nomOuvrage(id){ const i = featParId(id); if (i < 0) return id || "ouvra
  return (TYPE_OUV[f.type] || f.type) + (f.nm ? " « " + f.nm + " »" : "") + (etatOuvrage(i) !== "intact" ? " (" + ETAT_LBL[G.coupures[G.coupeIdx[i]].etat] + ")" : ""); }
 function dessinerTerrain(){
  if (!G || !mapReady || CHARGE) return;
- map.getSource("frame").setData(FC([lineFeat(ring(G.b))]));
+ map.getSource("frame").setData(FC(contoursZone(G).map(lineFeat)));   // rectangle orienté : cadre tourné ; zone raccordée : contour(s) de la réunion ; sinon cadre de l'emprise
+ CG.voileZone(map, G, map.getLayer("en-presence-z") ? "en-presence-z" : undefined);   // hors zone voilé, au-dessus du terrain et sous les produits de l'outil (rien sans orientation)
  const rv = vis("roads") ? "visible" : "none";
  ["roads", "roads-casing", "feats"].forEach(l => map.setLayoutProperty(l, "visibility", rv));
  map.getSource("roads").setData(G.roadsFC || FC([]));
@@ -1064,16 +1065,18 @@ async function exporterJSON(){
  } catch(err) { if (err === ARRETE) status("Enregistrement arrêté.", true); else { console.error(err); status("Enregistrement impossible : " + err.message, true); } }
  finally { finProgression(); }
 }
-async function exporterKML(){
+async function exporterCalque(fmt){
  if (!G) return status("Ouvrez d'abord un terrain.", true);
+ const F = fmt === "nvg" ? "NVG" : "KML";
  try {
-  const k = RE.kml(etatExport(), await resultatsTous(), {G, doctrine:D, titre:"Ennemi – " + G.nom, note:(G.echelon === "DIV" ? "Outil Ennemi, échelon Division" : "Outil Ennemi GTIA") + ", démonstrateur. Doctrine FICTIVE. Coordonnées MGRS dans les descriptions."});
-  CG.telecharger("ennemi-" + CG.nomFichier(G.nom) + ".kml", k, "application/vnd.google-earth.kml+xml");
-  status("Export KML enregistré.");
- } catch(err) { if (err === ARRETE) status("Export KML arrêté.", true); else { console.error(err); status("Export KML impossible : " + err.message, true); } }
+  const k = RE.kml(etatExport(), await resultatsTous(), {G, doctrine:D, format:fmt, titre:"Ennemi – " + G.nom, note:(G.echelon === "DIV" ? "Outil Ennemi, échelon Division" : "Outil Ennemi GTIA") + ", démonstrateur. Doctrine FICTIVE. Coordonnées MGRS dans les descriptions."});
+  CG.telecharger("ennemi-" + CG.nomFichier(G.nom) + "." + fmt, k, fmt === "nvg" ? "application/xml" : "application/vnd.google-earth.kml+xml");
+  status("Export " + F + " enregistré.");
+ } catch(err) { if (err === ARRETE) status("Export " + F + " arrêté.", true); else { console.error(err); status("Export " + F + " impossible : " + err.message, true); } }
  finally { finProgression(); }
 }
-$("exp").onclick = exporterJSON; $("exp2").onclick = exporterJSON; $("kmlBtn").onclick = exporterKML; $("kml2").onclick = exporterKML;
+const exporterKML = () => exporterCalque("kml"), exporterNVG = () => exporterCalque("nvg");
+$("exp").onclick = exporterJSON; $("exp2").onclick = exporterJSON; $("kmlBtn").onclick = exporterKML; $("kml2").onclick = exporterKML; $("nvgBtn").onclick = exporterNVG; $("nvg2").onclick = exporterNVG;
 
 /* ---------- doctrine : tiroir (formulaire + JSON avancé) ---------- */
 function dessinerDoctrine(){

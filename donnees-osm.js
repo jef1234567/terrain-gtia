@@ -3,6 +3,16 @@
    faits bruts (rastérisation, voies, barrières), masque mer / trait de côte, pentes.
    Script classique chargé avant le script principal d'index.html : même portée globale. */
 /* ---------- relief (tuiles Terrarium) ---------- */
+/* Noms OSM lisibles : français, puis anglais, puis nom international, sinon nom local translittéré à la française (cyrillique → latin). */
+const TRANSLIT = {"а":"a","б":"b","в":"v","г":"g","ґ":"g","д":"d","е":"e","ё":"io","є":"ie","ж":"j","з":"z","и":"i","і":"i","ї":"ï","й":"ï","к":"k","л":"l","м":"m","н":"n","о":"o","п":"p","р":"r","с":"s","т":"t","у":"ou","ф":"f","х":"kh","ц":"ts","ч":"tch","ш":"ch","щ":"chtch","ъ":"","ы":"y","ь":"","э":"e","ю":"iou","я":"ia","ў":"ou","’":"","ʼ":""};   // translittération à la française (usage courant, simplifiée)
+function translitterer(s){
+ return String(s).replace(/[\u0400-\u04FF’ʼ]/g, c => { const lc = c.toLowerCase(), t = TRANSLIT[lc]; if (t === undefined) return c; return c !== lc && t ? t[0].toUpperCase() + t.slice(1) : t; });
+}
+function nomOSM(t, cle = "name"){
+ if (!t) return "";
+ const v = t[cle + ":fr"] || t[cle + ":en"] || (cle === "name" ? t.int_name : "") || t[cle] || "";
+ return /[\u0400-\u04FF]/.test(v) ? translitterer(v) : v;
+}
 const DZ = 12;
 // niveau de zoom des tuiles de relief de l'échelon Division : ≈ 50 m par pixel en France, assez pour des altitudes prises tous les 250 m
 // (maille de 500 m), 16 fois moins de tuiles qu'au niveau 12 sur 120 × 40 km
@@ -374,7 +384,7 @@ const tensionKV = v => Math.max(0, ...String(v || "").split(/[;,]/).map(x => +x.
 function objetsDivVides(){ return {fer:[], gares:[], triages:[], noeuds_fer:[], aerodromes:[], pistes:[], ports:[], ouvrages_eau:[], lignes_ht:[], lieux:[], marais:[], lagunes:[], cote:[]}; }
 /* lecture d'un objet OSM dans les objets complémentaires O ; fer : {adj, pos} (graphe des voies principales, pour les nœuds ferroviaires) */
 function objetDiv(O, el, t, fer){
- const nm = t.name || "", pt = el.type === "node" ? [r5(el.lon), r5(el.lat)] : null;
+ const nm = nomOSM(t), pt = el.type === "node" ? [r5(el.lon), r5(el.lat)] : null;
  const ligne = () => el.type === "way" && el.geometry ? el.geometry.filter(Boolean).map(p => [p.lon, p.lat]) : [];
  const anneaux = () => el.type === "way" ? [ligne()].filter(r => r.length > 3) : el.type === "relation" ? assemble((el.members || []).filter(m => m.role !== "inner")).map(r => r.map(p => [p.lon, p.lat])) : [];
  const position = () => { if (pt) return pt; const a = anneaux(); if (a.length) return centreLL([].concat(...a)); const l = ligne(); return l.length ? centreLL(l) : null; };
@@ -440,9 +450,9 @@ function* extractFactsEtapes(els, b, n, cell, alt, opts){
   const el = els[q0], t = el.tags || {};
   if (OBJ) objetDiv(OBJ, el, t, FER);
   if (el.type === "node") {
-   if (t.highway === "motorway_junction") pnodes.push({id:el.id, t:"echangeur", lon:el.lon, lat:el.lat, nm: t.ref ? "sortie " + t.ref + (t.name ? " – " + t.name : "") : (t.name || "")});
+   if (t.highway === "motorway_junction") pnodes.push({id:el.id, t:"echangeur", lon:el.lon, lat:el.lat, nm: t.ref ? "sortie " + t.ref + (nomOSM(t) ? " – " + nomOSM(t) : "") : (nomOSM(t) || "")});
    else if (t.railway === "level_crossing") pnodes.push({id:el.id, t:"pn", lon:el.lon, lat:el.lat, nm:""});
-   else if (t.ford === "yes") pnodes.push({id:el.id, t:"gue", lon:el.lon, lat:el.lat, nm:t.name || ""});
+   else if (t.ford === "yes") pnodes.push({id:el.id, t:"gue", lon:el.lon, lat:el.lat, nm:nomOSM(t)});
    continue;
   }
   const a = areaCat(t);
@@ -464,18 +474,18 @@ function* extractFactsEtapes(els, b, n, cell, alt, opts){
     stroke("route", pts, 1.2);
     if (t.highway === "motorway" && !br && !tu) stroke("autoroute", pts, 1.5); // un viaduc ou un tunnel ne fait pas obstacle
     const nd = el.nodes && el.nodes.length === el.geometry.length ? idx.map(i => el.nodes[i]) : null;
-    ways.push({hw:t.highway, br:br ? 1 : 0, tu:tu ? 1 : 0, fd:t.ford === "yes" ? 1 : 0, nm:t.name || t["bridge:name"] || t["tunnel:name"] || t.ref || "", nd, g:g()});
+    ways.push({hw:t.highway, br:br ? 1 : 0, tu:tu ? 1 : 0, fd:t.ford === "yes" ? 1 : 0, nm:nomOSM(t) || nomOSM(t, "bridge:name") || nomOSM(t, "tunnel:name") || t.ref || "", nd, g:g()});
    }
    if (/^(rail|light_rail|narrow_gauge)$/.test(t.railway || "")) {
     if (!br && !tu) stroke("fer", pts, 1.5);
-    if (br) ways.push({rail:1, br:1, tu:0, nm:t.name || "", g:g()});
+    if (br) ways.push({rail:1, br:1, tu:0, nm:nomOSM(t), g:g()});
    }
    if (t.barrier === "hedge") stroke("haie", pts, 1.2);
    if (t.waterway && t.waterway !== "riverbank" && t.waterway !== "dam" && t.waterway !== "weir" && !tu && !br) {   // barrage, seuil : ouvrages (objets Division), pas des cours d'eau // busé ou pont-canal : pas d'obstacle ; riverbank = surface (ci-dessus)
     if (t.waterway === "river" || t.waterway === "canal") {
      const w = metresOSM(t.width), p = metresOSM(t.depth);   // en mètres, 0 = non renseignée (règle verdictEau du moteur : valeur supposée)
      stroke("eau", pts, Math.max(1.2, (w || EAU_TRACE_M[t.waterway === "river" ? "r" : "c"])*pxm));
-     rivs.push({id:"eau:w" + el.id, w, p, wm:0, k:t.waterway === "river" ? "r" : "c", nm:t.name || "", g:g()});
+     rivs.push({id:"eau:w" + el.id, w, p, wm:0, k:t.waterway === "river" ? "r" : "c", nm:nomOSM(t), g:g()});
     } else { stroke("ruisseau", pts, 1.2); rus.push(g()); } // tracé gardé pour le dessin en vraies lignes
    }
   } else if (el.type === "relation" && a) { fill(a, assemble(el.members));
@@ -623,10 +633,11 @@ function* slopesEtapes(elev, b, n, cell, ny){
    dims = {n (colonnes), ny (lignes), cell (m), S (pixels par maille, défaut 4)} ; « yield [texte, avancement 0-1] ».
    Renvoie {n, ny, cell, sl, el, gx, gy, L, M, W, Wy, S, ways, pnodes, rivs, rus, objets_div, F} (à passer à nouvelleZone de moteur-terrain.js). */
 function* plageEtapes(gen, a, z){ let r; while (!(r = gen.next()).done) yield [r.value[0], a + (z - a)*(r.value[1] || 0)]; return r.value; }
+// dims.objets === false : sans les objets complémentaires de la Division (zone raccordée GTIA)
 function* faitsZoneEtapes(els, elev, b, dims){
  const n = dims.n, ny = dims.ny || n, cell = dims.cell, SF = dims.S || S;
  const rel = yield* plageEtapes(slopesEtapes(elev, b, n, cell, ny), 0, 0.3);
- const fx = yield* plageEtapes(extractFactsEtapes(els, b, n, cell, rel.el, {ny, S:SF, objets:true}), 0.3, 0.9);
+ const fx = yield* plageEtapes(extractFactsEtapes(els, b, n, cell, rel.el, {ny, S:SF, objets:dims.objets !== false}), 0.3, 0.9);
  const F = yield* barriersEtapes(fx.M, n, fx.W, 0.9, 0.1, ny, SF);
  return Object.assign({n, ny, cell}, rel, fx, {F});
 }

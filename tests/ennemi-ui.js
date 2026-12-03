@@ -182,6 +182,8 @@ test("planification : unités, axes, horaires, annulation, export (PC)", async T
  T.ok(j.resultats && j.resultats.axes[sid][uid].length >= 1 && j.resultats.horaires[sid][uid].jalons.length >= 2, "export : résultats du moteur joints (axes, horaires)");
  const fk = await telecharger(p, "#kmlBtn", "ennemi-export.kml"), k = fs.readFileSync(fk, "utf8");
  T.ok(/<kml/.test(k) && /<name>Axes<\/name>/.test(k) && /<name>Jalons et horaires<\/name>/.test(k) && !/NaN|undefined|Infinity/.test(k), "export KML (axes, jalons ; ni NaN ni undefined)");
+ const fn = await telecharger(p, "#nvgBtn", "ennemi-export.nvg"), nv = fs.readFileSync(fn, "utf8");
+ T.ok(/^<\?xml[^>]*\?>\n<nvg xmlns="https:\/\/tide\.act\.nato\.int\/schemas\/2012\/10\/nvg" version="2\.0\.2">/.test(nv) && /<g label="Axes">/.test(nv) && /<g label="Jalons et horaires">/.test(nv) && !/NaN|undefined|Infinity/.test(nv), "export NVG 2.0.2 (axes, jalons ; ni NaN ni undefined)");
  // rechargement : travail retrouvé
  await p.waitForTimeout(900); await p.reload(); await terrainOuvert(p); await calcule(p);
  T.ok(await p.evaluate(() => curSc().unites.length === 2 && ET.nos_positions.length === 1 && /Travail repris/.test(document.getElementById("status").textContent)), "travail retrouvé après rechargement (IndexedDB)");

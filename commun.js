@@ -178,6 +178,39 @@ CG.kml = (titre, dossiers, note) => {
   return `<Style id="${id}"><LineStyle><color>${kc(c)}</color><width>${w}</width></LineStyle><PolyStyle><color>${kc(c, +a)}</color><outline>${+w > 0 ? 1 : 0}</outline></PolyStyle></Style>`; }).join("\n");
  return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xe(titre)}</name>${note ? `<description>${xe(note)}</description>` : ""}\n${sty}\n${corps}\n</Document></kml>\n`;
 };
+/* ---------- rectangle orienté : voile « hors zone » et contour (outils Terrain, Ennemi, Radars) ----------
+   g : zone ouverte (G de moteur-terrain.js, ou grille Z de l'outil Radars : b, n, ny, cadre). Sans orientation : couches vides.
+   avant : couche sous laquelle placer le voile ; absent : voile et contour remis au-dessus de toutes les couches (à rappeler après un rendu). */
+CG.voileZone = (map, g, avant) => {
+ if (!map || !map.getSource) return false;
+ if (!map.getSource("horszone")) {
+  map.addSource("horszone", {type:"geojson", data:{type:"FeatureCollection", features:[]}});
+  map.addSource("horszone-l", {type:"geojson", data:{type:"FeatureCollection", features:[]}});
+  const av = avant && map.getLayer(avant) ? avant : undefined;
+  map.addLayer({id:"horszone", type:"fill", source:"horszone", paint:{"fill-color":"#4a4f57", "fill-opacity":0.55}}, av);
+  map.addLayer({id:"horszone-l", type:"line", source:"horszone-l", paint:{"line-color":"#1d2430", "line-width":2.5}}, av); }
+ const v = g && (g.cadre || g.raccord) && typeof voileHorsZone === "function" ? voileHorsZone(g) : null;   // rectangle orienté ou zone raccordée
+ map.getSource("horszone").setData({type:"FeatureCollection", features:v ? [v] : []});
+ map.getSource("horszone-l").setData({type:"FeatureCollection", features:v ? (typeof contoursZone === "function" ? contoursZone(g) : [anneauZone(g)]).map(r => ({type:"Feature", properties:{}, geometry:{type:"LineString", coordinates:r}})) : []});
+ if (!avant) { map.moveLayer("horszone"); map.moveLayer("horszone-l"); }
+ return !!v;
+};
+/* ---------- NVG 2.0.2 (OTAN : Holographe, SitaWare) ----------
+   Mêmes dossiers que CG.kml : un groupe <g> par dossier, un objet par élément. Polygone à plusieurs anneaux → un <polygon> par anneau.
+   Sous-ensemble repris d'un export déjà accepté par Holographe (polygon, polyline, g, label) ; <point x y> ajouté pour les points. */
+CG.nvg = (titre, dossiers, note) => {
+ const pts = r => r.map(p => (+p[0]).toFixed(6) + "," + (+p[1]).toFixed(6)).join(" ");
+ const anneau = r => r.length > 1 && r[0][0] === r[r.length-1][0] && r[0][1] === r[r.length-1][1] ? r.slice(0, -1) : r;   // NVG : polygone non refermé
+ const lbl = it => xe(it.nom);   // descriptions non exportées : attribut non vérifié dans Holographe
+ const obj = it => {
+  if (it.pt) return `<point x="${(+it.pt[0]).toFixed(6)}" y="${(+it.pt[1]).toFixed(6)}" label="${lbl(it)}"/>`;
+  if (it.ligne) return `<polyline points="${pts(it.ligne)}" label="${lbl(it)}"/>`;
+  if (it.polys) return it.polys.map(r => `<polygon points="${pts(anneau(r))}" label="${lbl(it)}"/>`).join("");
+  return "";
+ };
+ const corps = dossiers.filter(d => d.items && d.items.length).map(d => `<g label="${xe(d.nom)}">${d.items.map(obj).join("")}</g>`).join("\n");
+ return `<?xml version="1.0" encoding="UTF-8"?>\n<nvg xmlns="https://tide.act.nato.int/schemas/2012/10/nvg" version="2.0.2">\n<!-- ${(xe(titre) + (note ? " – " + xe(note) : "")).replace(/-{2,}/g, "-")} -->\n${corps}\n</nvg>\n`;
+};
 // masque de mailles (grille n×n, ligne 0 au nord) → rectangles fusionnés [anneau lon/lat] (lignes, puis colonnes identiques)
 CG.masquePolys = (mask, n, b) => {
  const X = i => b.w + i/n*(b.e - b.w), Y = j => b.n - j/n*(b.n - b.s), out = []; let ouverts = new Map();

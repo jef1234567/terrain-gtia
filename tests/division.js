@@ -272,5 +272,15 @@ section("empreinte d'une zone Division : document = zone ouverte (Ennemi, Radars
  ok(pente.every(x => x !== r[0]) && pente[0] === pente[1], "un paramètre de mobilité changé (seuil GO) change toujours l'empreinte (" + pente[0] + ")");
 }
 
+section("noms OSM lisibles (français, anglais, international, sinon translittération du cyrillique)");
+{
+ const n = t => vm.runInContext("nomOSM(" + JSON.stringify(t) + ")", ctx), n2 = (t, k) => vm.runInContext("nomOSM(" + JSON.stringify(t) + ", " + JSON.stringify(k) + ")", ctx);
+ ok(n({name:"Таганрог", "name:en":"Taganrog", "name:fr":"Taganrog (FR)"}) === "Taganrog (FR)", "name:fr d'abord");
+ ok(n({name:"Таганрог", "name:en":"Taganrog"}) === "Taganrog", "puis name:en");
+ ok(n({name:"Ростов", int_name:"Rostov"}) === "Rostov", "puis int_name");
+ ok(n({name:"Кальміуське"}) === "Kalmiouske" && n({name:"Щастя"}) === "Chtchastia" && n({name:"Жовте озеро"}) === "Jovte ozero" && n({name:"Чугуев"}) === "Tchougouev", "sinon translittération à la française (ukrainien, russe), majuscules gardées");
+ ok(n({name:"Paris"}) === "Paris" && n({}) === "" && n2({"bridge:name":"Міст"}, "bridge:name") === "Mist", "nom latin inchangé, nom absent vide, autres clés de nom");
+}
+
 console.log(`${nb} vérifications, ${ko} échec(s)`);
 process.exit(ko ? 1 : 0);

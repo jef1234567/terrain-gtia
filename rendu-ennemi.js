@@ -388,6 +388,8 @@ RE.terrain = (map, g, classe, opts) => {
  _avecRT(() => {
   const t0 = performance.now(), n = g.n, ny = _nyDe(g), cl = g.cls[classe], R = _RT, C = R.tailleLisse(n), Cy = ny === n ? C : Math.round(C*ny/n);
   const lab = new Uint8Array(n*ny); for (let c = 0; c < n*ny; c++) lab[c] = cl[c] > 3 ? 3 : cl[c];
+  // rectangle orienté : mailles hors zone (classe HORS_ZONE du moteur) sans couleur ; sans orientation, rien ne change
+  const Zm = g.masque || null; if (Zm) for (let c = 0; c < n*ny; c++) if (!Zm[c]) lab[c] = 255;
   let im = _TCACHE.get(cl);
   if (!im) {
    // zone carrée : noyau RT tel quel ; zone rectangulaire (Division) : mêmes calculs en nx × ny, image C × Cy (même finesse)
@@ -788,5 +790,9 @@ RE.kml = (etat, resultats, opts) => {
  dos.push({nom:"Contacts", items:contacts.filter(c => c.lonlat).sort((a, b) => a.h - b.h).map(c => it(`Contact ${isFinite(c.h) ? _hm(c.h) : "?"} – ${nomU(c.unite)}`,
   `${c.elements_vus || "?"} éléments vus à ${isFinite(c.h) ? _hm(c.h) : "?"}.` + (c.note ? " " + c.note + "." : "") + ` Position ${_mg(c.lonlat)}.`, {pt:c.lonlat}, {couleur:RE.couleurUnite(c.unite)}))});
  dos.push({nom:"Nos positions", items:(e.nos_positions || []).filter(p => p.lonlat).map(p => it(p.nom || "Nos positions", `Position ${_mg(p.lonlat)}.`, {pt:p.lonlat}, {couleur:RE.AMI}))});
- return CG.kml(o.titre || e.nom || "Ennemi", dos, o.note || "Outil Ennemi GTIA, démonstrateur, doctrine fictive. Positions en MGRS dans les descriptions.");
+ // rectangle orienté (moteur-terrain.js) : produits calculés (axes, isochrones, regroupements, zones à survoler…) coupés au rectangle ;
+ // les positions saisies (unités, contacts, nos positions) restent telles quelles. Zone sans orientation : rien ne change.
+ const SAISIES = ["Unités ennemies", "Contacts", "Nos positions"], dz = g && (g.cadre || g.raccord) && typeof couperDossiersZone === "function"
+  ? dos.map(d => SAISIES.includes(d.nom) ? d : couperDossiersZone([d], g)[0]) : dos;
+ return (o.format === "nvg" ? CG.nvg : CG.kml)(o.titre || e.nom || "Ennemi", dz, o.note || "Outil Ennemi GTIA, démonstrateur, doctrine fictive. Positions en MGRS dans les descriptions.");
 };

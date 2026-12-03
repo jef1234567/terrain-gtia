@@ -91,7 +91,9 @@ function parametres(p){
 function completer(p){ p = p || P; p.division = parametres(p); return p; }
 
 /* ---------- outils de grille ---------- */
-const dims = () => { const n = G.n, ny = G.ny || n; return {n, ny, N:n*ny, km:G.cell/1000}; };
+const dims = () => { const n = G.n, ny = G.ny || n; return {n, ny, N:n*ny, Nz:nbZone(G), km:G.cell/1000}; };
+// rectangle orienté (moteur-terrain.js : G.masque) : maille dans la zone ? Sans orientation, toutes les mailles le sont (calculs inchangés)
+const enZone = c => !G.masque || G.masque[c] === 1;
 // composantes 4-connexes (les obstacles en diagonale d'une maille séparent) : étiquette par maille (0 = hors masque) et listes
 function composantes4(mask){
  const {n, ny, N} = dims(), lab = new Int32Array(N), comps = [];
@@ -156,7 +158,7 @@ function obstacles(R){
  for (const c of coupures) for (const x of c.cells) if (!mask[x] || mask[x] > (c.majeure ? 1 : 2)) mask[x] = c.majeure ? OBS.coupure : OBS.coupure_partielle;
  // plans d'eau
  // (la mer n'est pas un plan d'eau : composante d'eau dont la moitié au moins des mailles est à 0 m ou moins, estMer)
- const eau = new Uint8Array(N); for (let c = 0; c < N; c++) eau[c] = L.eau[c] >= 0.5;
+ const eau = new Uint8Array(N); for (let c = 0; c < N; c++) eau[c] = L.eau[c] >= 0.5 && enZone(c);
  const plans = labelMask(eau).comps.filter(cs => cs.length*a2 >= R.surface_min_plan_eau_km2 && !estMer(cs)).map(cs => { cs.forEach(c => { if (!mask[c]) mask[c] = OBS.plan_eau; });
   const z = zoneInfo(cs); return {area:z.area, len:z.len, wid:z.wid, axe:z.axe, lon:z.lon, lat:z.lat, cells:cs}; });
  // massifs : mailles NO-GO pour la roue (couvert ou pente), d'un seul tenant, hors bâti
@@ -168,21 +170,26 @@ function obstacles(R){
   return {nature:foret ? "forestier" : "de relief", area:z.area, len:z.len, wid:z.wid, axe:z.axe, lon:z.lon, lat:z.lat, pente_moy:s/cs.length,
    classes:AR.map(k => [k, cs.filter(c => G.cls[k][c] === 1).length/cs.length]), cells:cs}; });
  // agglomérations : mailles bâties d'un seul tenant
- const bati = new Uint8Array(N); for (let c = 0; c < N; c++) bati[c] = L.bati[c] >= 0.5;
+ const bati = new Uint8Array(N); for (let c = 0; c < N; c++) bati[c] = L.bati[c] >= 0.5 && enZone(c);
  const agglos = labelMask(bati).comps.filter(cs => cs.length*a2 >= R.surface_min_agglomeration_km2).map(cs => { cs.forEach(c => { if (!mask[c]) mask[c] = OBS.agglomeration; });
   const z = zoneInfo(cs), routes = new Set(); for (const c of cs) for (const r of G.cellRoads.get(c) || []) routes.add(r);
   return {area:z.area, len:z.len, wid:z.wid, axe:z.axe, lon:z.lon, lat:z.lat, noeuds_routiers:routes.size, cells:cs}; }).sort((a, b) => b.area - a.area);
  // lignes de hauteurs : mailles qui dominent leurs environs (rayon_ligne_hauteurs_m) d'au moins denivele_ligne_hauteurs_m et sont au sommet
  // d'un profil transversal (plus hautes que les mailles à 1 km de part et d'autre dans au moins une direction), d'un seul tenant, allongées
- const el = G.el, rr = Math.max(2, Math.round(R.rayon_ligne_hauteurs_m/G.cell)), I = new Float64Array((n + 1)*(ny + 1));
- for (let j = 0; j < ny; j++) { let s = 0; for (let i = 0; i < n; i++) { s += el[j*n + i]; I[(j+1)*(n+1) + i+1] = I[j*(n+1) + i+1] + s; } }
+ const el = G.el, rr = Math.max(2, Math.round(R.rayon_ligne_hauteurs_m/G.cell)), I = new Float64Array((n + 1)*(ny + 1)), Zm = G.masque;
+ for (let j = 0; j < ny; j++) { let s = 0; for (let i = 0; i < n; i++) { s += Zm && !Zm[j*n + i] ? 0 : el[j*n + i]; I[(j+1)*(n+1) + i+1] = I[j*(n+1) + i+1] + s; } }
+ // rectangle orienté : moyenne des environs sur les mailles de la zone seulement (nombre de mailles par somme cumulée du masque)
+ const IZ = Zm ? new Float64Array((n + 1)*(ny + 1)) : null;
+ if (IZ) for (let j = 0; j < ny; j++) { let s = 0; for (let i = 0; i < n; i++) { s += Zm[j*n + i]; IZ[(j+1)*(n+1) + i+1] = IZ[j*(n+1) + i+1] + s; } }
  const d1 = Math.max(1, Math.round(1000/G.cell)), crete = new Uint8Array(N), prom = new Float32Array(N);
  for (let j = 0; j < ny; j++) for (let i = 0; i < n; i++) { const c = j*n + i;
   const x0 = Math.max(0, i - rr), y0 = Math.max(0, j - rr), x1 = Math.min(n, i + rr + 1), y1 = Math.min(ny, j + rr + 1);
-  const m = (I[y1*(n+1) + x1] - I[y0*(n+1) + x1] - I[y1*(n+1) + x0] + I[y0*(n+1) + x0])/((x1 - x0)*(y1 - y0)); prom[c] = el[c] - m;
+  if (IZ && !Zm[c]) continue;
+  const m = (I[y1*(n+1) + x1] - I[y0*(n+1) + x1] - I[y1*(n+1) + x0] + I[y0*(n+1) + x0])/(IZ ? IZ[y1*(n+1) + x1] - IZ[y0*(n+1) + x1] - IZ[y1*(n+1) + x0] + IZ[y0*(n+1) + x0] : (x1 - x0)*(y1 - y0)); prom[c] = el[c] - m;
   if (prom[c] < R.denivele_ligne_hauteurs_m || L.eau[c] >= 0.5) continue;
   for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) { const a = i + dx*d1, b = j + dy*d1, a2_ = i - dx*d1, b2 = j - dy*d1;
    if (a < 0 || b < 0 || a >= n || b >= ny || a2_ < 0 || b2 < 0 || a2_ >= n || b2 >= ny) continue;
+   if (!enZone(b*n + a) || !enZone(b2*n + a2_)) continue;
    if (el[c] >= el[b*n + a] && el[c] >= el[b2*n + a2_]) { crete[c] = 1; break; } } }
  const cretes = labelMask(crete).comps.map(cs => Object.assign(zoneInfo(cs), {cs})).filter(z => z.len >= R.longueur_min_ligne_hauteurs_km && z.len >= 2.5*z.wid).map(z => {
   let hmax = -Infinity, cmax = -1, pm = 0; for (const c of z.cs) { pm += prom[c]; if (el[c] > hmax) { hmax = el[c]; cmax = c; } if (!mask[c] || mask[c] === OBS.massif) mask[c] = OBS.crete; }
@@ -194,7 +201,7 @@ function obstacles(R){
 // propre de cette coupure est compté, pas celui des ouvrages déjà coupés ailleurs)
 // (une classe qui passe la coupure à gué n'est pas isolée : 0 sans calcul ; G.coupe n'est modifié que le temps d'un calcul)
 function* effetCoupuresEtapes(ob, a0, da){
- const {N} = dims(), AR = armes(), base = {}, nb = AR.length*(1 + ob.coupures.length); let q = 0;
+ const {N, Nz} = dims(), AR = armes(), base = {}, nb = AR.length*(1 + ob.coupures.length); let q = 0;
  const pas = t => [t, a0 + da*(q++)/nb];
  for (const k of AR) { yield pas("Coupures humides : connexité dans l'état actuel, " + ARM_LBL[k].toLowerCase()); base[k] = composantes(k, false); }
  const sauve = G.coupe;
@@ -205,7 +212,7 @@ function* effetCoupuresEtapes(ob, a0, da){
    if (!c.bloque.includes(k)) { c.isole_pct[k] = 0; continue; }
    const cp = new Uint8Array(G.feats.length); if (sauve) cp.set(sauve); c.ponts.forEach(f => cp[f] = 1);
    let b; G.coupe = cp; try { b = composantes(k, false); } finally { G.coupe = sauve; }
-   const a = base[k]; let s = 0; for (let x = 0; x < N; x++) if (a.root[x] === a.main && b.root[x] !== b.main) s++; c.isole_pct[k] = s/N*100; } }
+   const a = base[k]; let s = 0; for (let x = 0; x < N; x++) if (a.root[x] === a.main && b.root[x] !== b.main) s++; c.isole_pct[k] = s/Nz*100; } }
 }
 
 /* ---------- 2. compartiments de terrain ---------- */
@@ -213,7 +220,7 @@ function* effetCoupuresEtapes(ob, a0, da){
 // (surface, dimensions, orientation géographique du grand axe, part de GO par classe)
 function compartiments(ob, R){
  const {N, km} = dims(), barr = new Uint8Array(N), libre = new Uint8Array(N);
- for (let c = 0; c < N; c++) { const m = ob.mask[c]; barr[c] = m === OBS.coupure || m === OBS.plan_eau || m === OBS.massif || m === OBS.crete || G.L.eau[c] >= 0.5; libre[c] = !barr[c]; }
+ for (let c = 0; c < N; c++) { const m = ob.mask[c]; barr[c] = m === OBS.coupure || m === OBS.plan_eau || m === OBS.massif || m === OBS.crete || G.L.eau[c] >= 0.5; libre[c] = !barr[c] && enZone(c); if (!enZone(c)) barr[c] = 0; }
  const {comps} = composantes4(libre), lab2 = new Uint8Array(N), liste = [];
  comps.map((cs, q) => ({cs, q})).filter(x => x.cs.length*km*km >= R.surface_min_compartiment_km2).sort((a, b) => b.cs.length - a.cs.length).forEach((x, i) => {
   if (i >= 250) return; const z = zoneInfo(x.cs); x.cs.forEach(c => lab2[c] = i + 1);
@@ -234,7 +241,7 @@ function proeminences(){
  ordre.sort((a, b) => el[b] - el[a] || a - b);
  const par = new Int32Array(N).fill(-1), pic = new Int32Array(N), bas = new Float32Array(N), prom = new Float32Array(N).fill(NaN), col = new Float32Array(N).fill(NaN);
  const racine = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
- for (let q = 0; q < N; q++) { const c = ordre[q], i = c % n, j = (c/n) | 0, rs = [];
+ for (let q = 0; q < N; q++) { const c = ordre[q], i = c % n, j = (c/n) | 0, rs = []; if (!enZone(c)) continue;   // hors zone : ignorée (par = -1)
   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; const a = i + di, b = j + dj;
    if (a < 0 || b < 0 || a >= n || b >= ny) continue; const v = b*n + a; if (par[v] < 0) continue; const r = racine(v); if (!rs.includes(r)) rs.push(r); }
   if (!rs.length) { par[c] = c; pic[c] = c; bas[c] = el[c]; continue; }
@@ -244,7 +251,7 @@ function proeminences(){
  for (let c = 0; c < N; c++) if (par[c] === c) { prom[pic[c]] = el[pic[c]] - bas[c]; col[pic[c]] = bas[c]; }
  // sommet atteint en montant (plus forte pente montante entre les 8 voisines) ; s'arrête sur un sommet ou un plateau
  const sommet = c => { for (let s = 0; s < N; s++) { if (!isNaN(prom[c])) return c; const i = c % n, j = (c/n) | 0; let b = c;
-   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, y = j + dj; if (a < 0 || y < 0 || a >= n || y >= ny) continue; const v = y*n + a; if (el[v] > el[b]) b = v; }
+   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, y = j + dj; if (a < 0 || y < 0 || a >= n || y >= ny) continue; const v = y*n + a; if (enZone(v) && el[v] > el[b]) b = v; }
    if (b === c) return c; c = b; } return c; };
  return {prom, col, sommet};
 }
@@ -252,7 +259,7 @@ function pointsHauts(R){
  const {n, ny} = dims(), el = G.el, Pr = proeminences(), rr = Math.max(1, Math.round(R.rayon_denivelee_m/G.cell));
  return (G.hp || []).map((h, q) => { const c = h.c, i = c % n, j = (c/n) | 0; let mn = Infinity;
   for (let y = Math.max(0, j - rr); y <= Math.min(ny - 1, j + rr); y++) for (let x = Math.max(0, i - rr); x <= Math.min(n - 1, i + rr); x++)
-   if ((x - i)*(x - i) + (y - j)*(y - j) <= rr*rr) mn = Math.min(mn, el[y*n + x]);
+   if ((x - i)*(x - i) + (y - j)*(y - j) <= rr*rr && enZone(y*n + x)) mn = Math.min(mn, el[y*n + x]);
   // sommet atteint en montant : la proéminence n'est donnée que si le point est sur ce sommet ou tout près (1 km) ; sinon il est sur un
   // versant ou un replat (proéminence null)
   const s = Pr.sommet(c), [lon, lat] = cellLL(c), ds = distM(cellLL(c), cellLL(s)), surSommet = ds <= Math.max(1000, G.cell*1.5);
@@ -265,9 +272,11 @@ function pointsHauts(R){
    Tous FACTUELS : mesures sur le relief et les objets OpenStreetMap, sans jugement tactique. Objets : G.objets (faits.objets_div du document
    v4) ; une zone qui ne les a pas (document v4 plus ancien) donne des listes vides. Seuils et rayons FICTIFS (R, _sources.complements). */
 const objets = k => G.objets && Array.isArray(G.objets[k]) ? G.objets[k] : [];
-const dansCadre = (lon, lat) => { const b = G.b; return lon >= b.w && lon <= b.e && lat >= b.s && lat <= b.n; };
+const dansCadre = (lon, lat) => { if (G.raccord) return dansZoneLL(G, lon, lat); if (G.cadre) return dansCadreOriente(G.cadre, lon, lat); const b = G.b; return lon >= b.w && lon <= b.e && lat >= b.s && lat <= b.n; };
+// polyligne coupée à la zone : rectangle orienté (moteur-terrain.js : couperLignePoly), zone raccordée (couperLigneZone), sinon cadre de l'emprise
+const couperZone = g => G.raccord ? couperLigneZone(g, G) : G.cadre ? couperLignePoly(g, anneauZone(G)) : couperAuCadre(g, G.b);
 const longueurM = g => { let l = 0; for (let q = 1; q < g.length; q++) l += distM(g[q-1], g[q]); return l; };
-const kmDansCadre = g => couperAuCadre(g, G.b).reduce((s, l) => s + longueurM(l), 0)/1000;
+const kmDansCadre = g => couperZone(g).reduce((s, l) => s + longueurM(l), 0)/1000;
 // surface (km²) d'anneaux [[lon, lat], …] (projection locale, formule du lacet ; les anneaux sont des contours extérieurs)
 function surfaceKm2(anneaux){ let s = 0;
  for (const r of anneaux) { if (r.length < 3) continue; const kx = 111320*Math.cos(r[0][1]*Math.PI/180); let a = 0;
@@ -286,7 +295,7 @@ function couleurHypso(t){ const x = Math.max(0, Math.min(1, t))*(RAMPE_HYPSO.len
  return a.map((v, k) => Math.round(v + (b[k] - v)*f)); }
 function hypsometrie(R){
  const el = G.el, N = el.length; let mn = Infinity, mx = -Infinity;
- for (let c = 0; c < N; c++) { if (G.L.eau[c] >= 0.5 && el[c] <= 0) continue; if (el[c] < mn) mn = el[c]; if (el[c] > mx) mx = el[c]; }
+ for (let c = 0; c < N; c++) { if ((G.L.eau[c] >= 0.5 && el[c] <= 0) || !enZone(c)) continue; if (el[c] < mn) mn = el[c]; if (el[c] > mx) mx = el[c]; }
  if (!isFinite(mn)) { mn = 0; mx = 1; }
  const PAS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
  const nbDe = p => Math.max(1, Math.ceil(mx/p) - Math.floor(mn/p));
@@ -294,15 +303,16 @@ function hypsometrie(R){
  return {min:mn, max:mx, pas, bas, haut:bas + nb*pas, paliers:Array.from({length:nb}, (_, q) => ({de:bas + q*pas, a:bas + (q + 1)*pas, couleur:couleurHypso(nb > 1 ? q/(nb - 1) : 0.5)}))};
 }
 // indice du palier d'une altitude (-1 : mer, ou hors paliers)
-function palier(H, c){ if (G.L.eau[c] >= 0.5 && G.el[c] <= 0) return -1; const q = Math.floor((G.el[c] - H.bas)/H.pas); return q < 0 ? 0 : q >= H.paliers.length ? H.paliers.length - 1 : q; }
+function palier(H, c){ if ((G.L.eau[c] >= 0.5 && G.el[c] <= 0) || !enZone(c)) return -1; const q = Math.floor((G.el[c] - H.bas)/H.pas); return q < 0 ? 0 : q >= H.paliers.length ? H.paliers.length - 1 : q; }
 // lignes de crête : mailles plus hautes que leurs deux voisines dans une direction (ouest-est, nord-sud ou diagonale) et qui dépassent d'au moins
 // R.creux_min_crete_m la moyenne des mailles à 1 km de part et d'autre dans cette direction ; tracées en polylignes (plus long chemin de chaque
 // groupe de mailles, puis branches), d'au moins R.longueur_min_crete_km
 function lignesCrete(R){
  const {n, ny, N, km} = dims(), el = G.el, d = Math.max(1, Math.round(1000/G.cell)), m = new Uint8Array(N);
- for (let j = 0; j < ny; j++) for (let i = 0; i < n; i++) { const c = j*n + i; if (G.L.eau[c] >= 0.5) continue;
+ for (let j = 0; j < ny; j++) for (let i = 0; i < n; i++) { const c = j*n + i; if (G.L.eau[c] >= 0.5 || !enZone(c)) continue;
   for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) { const a = i + dx*d, b = j + dy*d, a2 = i - dx*d, b2 = j - dy*d;
    if (a < 0 || b < 0 || a >= n || b >= ny || a2 < 0 || b2 < 0 || a2 >= n || b2 >= ny) continue;
+   if (!enZone(b*n + a) || !enZone(b2*n + a2) || !enZone((j + dy)*n + i + dx) || !enZone((j - dy)*n + i - dx)) continue;
    if (el[c] >= el[(j + dy)*n + i + dx] && el[c] >= el[(j - dy)*n + i - dx] && el[c] - (el[b*n + a] + el[b2*n + a2])/2 >= R.creux_min_crete_m) { m[c] = 1; break; } } }
  const lignes = [];
  for (const cs of labelMask(m).comps) {
@@ -328,9 +338,10 @@ function lignesCrete(R){
 const CLASSES_CMD = [25, 50, 100, 200];
 function commandement(R){
  const {n, ny, N} = dims(), el = G.el, r = Math.max(1, Math.round(R.rayon_commandement_m/G.cell)), t = new Float32Array(N), mn = new Float32Array(N), out = new Float32Array(N);
- for (let j = 0; j < ny; j++) for (let i = 0; i < n; i++) { let v = Infinity; for (let x = Math.max(0, i - r); x <= Math.min(n - 1, i + r); x++) v = Math.min(v, el[j*n + x]); t[j*n + i] = v; }
+ const ez = G.masque ? Float32Array.from(el, (v, c) => G.masque[c] ? v : Infinity) : el;   // rectangle orienté : mailles hors zone ignorées
+ for (let j = 0; j < ny; j++) for (let i = 0; i < n; i++) { let v = Infinity; for (let x = Math.max(0, i - r); x <= Math.min(n - 1, i + r); x++) v = Math.min(v, ez[j*n + x]); t[j*n + i] = v; }
  for (let j = 0; j < ny; j++) for (let i = 0; i < n; i++) { let v = Infinity; for (let y = Math.max(0, j - r); y <= Math.min(ny - 1, j + r); y++) v = Math.min(v, t[y*n + i]); mn[j*n + i] = v; }
- let mx = 0; for (let c = 0; c < N; c++) { out[c] = el[c] - mn[c]; if (out[c] > mx) mx = out[c]; }
+ let mx = 0; for (let c = 0; c < N; c++) { out[c] = enZone(c) ? el[c] - mn[c] : 0; if (out[c] > mx) mx = out[c]; }
  return {val:out, max:mx, rayon_m:R.rayon_commandement_m};
 }
 const classeCmd = v => { let q = 0; while (q < CLASSES_CMD.length && v >= CLASSES_CMD[q]) q++; return q; };
@@ -377,7 +388,7 @@ function zoneAval(o, R, eauLab){
  if (lr) { const zs = []; for (let c = 0; c < N; c++) if (eauLab[c] === lr[0]) { dansRet[c] = 1; zs.push(el[c]); } zs.sort((a, b) => a - b); cote = zs[zs.length >> 1]; origine = "altitude médiane de la retenue"; }
  if (o.hauteur_m > 0) { let pied = Infinity; for (const c of cells) pied = Math.min(pied, el[c]); const h = pied + o.hauteur_m; if (cote == null) { cote = h; origine = "pied du barrage + hauteur OpenStreetMap"; } }
  if (cote == null) return {cote_m:null, origine:"cote inconnue (ni retenue cartographiée, ni hauteur)", cells:[], area_km2:0, alt_min:null};
- const vu = new Uint8Array(N), file = [], d0 = [o.lon, o.lat], ok = c => !vu[c] && !dansRet[c] && el[c] < cote && !(G.L.eau[c] >= 0.5 && el[c] <= 0) && distM(d0, cellLL(c)) <= R.distance_aval_barrage_m;
+ const vu = new Uint8Array(N), file = [], d0 = [o.lon, o.lat], ok = c => !vu[c] && !dansRet[c] && el[c] < cote && !(G.L.eau[c] >= 0.5 && el[c] <= 0) && distM(d0, cellLL(c)) <= R.distance_aval_barrage_m && enZone(c);
  for (const c of cells) { if (!dansRet[c] && ok(c)) { vu[c] = 1; file.push(c); } voisins8(c, v => { if (ok(v)) { vu[v] = 1; file.push(v); } }); }
  for (let q = 0; q < file.length; q++) voisins8(file[q], v => { if (ok(v)) { vu[v] = 1; file.push(v); } });
  let mn = Infinity; for (const c of file) mn = Math.min(mn, el[c]);
@@ -393,7 +404,7 @@ function infrastructures(R){
  const ports = []; for (const p of objets("ports")) { if (!dansCadre(p.lon, p.lat)) continue; const x = ports.find(y => distM([y.lon, y.lat], [p.lon, p.lat]) <= 2000);
   if (x) { x.nm = x.nm || p.nm; x.g = x.g || p.g; } else ports.push({nm:p.nm, lon:p.lon, lat:p.lat, g:p.g}); }
  ports.forEach((p, q) => p.nom = "PT" + (q + 1));
- const eau = new Uint8Array(G.el.length); for (let c = 0; c < eau.length; c++) eau[c] = G.L.eau[c] >= 0.5; const eauLab = labelMask(eau).lab;
+ const eau = new Uint8Array(G.el.length); for (let c = 0; c < eau.length; c++) eau[c] = G.L.eau[c] >= 0.5 && enZone(c); const eauLab = labelMask(eau).lab;
  const ouvrages = objets("ouvrages_eau").filter(o => dansCadre(o.lon, o.lat)).map((o, q) => Object.assign({}, o, {i:q, longueur_m:o.g ? Math.round(longueurM(o.g)) : null}, o.t === "barrage" ? {aval:zoneAval(o, R, eauLab)} : {}));
  const lignes = objets("lignes_ht").map(l => ({kv:l.kv, nm:l.nm, g:l.g, km:kmDansCadre(l.g)})).filter(l => l.km > 0);
  const parTension = {}; for (const l of lignes) parTension[l.kv] = (parTension[l.kv] || 0) + l.km;
@@ -403,7 +414,7 @@ function infrastructures(R){
 /* 4.4 localités : zones bâties d'un seul tenant, classées par emprise, nommées d'après les nœuds place=* (dans la zone bâtie ou à moins de 1 km) */
 const RANG_LIEU = {city:0, town:1, village:2};
 function localites(R){
- const {N, km} = dims(), b = new Uint8Array(N); for (let c = 0; c < N; c++) b[c] = G.L.bati[c] >= 0.5;
+ const {N, km} = dims(), b = new Uint8Array(N); for (let c = 0; c < N; c++) b[c] = G.L.bati[c] >= 0.5 && enZone(c);
  const {lab, comps} = labelMask(b), lieux = objets("lieux").filter(x => dansCadre(x.lon, x.lat)), pris = new Set(), K = R.classes_localites_km2;
  const out = comps.map((cs, q) => ({cs, q, area:cs.length*km*km})).filter(x => x.area >= R.surface_min_localite_km2).map(x => {
   const z = zoneInfo(x.cs), proche = o => distM([z.lon, z.lat], [o.l.lon, o.l.lat]) <= z.len*500 + 1500;   // tri grossier avant le calcul maille par maille
@@ -421,7 +432,7 @@ const libelleClasseLoc = (k, K) => k === 0 ? `moins de ${K[0]} km²` : k >= K.le
 const TYPE_MARAIS = {marsh:"marais", reedbed:"roselière", saltmarsh:"pré salé", tidalflat:"vasière", swamp:"marécage boisé", bog:"tourbière", fen:"tourbière basse", wet_meadow:"prairie humide", mangrove:"mangrove", saltern:"marais salant"};
 function littoral(){
  const {N, km} = dims(), cote = objets("cote"), cote_km = cote.reduce((s, l) => s + kmDansCadre(l), 0);
- const eau = new Uint8Array(N); for (let c = 0; c < N; c++) eau[c] = G.L.eau[c] >= 0.5;
+ const eau = new Uint8Array(N); for (let c = 0; c < N; c++) eau[c] = G.L.eau[c] >= 0.5 && enZone(c);
  const mer = labelMask(eau).comps.filter(estMer), mer_km2 = mer.reduce((s, cs) => s + cs.length*km*km, 0), merM = new Uint8Array(N); mer.forEach(cs => cs.forEach(c => merM[c] = 1));
  const marais = objets("marais").map(m => { const ll = centreAnn(m.g[0]); return {type:TYPE_MARAIS[m.t] || (m.t ? m.t : "zone humide"), nm:m.nm, g:m.g, area:surfaceKm2(m.g), lon:ll[0], lat:ll[1]}; }).filter(m => dansCadre(m.lon, m.lat));
  const lagunes = objets("lagunes").map(m => { const ll = centreAnn(m.g[0]); return {nm:m.nm, g:m.g, area:surfaceKm2(m.g), lon:ll[0], lat:ll[1]}; }).filter(m => dansCadre(m.lon, m.lat));
@@ -462,12 +473,12 @@ function categorieFranch(bloque){
 
 /* 4.7 vues à longue portée depuis les points hauts (portée R.portee_vue_longue_m, hauteurs d'observateur et de cible de P.vue) */
 function* vuesLonguesEtapes(R, a0, da){
- const {N} = dims(), H = surfaceHeights(), cnt = new Uint8Array(N), hp = G.hp || [], pct = [];
+ const {N, Nz} = dims(), H = surfaceHeights(), cnt = new Uint8Array(N), hp = G.hp || [], pct = [];
  for (let q = 0; q < hp.length; q++) { yield [`Vues à longue portée : point haut ${q + 1}/${hp.length}`, a0 + da*q/Math.max(1, hp.length)];
   const vs = viewshed(hp[q].c, H, P.vue.hauteur_observateur_m, P.vue.hauteur_cible_m, R.portee_vue_longue_m); let s = 0;
-  for (let c = 0; c < N; c++) if (vs[c]) { s++; if (cnt[c] < 255) cnt[c]++; } pct.push(s/N*100); }
+  for (let c = 0; c < N; c++) if (vs[c] && enZone(c)) { s++; if (cnt[c] < 255) cnt[c]++; } pct.push(s/Nz*100); }
  let t = 0; for (let c = 0; c < N; c++) if (cnt[c]) t++;
- return {portee_m:R.portee_vue_longue_m, cnt, pct, pct_total:t/N*100};
+ return {portee_m:R.portee_vue_longue_m, cnt, pct, pct_total:t/Nz*100};
 }
 
 /* ---------- analyse complète (générateur : rend la main entre les étapes) ---------- */
@@ -499,26 +510,29 @@ function analyse(){ let r; const g = analyseEtapes(); while (!(r = g.next()).don
 /* ---------- fiche de synthèse factuelle (texte) ---------- */
 // fmt : {mgrs(lon, lat, prec) → texte} (commun.js : CG.mgrs) ; à défaut, coordonnées en degrés décimaux
 function fiche(fmt){
- const D = G.div || analyse(), R = D.R, AR = armes(), T = [], b = G.b, {n, ny, N, km} = dims();
+ const D = G.div || analyse(), R = D.R, AR = armes(), T = [], b = G.b, {n, ny, N, Nz, km} = dims();
  const nf = (v, d = 0) => (+v).toLocaleString("fr-FR", {minimumFractionDigits:d, maximumFractionDigits:d});
  const mg = (lon, lat) => fmt && fmt.mgrs ? fmt.mgrs(lon, lat, 4) : `${lat.toFixed(3)}° N ${lon.toFixed(3)}° E`;
  const lbl = k => ARM_LBL[k].split(" ")[0].toLowerCase();
  const ou = (lon, lat) => { const [x, y] = posKm(lon, lat); return `x ${nf(x)} km, y ${nf(y)} km, ${mg(lon, lat)}`; };
  const desF = f => { const F = G.feats[f]; return `${F.type === "pont" ? "pont" : F.type}${F.nm ? " « " + F.nm + " »" : ""}${etatOuvrage(f) ? " – " + ETAT_LBL[etatOuvrage(f)].toUpperCase() : ""} (${ou(F.lon, F.lat)})`; };
  T.push(`FICHE TERRAIN DIVISION (FAITS) – ${G.nom}`);
- T.push(`Zone de ${nf(n*km)} km (ouest-est) sur ${nf(ny*km)} km (sud-nord), centrée sur ${mg((b.w + b.e)/2, (b.s + b.n)/2)} ; maille ${G.cell} m ; analyse du ${G.date}. Positions : x vers l'est et y vers le nord depuis le coin sud-ouest de la zone.`);
+ if (G.cadre) T.push(`Zone de ${nf(G.cadre.front_m/1000)} km de front sur ${nf(G.cadre.profondeur_m/1000)} km de profondeur, ORIENTÉE : front face à l'azimut ${nf(G.cadre.orientation_deg, G.cadre.orientation_deg % 1 ? 1 : 0)}° (perpendiculaire au front), centrée sur ${mg(G.cadre.centre[0], G.cadre.centre[1])} ; maille ${G.cell} m ; analyse du ${G.date}. Calcul sur l'emprise nord-sud de ${nf(n*km)} × ${nf(ny*km)} km, mailles hors du rectangle masquées (${nf(Nz*km*km)} km² dans la zone). Positions : x vers l'est et y vers le nord depuis le coin sud-ouest de cette emprise.`);
+ else if (G.raccord) T.push(`Zone RACCORDÉE de ${G.raccord.sources.length} zones voisines (${G.raccord.sources.map(s => "« " + s.nom + " »").join(", ")}), calculée d'un bloc sur l'emprise nord-sud de ${nf(n*km)} × ${nf(ny*km)} km centrée sur ${mg((b.w + b.e)/2, (b.s + b.n)/2)} ; maille ${G.cell} m ; analyse du ${G.date}. Mailles hors de la réunion des cadres masquées (${nf(Nz*km*km)} km² dans la zone). Positions : x vers l'est et y vers le nord depuis le coin sud-ouest de cette emprise.`);
+ else T.push(`Zone de ${nf(n*km)} km (ouest-est) sur ${nf(ny*km)} km (sud-nord), centrée sur ${mg((b.w + b.e)/2, (b.s + b.n)/2)} ; maille ${G.cell} m ; analyse du ${G.date}. Positions : x vers l'est et y vers le nord depuis le coin sud-ouest de la zone.`);
  T.push(`Sources : OpenStreetMap (réseau structurant : autoroutes, routes principales et secondaires, voies ferrées, gares, rivières et canaux, plans d'eau, zones humides, côte, forêts, bâti, localités, aérodromes, ports, barrages, lignes électriques de 60 kV et plus), relief Terrarium. Sol ${P.sol_humide ? "HUMIDE" : "sec"}.`);
  if (!G.objets) T.push(`Zone analysée avant l'ajout des objets complémentaires (gares, aérodromes, ports, barrages, lignes électriques, localités, zones humides, côte) : ces faits sont vides ; réanalyser la zone pour les obtenir.`);
  T.push(`Seuils de description (longueurs, surfaces, dénivelés) FICTIFS, à calibrer. Aucune déduction tactique.`);
  T.push(``, `RELIEF`);
  const ph = D.pointsHauts;
- T.push(`- Altitude : de ${Math.round(Math.min(...G.el))} à ${Math.round(Math.max(...G.el))} m.`);
+ { let a0 = Infinity, a1 = -Infinity; for (let c = 0; c < N; c++) if (enZone(c)) { if (G.el[c] < a0) a0 = G.el[c]; if (G.el[c] > a1) a1 = G.el[c]; }
+  T.push(`- Altitude : de ${Math.round(a0)} à ${Math.round(a1)} m.`); }
  T.push(`- Points hauts (observateur à ${P.vue.hauteur_observateur_m} m, portée ${nf(P.vue.portee_m/1000)} km) : ` + (ph.length ? ph.map(h => `${h.nom} ${Math.round(h.alt)} m, ${h.proeminence_m == null ? `sur un versant (sommet à ${Math.round(h.alt_sommet)} m, à ${nf(h.dist_sommet_m/1000, 1)} km)` : `proéminence ${Math.round(h.proeminence_m)} m`}, dénivelée ${Math.round(h.denivelee_m)} m sur ${nf(R.rayon_denivelee_m/1000)} km, voit ${nf(h.vue_pct)} % de la zone (${ou(h.lon, h.lat)})`).join(" ; ") : "aucun") + ".");
  const RL = D.relief;
  if (RL) { T.push(`- Paliers hypsométriques de ${RL.hypso.pas} m (${RL.hypso.paliers.length} paliers de ${Math.round(RL.hypso.bas)} à ${Math.round(RL.hypso.haut)} m).`);
   T.push(`- Lignes de crête (≥ ${nf(R.longueur_min_crete_km)} km, creux d'au moins ${R.creux_min_crete_m} m à 1 km de part et d'autre) : ` + (RL.cretes.length ? RL.cretes.slice(0, 8).map(c => `${c.nom} ≈ ${nf(c.len, 1)} km, culmine à ${Math.round(c.alt_max)} m (milieu ${ou(c.lon, c.lat)})`).join(" ; ") + (RL.cretes.length > 8 ? ` ; et ${RL.cretes.length - 8} autre(s)` : "") : "aucune") + ".");
-  const cm = RL.commandement, parts = [0, 0, 0, 0, 0]; for (let c = 0; c < N; c++) parts[classeCmd(cm.val[c])]++;
-  T.push(`- Dénivelée locale (altitude moins le point le plus bas dans un rayon de ${nf(cm.rayon_m/1000, 1)} km) : maximum ${Math.round(cm.max)} m ; ${parts.map((v, q) => `${q === 0 ? "< " + CLASSES_CMD[0] : q === CLASSES_CMD.length ? "≥ " + CLASSES_CMD[q-1] : CLASSES_CMD[q-1] + " à " + CLASSES_CMD[q]} m : ${nf(v/N*100)} %`).join(", ")}.`); }
+  const cm = RL.commandement, parts = [0, 0, 0, 0, 0]; for (let c = 0; c < N; c++) if (enZone(c)) parts[classeCmd(cm.val[c])]++;
+  T.push(`- Dénivelée locale (altitude moins le point le plus bas dans un rayon de ${nf(cm.rayon_m/1000, 1)} km) : maximum ${Math.round(cm.max)} m ; ${parts.map((v, q) => `${q === 0 ? "< " + CLASSES_CMD[0] : q === CLASSES_CMD.length ? "≥ " + CLASSES_CMD[q-1] : CLASSES_CMD[q-1] + " à " + CLASSES_CMD[q]} m : ${nf(v/Nz*100)} %`).join(", ")}.`); }
  if (D.vuesLongues) T.push(`- Vues à longue portée (${nf(D.vuesLongues.portee_m/1000)} km) depuis les points hauts : ${nf(D.vuesLongues.pct_total)} % de la zone vue d'au moins un point haut ; ` + ph.map(h => `${h.nom} ${nf(h.vue_longue_pct)} %`).join(", ") + ".");
  const cr = D.obstacles.cretes;
  T.push(`- Lignes de hauteurs : ` + (cr.length ? cr.map(c => `orientée ${c.axe}, ≈ ${nf(c.len)} km, culmine à ${Math.round(c.alt_max)} m, en moyenne ${Math.round(c.commandement_m)} m au-dessus de l'altitude moyenne de ses environs (rayon de ${nf(R.rayon_ligne_hauteurs_m/1000)} km) (centre ${ou(c.lon, c.lat)})`).join(" ; ") : "aucune au seuil retenu") + ".");
@@ -530,8 +544,8 @@ function fiche(fmt){
      : c.ponts.length ? ` Tous ses franchissements sont détruits ou bloqués : la coupure n'est plus franchissable par ${c.bloque.map(lbl).join(", ")}.` : ""));
  if (!O.coupures.length) T.push(`- Aucune coupure humide au seuil retenu (${nf(R.longueur_min_coupure_km)} km).`);
  for (const p of O.plans) T.push(`- Plan d'eau de ${nf(p.area, 1)} km² (${ou(p.lon, p.lat)}).`);
- let eau = 0; for (let c = 0; c < N; c++) if (G.L.eau[c] >= 0.5) eau++;
- T.push(`- Eau (mer comprise) : ${nf(eau/N*100, 1)} % de la zone.`);
+ let eau = 0; for (let c = 0; c < N; c++) if (G.L.eau[c] >= 0.5 && enZone(c)) eau++;
+ T.push(`- Eau (mer comprise) : ${nf(eau/Nz*100, 1)} % de la zone.`);
  if (D.coursEau) { const CAT = {toutes:"infranchissables sans pont pour toutes les classes", roue_log:"infranchissables sans pont pour la roue et la logistique", log:"infranchissables sans pont pour la logistique seulement", aucune:"franchissables par toutes les classes", autre:"autre combinaison"};
   const pc = {}; for (const c of D.coursEau) { const k = categorieFranch(c.bloque); pc[k] = (pc[k] || 0) + c.km; }
   T.push(`- Cours d'eau (${D.coursEau.length}, ${nf(D.coursEau.reduce((s, c) => s + c.km, 0))} km dans la zone) : ` + Object.entries(pc).map(([k, v]) => `${nf(v)} km ${CAT[k]}`).join(" ; ") + ".");
@@ -544,8 +558,8 @@ function fiche(fmt){
   T.push(`- Lagunes : ` + (LT.lagunes.length ? LT.lagunes.map(m => `${m.nm ? "« " + m.nm + " » " : ""}${nf(m.area, 1)} km² (${ou(m.lon, m.lat)})`).join(" ; ") : "aucune") + ".");
   T.push(`- Embouchures : ` + (LT.embouchures.length ? LT.embouchures.map(e => `« ${e.nom} » ${e.delta ? `delta à ${e.bras} bras` : "un bras"} (${ou(e.lon, e.lat)})`).join(" ; ") : "aucune") + "."); }
  T.push(``, `VÉGÉTATION ET ZONES BÂTIES`);
- let fo = 0; for (let c = 0; c < N; c++) if (G.L.foret[c] >= 0.5) fo++;
- T.push(`- Forêts : ${nf(fo*km*km)} km² (${nf(fo/N*100)} % de la zone).`);
+ let fo = 0; for (let c = 0; c < N; c++) if (G.L.foret[c] >= 0.5 && enZone(c)) fo++;
+ T.push(`- Forêts : ${nf(fo*km*km)} km² (${nf(fo/Nz*100)} % de la zone).`);
  for (const m of O.massifs) T.push(`- Massif ${m.nature} de ${nf(m.area)} km², ≈ ${nf(m.len)} × ${nf(m.wid, 1)} km, orienté ${m.axe} (${ou(m.lon, m.lat)}) ; NO-GO : ${m.classes.map(([k, f]) => `${lbl(k)} ${nf(f*100)} %`).join(", ")}.`);
  T.push(`- Agglomérations (≥ ${nf(R.surface_min_agglomeration_km2)} km²) : ` + (O.agglos.length ? O.agglos.slice(0, 8).map(a => `${nf(a.area, 1)} km² (${ou(a.lon, a.lat)})`).join(" ; ") : "aucune") + ".");
  if (D.localites) { const LO = D.localites, K = LO.classes;
@@ -620,7 +634,7 @@ function sousZone(c, coteKm, b){
  return {w, e:w + dLon, s, n:s + dLat, centre:{lng:w + dLon/2, lat:s + dLat/2}};
 }
 
-return {DEF, OBS, BORNES, OBSOLETES, parametres, ecarts, completer, analyseEtapes, analyse, fiche, polysRect, couperAuCadre, sousZone, composantes4, posKm, proeminences,
+return {DEF, OBS, BORNES, OBSOLETES, parametres, ecarts, completer, analyseEtapes, analyse, fiche, polysRect, couperAuCadre, couperZone, dansCadre, enZone, sousZone, composantes4, posKm, proeminences,
  CLASSES_ROUTE, classeRoute, CLASSES_CMD, classeCmd, palier, couleurHypso, categorieFranch, libelleClasseLoc, surfacePiste, surfaceKm2, TYPE_MARAIS,
  hypsometrie, lignesCrete, commandement, reseaux, infrastructures, localites, littoral, coursEau, estMer};
 })();
