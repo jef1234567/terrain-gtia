@@ -59,6 +59,15 @@ const lo0 = r => new URL(r.request().url()).searchParams.get("lon").split("|")[0
  await p.evaluate(() => { DB.ATTENTES_ALTI = [50, 50, 50, 50]; });   // essais rapides pour le test
  await p.waitForFunction(() => document.querySelector("#zTaille").textContent.length > 5);
  verif(/km/.test(await p.textContent("#zTaille")), "zone d'essai posée : " + await p.textContent("#zTaille"));
+ verif((await p.$$(".maplibregl-marker")).length === 3, "trois poignées du cadre (déplacer, taille, orientation)");
+ await p.fill("#zAz", "30"); await p.press("#zAz", "Tab");
+ verif(await p.evaluate(() => etat.cadre.az === 30 && etat.bbox[3] - etat.bbox[1] > 0.09), "orientation saisie : cadre tourné, emprise agrandie");
+ // glisser la poignée de déplacement de 100 px vers la droite
+ const bx = await (await p.$$(".maplibregl-marker"))[0].boundingBox(), c0 = await p.evaluate(() => etat.cadre.centre[0]);
+ await p.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await p.mouse.down(); await p.mouse.move(bx.x + bx.width / 2 + 100, bx.y + bx.height / 2, {steps:5}); await p.mouse.up();
+ verif(await p.evaluate(c => etat.cadre.centre[0] > c, c0), "cadre déplacé à la poignée ✥");
+ await p.click("#bDefaut");
+ verif(await p.evaluate(() => etat.cadre.az === 0), "zone d'essai rétablie");
  verif(await p.isVisible("#navOutils"), "bandeau de navigation présent");
  await p.click("#bAnalyser");
  verif(await p.evaluate(() => ["#bVue", "#bDefaut", "#fImport", "#pas"].every(x => document.querySelector(x).disabled)), "pendant le calcul : zone, import et espacement verrouillés");
@@ -77,6 +86,7 @@ const lo0 = r => new URL(r.request().url()).searchParams.get("lon").split("|")[0
  verif(!(await p.evaluate(() => window.PIEGE)), "nom de station piégé : rien n'est exécuté");
  const st = await p.textContent("#stationBoite"); verif(/300 m³\/s/.test(st) && /1,50 m/.test(st), "station Hub'Eau lue (débit, hauteur)");
  const cour = +(await p.inputValue("#courant")); verif(cour > 0 && cour < 3, "courant estimé depuis le débit : " + cour + " m/s");
+ verif(await p.evaluate(() => etat.F.every(f => MB.dansCadre(etat.cadreCalc, (f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2))), "tous les sites sont dans le cadre");
  const nb = await p.evaluate(() => etat.F.length); verif(nb > 100, "sites trouvés : " + nb);
  const compte = await p.textContent("#compte"); verif(/favorable/.test(compte) && /défavorable/i.test(compte), "comptes PFM : " + compte);
  await p.screenshot({path:path.join(OUT, "berges-pc.png")});

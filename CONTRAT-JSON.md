@@ -229,7 +229,8 @@ Fichier autonome : il ne dépend pas d'une zone de l'outil Terrain (zone propre,
 
 ```
 { "type": "berges-gtia", "version": 1, "date": "ISO 8601",
-  "zone": { "bbox": [lonMin, latMin, lonMax, latMax], "nom": "…" },
+  "zone": { "bbox": [lonMin, latMin, lonMax, latMax], "nom": "…",          // bbox : emprise nord-sud téléchargée
+            "cadre": { "centre": [lon, lat], "L": 20000, "H": 9000, "az": 30 } },   // cadre orienté (m, degrés sens horaire) ; absent : bbox
   "sources": ["IGN BD TOPO …", "IGN RGE ALTI …", "Hub'Eau Hydrométrie …"],
   "eau": { "dh": 0, "prof": 2, "courant": 1.2 },          // m (variation du niveau), m (profondeur supposée), m/s (retenu)
   "station": { "code", "nom", "H": {v, date}, "Q": {v, date} } | null,   // H en m (échelle de la station), Q en m³/s

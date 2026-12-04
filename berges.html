@@ -63,6 +63,8 @@ table.bib input{width:62px}
 @media (max-width:700px){
  #panel{left:0;right:0;top:auto;bottom:0;width:auto;height:52%;border-radius:12px 12px 0 0;transition:height .2s}
  #panel.court{height:15%}
+ body.court #legende{bottom:calc(15% + 8px)}
+ #legende.mini .det{display:none}
  #replier{display:inline-block;float:right;border:1px solid var(--bord);background:#fff;border-radius:6px;padding:4px 10px;min-height:36px}
  #ficheBloc{display:block}
  .btn{min-height:44px}
@@ -74,12 +76,12 @@ table.bib input{width:62px}
 </head>
 <body>
 <div id="map"></div>
-<div id="legende"><b>Sites</b> <span id="legMat"></span><br>
+<div id="legende" title="Toucher pour replier la légende"><b>Sites</b> <span id="legMat"></span><span class="det"><br>
  <span class="pastille" style="background:#2e7d32"></span>Favorable<br>
  <span class="pastille" style="background:#e6a100"></span>Favorable, seuils provisoires<br>
  <span class="pastille" style="background:#c62828"></span>Défavorable<br>
  <span class="pastille" style="background:#fff;border:2px dashed #555;width:8px;height:8px"></span>Aboutit sur une île<br>
- <span class="pastille" style="background:#8a93a1"></span>Sans donnée</div>
+ <span class="pastille" style="background:#8a93a1"></span>Sans donnée</span></div>
 <div id="panel">
  <header>
   <button id="replier" type="button" aria-label="Replier ou déplier le panneau">▾ carte</button>
@@ -90,9 +92,13 @@ table.bib input{width:62px}
   <button data-t="zone" class="on">Zone</button><button data-t="eau">Eau</button><button data-t="sites">Sites</button><button data-t="bib">Bibliothèque</button>
  </div>
  <div class="tab on" id="t-zone">
-  <div class="boite"><b>Zone analysée</b> (rectangle en tirets) : <span id="zTaille"></span><br>
+  <div class="boite"><b>Cadre analysé</b> (rectangle en tirets) : <span id="zTaille"></span><br>
+   <span class="petit">Sur la carte : <b>✥</b> déplace le cadre, <b>◢</b> le redimensionne, <b>⟳</b> l'oriente.</span><br>
    <span class="petit">30 × 15 km au plus. Un lot de 20 km de fleuve demande quelques minutes : l'écran reste allumé pendant le calcul. Les cours d'eau de moins d'environ 7,5 m (absents des surfaces de la BD TOPO) ne sont pas traités.</span></div>
-  <div class="row"><button class="btn" id="bVue">Zone = vue de la carte</button><button class="btn" id="bDefaut">Zone d'essai (Loire, Ponts-de-Cé → Saint-Mathurin)</button></div>
+  <div class="row"><label for="zL">Largeur</label><input type="number" id="zL" min="0.5" max="30" step="0.5"> km</div>
+  <div class="row"><label for="zH">Hauteur</label><input type="number" id="zH" min="0.5" max="30" step="0.5"> km</div>
+  <div class="row"><label for="zAz">Orientation</label><input type="number" id="zAz" min="-180" max="360" step="5"> ° <span class="petit">sens horaire, 0 = nord en haut</span></div>
+  <div class="row"><button class="btn" id="bCentre">Cadre au centre de la carte</button><button class="btn" id="bVue">Cadre = vue (nord en haut)</button><button class="btn" id="bDefaut">Zone d'essai (Loire, Ponts-de-Cé → Saint-Mathurin)</button></div>
   <div class="row"><label for="pas">Espacement des sites</label><select id="pas"><option value="30">30 m</option><option value="50" selected>50 m</option><option value="100">100 m</option></select></div>
   <div class="row"><button class="btn p" id="bAnalyser">Analyser la zone</button><button class="btn" id="bStop" disabled>Arrêter</button><button class="btn" id="bReprise" style="display:none">Compléter le relief</button></div>
   <div id="prog"></div>
@@ -134,7 +140,7 @@ const FC = f => ({type:"FeatureCollection", features:f});
 const h = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
 const telephone = () => innerWidth <= 700;
 const KB = "terrain-gtia-berges-biblio", KZ = "terrain-gtia-berges-zone";
-const ZONE_ESSAI = [-0.56, 47.38, -0.30, 47.46];
+const ZONE_ESSAI = MB.cadreDepuisBbox([-0.56, 47.38, -0.30, 47.46]);
 const BIBLIO0 = JSON.parse(JSON.stringify(MB.BIBLIO));
 let etat = {bbox:null, F:[], eau:{dh:0, prof:2, courant:1}, station:null, polys:null, nom:null}, enCours = false;
 NAV.occupe = () => enCours;
@@ -182,20 +188,57 @@ CG.quandPret(map, () => {
  map.on("mouseenter", "sitesHit", () => map.getCanvas().style.cursor = "pointer");
  map.on("mouseleave", "sitesHit", () => map.getCanvas().style.cursor = "");
  let z = null; try { z = JSON.parse(localStorage.getItem(KZ) || "null"); } catch(e) {}
- poserZone(z || ZONE_ESSAI, true);
+ if (Array.isArray(z) && z.length === 4) z = MB.cadreDepuisBbox(z);   // ancienne zone enregistrée (rectangle nord-sud)
+ poserCadre(z && z.centre ? z : ZONE_ESSAI, true);
 });
 try { CG.allerA(map, {parent:document.querySelector("#panel header"), message:t => prog(t)}); } catch(e) {}
 
-function poserZone(b, cadrer){
- etat.bbox = b.map(v => Math.round(v * 1e5) / 1e5);
- const [x0, y0, x1, y1] = etat.bbox, P = MB.proj(etat.bbox);
- $("#zTaille").textContent = (P.w / 1000).toFixed(1).replace(".", ",") + " × " + (P.h / 1000).toFixed(1).replace(".", ",") + " km, de " + CG.mgrs(x0, y0, 4) + " à " + CG.mgrs(x1, y1, 4);
- if (map.getSource("zone")) map.getSource("zone").setData(FC([{type:"Feature", geometry:{type:"LineString", coordinates:[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]}}]));
- if (cadrer) map.fitBounds([[x0, y0], [x1, y1]], {padding:40, duration:0});
- try { localStorage.setItem(KZ, JSON.stringify(etat.bbox)); } catch(e) {}
+/* ---------- cadre orienté : poignées ✥ (déplacer), ◢ (taille), ⟳ (orientation) ---------- */
+const poignee = (txt, titre) => { const e = document.createElement("div"); e.textContent = txt; e.title = titre;
+ e.style.cssText = "width:34px;height:34px;border-radius:50%;background:#fff;border:2px solid #1d2430;display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 1px 4px rgba(0,0,0,.3);cursor:grab;touch-action:none;user-select:none"; return e; };
+const P_ = {}; let glisse = null;
+function posPoignees(){
+ const c = etat.cadre; if (!c || !P_.c) return;
+ if (glisse !== "c") P_.c.setLngLat(c.centre);
+ if (glisse !== "k") P_.k.setLngLat(MB.depuisLocal(c, c.L / 2, -c.H / 2));
+ if (glisse !== "r") P_.r.setLngLat(MB.depuisLocal(c, 0, c.H / 2 + Math.max(300, c.H * 0.12)));
 }
-$("#bVue").onclick = () => { const b = map.getBounds(); poserZone([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], false); };
-$("#bDefaut").onclick = () => poserZone(ZONE_ESSAI, true);
+function dessinerCadre(){
+ const c = etat.cadre;
+ etat.bbox = MB.bboxCadre(c).map(v => Math.round(v * 1e6) / 1e6);
+ const err = MB.controleCadre(c);
+ $("#zTaille").innerHTML = (c.L / 1000).toFixed(1).replace(".", ",") + " × " + (c.H / 1000).toFixed(1).replace(".", ",") + " km, orienté à " + Math.round(c.az) + "°, centre " + CG.mgrs(c.centre[0], c.centre[1], 4) + (err ? "<br><span class='prov'>" + h(err) + "</span>" : "");
+ if (document.activeElement !== $("#zL")) $("#zL").value = (c.L / 1000).toFixed(1);
+ if (document.activeElement !== $("#zH")) $("#zH").value = (c.H / 1000).toFixed(1);
+ if (document.activeElement !== $("#zAz")) $("#zAz").value = Math.round(c.az);
+ if (map.getSource("zone")) map.getSource("zone").setData(FC([{type:"Feature", geometry:{type:"LineString", coordinates:MB.coinsCadre(c)}}]));
+ posPoignees();
+}
+function sauverCadre(){ try { localStorage.setItem(KZ, JSON.stringify(etat.cadre)); } catch(e) {} }
+function poserCadre(c, cadrer){
+ etat.cadre = {centre:[+c.centre[0], +c.centre[1]], L:Math.max(500, +c.L), H:Math.max(500, +c.H), az:((+c.az || 0) % 360 + 360) % 360};
+ if (!P_.c) {
+  P_.c = new maplibregl.Marker({element:poignee("✥", "Déplacer le cadre"), draggable:true});
+  P_.k = new maplibregl.Marker({element:poignee("◢", "Taille du cadre"), draggable:true});
+  P_.r = new maplibregl.Marker({element:poignee("⟳", "Orientation du cadre"), draggable:true});
+  P_.c.on("drag", () => { glisse = "c"; const ll = P_.c.getLngLat(); etat.cadre.centre = [ll.lng, ll.lat]; dessinerCadre(); });
+  P_.k.on("drag", () => { glisse = "k"; const ll = P_.k.getLngLat(), [u, v] = MB.local(etat.cadre, ll.lng, ll.lat);
+   etat.cadre.L = Math.max(500, Math.round(2 * Math.abs(u) / 100) * 100); etat.cadre.H = Math.max(500, Math.round(2 * Math.abs(v) / 100) * 100); dessinerCadre(); });
+  P_.r.on("drag", () => { glisse = "r"; const ll = P_.r.getLngLat(), c = etat.cadre, kx = 111320 * Math.cos(c.centre[1] * Math.PI / 180);
+   etat.cadre.az = Math.round(((Math.atan2((ll.lng - c.centre[0]) * kx, (ll.lat - c.centre[1]) * 110540) * 180 / Math.PI) + 360) % 360); dessinerCadre(); });
+  for (const k in P_) P_[k].on("dragend", () => { glisse = null; dessinerCadre(); sauverCadre(); });
+  for (const k in P_) P_[k].setLngLat(etat.cadre.centre).addTo(map);
+ }
+ dessinerCadre(); sauverCadre();
+ if (cadrer) map.fitBounds([[etat.bbox[0], etat.bbox[1]], [etat.bbox[2], etat.bbox[3]]], {padding:telephone() ? {top:40, bottom:$("#panel").offsetHeight + 20, left:20, right:20} : {left:420, top:40, right:40, bottom:40}, duration:0});
+}
+const champ = () => { const L = parseFloat($("#zL").value), H = parseFloat($("#zH").value), a = parseFloat($("#zAz").value);
+ if (isFinite(L) && L > 0) etat.cadre.L = Math.round(L * 1000); if (isFinite(H) && H > 0) etat.cadre.H = Math.round(H * 1000); if (isFinite(a)) etat.cadre.az = ((a % 360) + 360) % 360;
+ dessinerCadre(); sauverCadre(); };
+["#zL", "#zH", "#zAz"].forEach(x => $(x).addEventListener("change", champ));
+$("#bCentre").onclick = () => { const c = map.getCenter(); etat.cadre.centre = [c.lng, c.lat]; dessinerCadre(); sauverCadre(); };
+$("#bVue").onclick = () => { const b = map.getBounds(); poserCadre(MB.cadreDepuisBbox([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]), false); };
+$("#bDefaut").onclick = () => poserCadre(ZONE_ESSAI, true);
 
 /* ---------- onglets ---------- */
 document.querySelectorAll(".onglets button").forEach(b => { b.setAttribute("role", "tab"); b.setAttribute("aria-selected", b.classList.contains("on")); });
@@ -210,16 +253,17 @@ $("#bStop").onclick = () => { DB.arreter(); prog("Arrêt demandé…"); };
 let veille = null;
 async function verrou(on){
  enCours = on;
- ["#bVue", "#bDefaut", "#fImport", "#pas", "#bReprise", "#bExport", "#bKml", "#bNvg", "#bAnalyser"].forEach(x => { const e = $(x); if (e) e.disabled = on || (["#bExport", "#bKml", "#bNvg"].includes(x) && !etat.F.length); });
+ ["#bVue", "#bCentre", "#zL", "#zH", "#zAz", "#bDefaut", "#fImport", "#pas", "#bReprise", "#bExport", "#bKml", "#bNvg", "#bAnalyser"].forEach(x => { const e = $(x); if (e) e.disabled = on || (["#bExport", "#bKml", "#bNvg"].includes(x) && !etat.F.length); });
  $("#bStop").disabled = !on;
+ for (const k in P_) { P_[k].setDraggable(!on); P_[k].getElement().style.opacity = on ? 0.4 : 1; }
  $("#bAnalyser").textContent = on ? "Calcul en cours…" : "Analyser la zone";
  try { if (on && navigator.wakeLock) veille = await navigator.wakeLock.request("screen"); else if (!on && veille) { await veille.release(); veille = null; } } catch(e) { veille = null; }
 }
 document.addEventListener("visibilitychange", async () => { if (enCours && document.visibilityState === "visible" && !veille && navigator.wakeLock) try { veille = await navigator.wakeLock.request("screen"); } catch(e) {} });
 $("#bAnalyser").onclick = async () => {
  if (enCours) return;
- const bbox = etat.bbox.slice(), P = MB.proj(bbox);
- if (P.w > 30500 || P.h > 15500) { CG.alerte("Zone trop grande (" + (P.w / 1000).toFixed(1) + " × " + (P.h / 1000).toFixed(1) + " km) : 30 × 15 km au plus. Zoomez puis « Zone = vue de la carte »."); return; }
+ const cadre = JSON.parse(JSON.stringify(etat.cadre)), bbox = MB.bboxCadre(cadre), errC = MB.controleCadre(cadre);
+ if (errC) { CG.alerte(errC); return; }
  DB.demarrer(); etat.reprise = null; $("#bReprise").style.display = "none"; fermerFiche();
  await verrou(true);
  const t0 = Date.now();
@@ -232,8 +276,9 @@ $("#bAnalyser").onclick = async () => {
   if (!etat.polys.length) throw new Error("Aucune surface en eau courante dans la zone (BD TOPO).");
   prog("2/5 Recherche des traversées…"); await new Promise(r => setTimeout(r, 30));
   const M = MB.masque(bbox, etat.polys, 5);
-  const F = MB.franchissements(M, {pas:+$("#pas").value});
-  if (!F.length) throw new Error("Aucune traversée trouvée (cours d'eau trop étroit pour la BD TOPO, ou rives hors de la zone).");
+  const F = MB.franchissements(M, {pas:+$("#pas").value}).filter(f => MB.dansCadre(cadre, (f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2));   // seulement dans le cadre orienté
+  F.forEach((f, k) => { f.id = "F" + (k + 1); });
+  if (!F.length) throw new Error("Aucune traversée trouvée dans le cadre (cours d'eau trop étroit pour la BD TOPO, ou rives hors du cadre).");
   prog("3/5 Routes (BD TOPO)…");
   const mg = 1000 / 111320, bboxR = [bbox[0] - mg / Math.cos(bbox[1] * Math.PI / 180), bbox[1] - mg, bbox[2] + mg / Math.cos(bbox[1] * Math.PI / 180), bbox[3] + mg];   // marge de 1 km : accès des sites en bord de zone
   const rts = await DB.wfs("BDTOPO_V3:troncon_de_route", bboxR, n => prog("3/5 Routes : " + n + " tronçons…"));
@@ -243,7 +288,7 @@ $("#bAnalyser").onclick = async () => {
   prog("4/5 Relief IGN : 0 / " + pts.length + " points (≈ " + Math.max(1, Math.round(est.s / 60)) + " min)…");
   const manq = await DB.altitudes(pts, (n, N, t) => prog("4/5 Relief IGN : " + n + " / " + N + " points…" + (t ? "\n" + t : "")));
   MB.mesurer(F, pts, routes, M);
-  etat.F = F; etat.bboxCalc = bbox; etat.nom = "Berges " + CG.dateCourte(); etat.pts = pts; etat.reprise = manq ? {pts, routes, M} : null;
+  etat.F = F; etat.bboxCalc = bbox; etat.cadreCalc = cadre; etat.nom = "Berges " + CG.dateCourte(); etat.pts = pts; etat.reprise = manq ? {pts, routes, M} : null;
   prog("5/5 Stations Hub'Eau…");
   await chargerStations(bbox);
   const sans = F.filter(f => !f.donnees).length;
@@ -387,7 +432,9 @@ function fiche(id, ll){
 const centrer = f => { const mid = [(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2];
  map.flyTo({center:mid, zoom:Math.max(map.getZoom(), 15), padding:telephone() ? {top:60, bottom:$("#panel").offsetHeight + 10, left:10, right:10} : {left:410, top:10, right:10, bottom:10}});
  return {lng:mid[0], lat:mid[1]}; };
-$("#replier").onclick = () => { const c = $("#panel").classList.toggle("court"); $("#replier").textContent = c ? "▴ panneau" : "▾ carte"; };
+$("#legende").onclick = () => $("#legende").classList.toggle("mini");
+if (telephone()) $("#legende").classList.add("mini");
+$("#replier").onclick = () => { const c = $("#panel").classList.toggle("court"); document.body.classList.toggle("court", c); $("#replier").textContent = c ? "▴ panneau" : "▾ carte"; };
 
 /* ---------- export KML / NVG (mêmes calques : sites par verdict, matériel choisi) ---------- */
 function exportCarto(fmt){
@@ -405,7 +452,7 @@ $("#bKml").onclick = () => exportCarto("kml");
 $("#bNvg").onclick = () => exportCarto("nvg");
 
 /* ---------- export / import ---------- */
-$("#bExport").onclick = () => CG.telecharger(CG.nomFichier("berges-" + new Date().toISOString().slice(0, 10)) + ".json", JSON.stringify(MB.exporter(etat), null, 1), "application/json");
+$("#bExport").onclick = () => CG.telecharger(CG.nomFichier("berges-" + new Date().toISOString().slice(0, 10)) + ".json", JSON.stringify(MB.exporter(Object.assign({}, etat, {bbox:etat.bboxCalc || etat.bbox, cadre:etat.cadreCalc || etat.cadre})), null, 1), "application/json");
 $("#fImport").onchange = async e => {
  const fi = e.target.files[0]; if (!fi) return;
  if (enCours) { CG.alerte("Un calcul est en cours : l'arrêter avant d'ouvrir un fichier."); e.target.value = ""; return; }
@@ -417,7 +464,7 @@ $("#fImport").onchange = async e => {
   $("#stationBoite").textContent = "Station du fichier : " + (im.station && im.station.nom ? im.station.nom : "aucune") + ".";
   const diff = (im.bibliotheque || []).filter(b => { const m = MB.BIBLIO.find(x => x.id === b.id); return m && JSON.stringify(Object.fromEntries(Object.entries(b.s || {}).map(([k, t]) => [k, t.v]))) !== JSON.stringify(Object.fromEntries(Object.entries(m.s).map(([k, t]) => [k, t.v]))); }).map(b => b.nom);
   if (im.eau) { $("#dh").value = im.eau.dh || 0; $("#prof").value = im.eau.prof == null ? "" : im.eau.prof; $("#courantAuto").checked = false; $("#courant").disabled = false; $("#courant").value = im.eau.courant == null ? "" : im.eau.courant; }
-  poserZone(im.bbox, true); map.getSource("eau").setData(FC([]));
+  poserCadre(im.cadre, true); etat.bboxCalc = im.bbox; etat.cadreCalc = im.cadre; map.getSource("eau").setData(FC([]));
   prog("Fichier ouvert : " + etat.F.length + " sites (relief et mesures du fichier, pas de nouveau téléchargement)." + (diff.length ? "\nSeuils du fichier différents de ceux de ce navigateur pour : " + diff.join(", ") + ". Les verdicts sont recalculés avec les seuils de ce navigateur (onglet Bibliothèque)." : ""));
   lireEau(); ouvrir("sites");
  } catch(x) { CG.alerte("Fichier refusé : " + x.message); }

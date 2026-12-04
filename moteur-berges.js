@@ -147,18 +147,50 @@ MB.masque = (bbox, polys, c = 5) => {
  M.ile = MB.iles(M);
  return M;
 };
-/* îles : terres qui ne touchent pas le bord de la zone (remplissage depuis le bord) → 1 */
+/* îles : terres qui ne touchent pas le bord de la zone (remplissage par segments de ligne depuis le bord : mémoire réduite) → 1 */
 MB.iles = (M) => {
- const {m, nx, ny} = M, vu = new Uint8Array(nx * ny), pile = new Int32Array(nx * ny); let n = 0;
- const pousse = k => { if (!m[k] && !vu[k]) { vu[k] = 1; pile[n++] = k; } };
- for (let i = 0; i < nx; i++) { pousse(i); pousse((ny - 1) * nx + i); }
- for (let j = 0; j < ny; j++) { pousse(j * nx); pousse(j * nx + nx - 1); }
- while (n) { const k = pile[--n], i = k % nx, j = (k - i) / nx;
-  if (i > 0) pousse(k - 1); if (i < nx - 1) pousse(k + 1); if (j > 0) pousse(k - nx); if (j < ny - 1) pousse(k + nx); }
- const ile = new Uint8Array(nx * ny);
- for (let k = 0; k < nx * ny; k++) if (!m[k] && !vu[k]) ile[k] = 1;
- return ile;
+ const {m, nx, ny} = M, vu = new Uint8Array(nx * ny), pile = [];
+ const graine = (i, j) => { const k = j * nx + i; if (!m[k] && !vu[k]) pile.push(i, j); };
+ for (let i = 0; i < nx; i++) { graine(i, 0); graine(i, ny - 1); }
+ for (let j = 0; j < ny; j++) { graine(0, j); graine(nx - 1, j); }
+ while (pile.length) {
+  const j = pile.pop(), i0 = pile.pop(); let k = j * nx + i0;
+  if (m[k] || vu[k]) continue;
+  let a = i0, b = i0;
+  while (a > 0 && !m[k - (i0 - a) - 1] && !vu[k - (i0 - a) - 1]) a--;
+  while (b < nx - 1 && !m[k + (b - i0) + 1] && !vu[k + (b - i0) + 1]) b++;
+  for (let i = a; i <= b; i++) vu[j * nx + i] = 1;
+  for (const jj of [j - 1, j + 1]) {
+   if (jj < 0 || jj >= ny) continue;
+   let dedans = false;
+   for (let i = a; i <= b; i++) { const kk = jj * nx + i, libre = !m[kk] && !vu[kk];
+    if (libre && !dedans) { pile.push(i, jj); dedans = true; } else if (!libre) dedans = false; }
+  }
+ }
+ for (let k = 0; k < nx * ny; k++) vu[k] = (!m[k] && !vu[k]) ? 1 : 0;   // le tableau sert de résultat
+ return vu;
 };
+/* ---------------- cadre orienté ----------------
+   {centre:[lon,lat], L:largeur (m), H:hauteur (m), az:orientation (degrés, sens horaire ; 0 = côtés nord-sud / est-ouest)} */
+MB.CADRE_MAX = {L:30000, H:15000, emprise:700e6};   // emprise : surface du rectangle nord-sud englobant (m²)
+const ca = c => { const kx = 111320 * Math.cos(c.centre[1] * Math.PI / 180), ky = 110540, a = (c.az || 0) * Math.PI / 180; return {kx, ky, cs:Math.cos(a), sn:Math.sin(a)}; };
+MB.coinsCadre = (c) => { const {kx, ky, cs, sn} = ca(c);
+ return [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([u, v]) => { const U = u * c.L / 2, V = v * c.H / 2;
+  return [c.centre[0] + (U * cs + V * sn) / kx, c.centre[1] + (-U * sn + V * cs) / ky]; }); };
+MB.bboxCadre = (c) => { const k = MB.coinsCadre(c); return [Math.min(...k.map(p => p[0])), Math.min(...k.map(p => p[1])), Math.max(...k.map(p => p[0])), Math.max(...k.map(p => p[1]))]; };
+MB.local = (c, lon, lat) => { const {kx, ky, cs, sn} = ca(c), x = (lon - c.centre[0]) * kx, y = (lat - c.centre[1]) * ky; return [x * cs - y * sn, x * sn + y * cs]; };   // → [u, v] en m
+MB.dansCadre = (c, lon, lat) => { const [u, v] = MB.local(c, lon, lat); return Math.abs(u) <= c.L / 2 && Math.abs(v) <= c.H / 2; };
+MB.depuisLocal = (c, u, v) => { const {kx, ky, cs, sn} = ca(c); return [c.centre[0] + (u * cs + v * sn) / kx, c.centre[1] + (-u * sn + v * cs) / ky]; };
+MB.cadreDepuisBbox = (b) => { const P = MB.proj(b); return {centre:[(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], L:Math.round(P.w), H:Math.round(P.h), az:0}; };
+/* contrôle de taille : null si acceptable, sinon le motif */
+MB.controleCadre = (c) => {
+ const g = Math.max(c.L, c.H), p = Math.min(c.L, c.H);
+ if (g > MB.CADRE_MAX.L + 500 || p > MB.CADRE_MAX.H + 500) return "Cadre trop grand (" + (c.L / 1000).toFixed(1) + " × " + (c.H / 1000).toFixed(1) + " km) : 30 × 15 km au plus.";
+ const P = MB.proj(MB.bboxCadre(c));
+ if (P.w * P.h > MB.CADRE_MAX.emprise) return "Cadre trop incliné pour sa taille : l'emprise à télécharger fait " + Math.round(P.w * P.h / 1e6) + " km² (700 au plus). Réduire le cadre ou son orientation.";
+ return null;
+};
+
 /* rive exacte : dernière intersection du rayon (x, y) + t·(ux, uy), t ∈ [0, dmax], avec une arête de polygone ; null si aucune */
 MB.bordExact = (M, x, y, ux, uy, dmax) => {
  const {aretes, TA} = M, x1 = x + ux * dmax, y1 = y + uy * dmax; let best = null; const vus = new Set();
@@ -432,7 +464,7 @@ MB.classer = (F, mat, eau) => F.map(f => ({f, r:MB.verdict(mat, f, eau)}))
 /* ---------------- export ---------------- */
 MB.exporter = (etat) => ({
  type:"berges-gtia", version:1, date:new Date().toISOString(),
- zone:{bbox:etat.bbox, nom:etat.nom || null},
+ zone:{bbox:etat.bbox, nom:etat.nom || null, cadre:etat.cadre || null},
  sources:["IGN BD TOPO (surfaces hydrographiques, tronçons de route) – WFS Géoplateforme", "IGN RGE ALTI (service de calcul altimétrique, ressource ign_rge_alti_wld)", "Hub'Eau Hydrométrie (hauteur et débit temps réel)"],
  eau:etat.eau, station:etat.station || null,
  bibliotheque:MB.BIBLIO,
@@ -461,7 +493,8 @@ MB.importer = (j) => {
  });
  const eau = j.eau ? {dh:num(j.eau.dh) ?? 0, prof:num(j.eau.prof), courant:num(j.eau.courant)} : null;
  return {bbox:bbox.map(Number), nom:typeof j.zone.nom === "string" ? j.zone.nom : null, eau, station:j.station && typeof j.station === "object" ? j.station : null, F,
-  bibliotheque:Array.isArray(j.bibliotheque) ? j.bibliotheque : null};
+  bibliotheque:Array.isArray(j.bibliotheque) ? j.bibliotheque : null,
+  cadre:(() => { const c = j.zone.cadre; return c && Array.isArray(c.centre) && [c.centre[0], c.centre[1], c.L, c.H].every(v => isFinite(+v)) ? {centre:[+c.centre[0], +c.centre[1]], L:+c.L, H:+c.H, az:+c.az || 0} : MB.cadreDepuisBbox(bbox.map(Number)); })()};
 };
 
 racine.MB = MB;

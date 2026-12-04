@@ -88,6 +88,16 @@ verif(vc.largeur > fBas.largeur, "crue de 0,5 m : la largeur augmente (" + fBas.
   MB.mesurer([fb], ptsB, routes, M);
   verif(fb.zEau === 20, "banc de sable à 1,2 m sous un point eau : niveau gardé à 20 m (" + fb.zEau + ")"); }
 
+// cadre orienté
+{ const c = {centre:[-0.43, 47.42], L:10000, H:4000, az:30};
+  const k = MB.coinsCadre(c), Pc = MB.proj(MB.bboxCadre(c));
+  const cote = (a, b) => { const kx = 111320 * Math.cos(47.42 * Math.PI / 180); return Math.hypot((b[0] - a[0]) * kx, (b[1] - a[1]) * 110540); };
+  verif(Math.abs(cote(k[0], k[1]) - 10000) < 30 && Math.abs(cote(k[1], k[2]) - 4000) < 30, "cadre orienté : côtés de 10 et 4 km");
+  verif(MB.dansCadre(c, -0.43, 47.42) && !MB.dansCadre(c, k[0][0] - 0.01, k[0][1]), "point dans / hors du cadre");
+  verif(Pc.w > 10000 && Pc.h > 4000, "emprise englobante plus grande que le cadre tourné");
+  const u = MB.local(c, ...MB.depuisLocal(c, 1234, -567)); verif(Math.abs(u[0] - 1234) < 0.5 && Math.abs(u[1] + 567) < 0.5, "repère local aller-retour");
+  verif(MB.controleCadre({centre:[-0.4, 47.4], L:30000, H:15000, az:45}) !== null && MB.controleCadre({centre:[-0.4, 47.4], L:30000, H:15000, az:0}) === null && MB.controleCadre({centre:[-0.4, 47.4], L:40000, H:5000, az:0}) !== null, "taille et emprise du cadre contrôlées"); }
+
 // sans route : accès refusé
 const F2 = MB.franchissements(M, {pas:50}); MB.mesurer(F2, MB.pointsProfil(F2, M).map(p => Object.assign(p, {z:z(p.ll)})), [], M);
 verif(MB.verdict(pfm, F2[0], eau).motifs.some(m => /route à plus de 2 km/.test(m)), "pas de route : motif « route à plus de 2 km »");
