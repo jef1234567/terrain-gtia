@@ -33,7 +33,7 @@ html,body{margin:0;height:100%;font-size:14px;line-height:1.4}
 .btn{border:1px solid var(--bord-f);background:#fff;border-radius:6px;padding:6px 10px}
 .btn:hover{background:var(--fond)}
 .btn.p{background:var(--ardoise);color:#fff;border-color:var(--ardoise)}
-.btn.p:disabled{opacity:.5}
+.btn.p:disabled{opacity:.6;background:var(--ardoise);color:#fff}
 .boite{background:var(--fond);border:1px solid var(--bord);border-radius:var(--rayon);padding:8px 10px;margin:8px 0;font-size:12.5px}
 .alerte{background:var(--rouge-voile);border-color:#f3c7c2}
 .petit{font-size:11.5px;color:var(--gris)}
@@ -85,7 +85,7 @@ table.bib input{width:62px}
    <span class="petit">30 × 15 km au plus. Un lot de 20 km de fleuve demande quelques minutes.</span></div>
   <div class="row"><button class="btn" id="bVue">Zone = vue de la carte</button><button class="btn" id="bDefaut">Zone d'essai (Loire, Ponts-de-Cé → Saint-Mathurin)</button></div>
   <div class="row"><label for="pas">Espacement des sites</label><select id="pas"><option value="30">30 m</option><option value="50" selected>50 m</option><option value="100">100 m</option></select></div>
-  <div class="row"><button class="btn p" id="bAnalyser">Analyser la zone</button><button class="btn" id="bStop" disabled>Arrêter</button></div>
+  <div class="row"><button class="btn p" id="bAnalyser">Analyser la zone</button><button class="btn" id="bStop" disabled>Arrêter</button><button class="btn" id="bReprise" style="display:none">Compléter le relief</button></div>
   <div id="prog"></div>
   <div class="row"><button class="btn" id="bExport" disabled>Exporter (.json)</button><label class="btn" style="min-width:0;color:inherit">Ouvrir (.json)<input type="file" id="fImport" accept=".json,application/json" hidden></label></div>
   <div class="boite petit">
@@ -195,7 +195,7 @@ $("#bStop").onclick = () => { DB.stop = true; prog("Arrêt demandé…"); };
 $("#bAnalyser").onclick = async () => {
  const P = MB.proj(etat.bbox);
  if (P.w > 30500 || P.h > 15500) { CG.alerte("Zone trop grande (" + (P.w / 1000).toFixed(1) + " × " + (P.h / 1000).toFixed(1) + " km) : 30 × 15 km au plus. Zoomez puis « Zone = vue de la carte »."); return; }
- enCours = true; DB.stop = false; $("#bAnalyser").disabled = true; $("#bStop").disabled = false;
+ enCours = true; DB.stop = false; $("#bAnalyser").disabled = true; $("#bAnalyser").textContent = "Analyse en cours…"; $("#bStop").disabled = false;
  const t0 = Date.now();
  try {
   prog("1/5 Surfaces en eau (BD TOPO)…");
@@ -213,19 +213,37 @@ $("#bAnalyser").onclick = async () => {
   const routes = MB.lignes(rts.filter(f => !/sentier|escalier|piste cyclable|bac/i.test(String((f.properties || {}).nature || ""))));
   const pts = MB.pointsProfil(F, M);
   prog("4/5 Relief IGN : 0 / " + pts.length + " points…");
-  await DB.altitudes(pts, (n, N) => prog("4/5 Relief IGN : " + n + " / " + N + " points…"));
+  const manq = await DB.altitudes(pts, (n, N, t) => prog("4/5 Relief IGN : " + n + " / " + N + " points…" + (t ? "\n" + t : "")));
   MB.mesurer(F, pts, routes, M);
-  etat.F = F; etat.nom = "Berges " + CG.dateCourte();
+  etat.F = F; etat.nom = "Berges " + CG.dateCourte(); etat.reprise = manq ? {pts, routes, M} : null;
   prog("5/5 Stations Hub'Eau…");
   await chargerStations();
   const sans = F.filter(f => !f.donnees).length;
-  prog("Terminé en " + Math.round((Date.now() - t0) / 1000) + " s : " + F.length + " sites" + (sans ? ", dont " + sans + " sans relief" : "") + ".");
+  prog("Terminé en " + Math.round((Date.now() - t0) / 1000) + " s : " + F.length + " sites" + (sans ? ", dont " + sans + " sans relief" : "") + "." +
+   (manq ? "\nLe service de relief a coupé " + manq + " points : « Compléter le relief » les redemande (les autres sont gardés)." : ""));
+  $("#bReprise").style.display = manq ? "" : "none";
   $("#bExport").disabled = false;
-  rafraichir(); ouvrir("sites");
+  rafraichir();
+  if (manq) CG.alerte("Relief incomplet : " + manq + " points coupés par le service. Bouton « Compléter le relief » (onglet Zone).");
+  else ouvrir("sites");
  } catch(e) {
   prog("Échec : " + e.message);
   if (!DB.stop) CG.alerte("Analyse impossible : " + e.message);
- } finally { enCours = false; $("#bAnalyser").disabled = false; $("#bStop").disabled = true; }
+ } finally { enCours = false; $("#bAnalyser").disabled = false; $("#bAnalyser").textContent = "Analyser la zone"; $("#bStop").disabled = true; }
+};
+
+$("#bReprise").onclick = async () => {
+ const R = etat.reprise; if (!R) return;
+ enCours = true; DB.stop = false; $("#bReprise").disabled = $("#bAnalyser").disabled = true; $("#bStop").disabled = false;
+ try {
+  const manq = await DB.altitudes(R.pts, (n, N, t) => prog("Relief IGN (reprise) : " + n + " / " + N + " points…" + (t ? "\n" + t : "")));
+  MB.mesurer(etat.F, R.pts, R.routes, R.M);
+  const sans = etat.F.filter(f => !f.donnees).length;
+  prog("Relief complété : " + etat.F.length + " sites" + (sans ? ", dont " + sans + " encore sans relief" : "") + "." + (manq ? "\n" + manq + " points encore coupés : réessayer plus tard." : ""));
+  rafraichir();
+  if (!manq) { etat.reprise = null; $("#bReprise").style.display = "none"; ouvrir("sites"); }
+ } catch(e) { prog("Échec : " + e.message); }
+ finally { enCours = false; $("#bReprise").disabled = $("#bAnalyser").disabled = false; $("#bStop").disabled = true; }
 };
 
 /* ---------- eau ---------- */

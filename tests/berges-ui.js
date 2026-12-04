@@ -23,7 +23,8 @@ const surf = [{type:"Feature", properties:{nature:"Ecoulement naturel"}, geometr
 const routes = [[P.ll(0, yc + 120), P.ll(P.w, yc + 120)], [P.ll(0, yc - 120), P.ll(P.w, yc - 120)]].map(l => ({type:"Feature", properties:{nature:"Route à 2 chaussées"}, geometry:{type:"LineString", coordinates:l}}));
 const z = (lon, lat) => { const [x, y] = P.xy(lon, lat), e = x >= 8000 && x <= 8400, h = e ? 10 : 60;
  if (Math.abs(y - yc) <= h) return 15; if (y > yc) return x < P.w / 3 && !e ? 20 : 15.2 + (y - yc - h) * 0.04; return 15.2 + (yc - h - y) * 0.03; };
-let nAlti = 0, nWfs = 0;
+let nAlti = 0, nWfs = 0, panne = null, reprise = false;
+const lo0 = r => new URL(r.request().url()).searchParams.get("lon").split("|")[0];
 
 (async () => {
  await new Promise(r => srv.listen(0, r));
@@ -37,6 +38,9 @@ let nAlti = 0, nWfs = 0;
    r.fulfill({contentType:"application/json", body:JSON.stringify({type:"FeatureCollection", features:f})}); });
   await ctx.route(/altimetrie/, r => { nAlti++; const U = new URL(r.request().url()), q = r.request().method() === "GET" ? {lon:U.searchParams.get("lon"), lat:U.searchParams.get("lat")} : JSON.parse(r.request().postData());
    if (r.request().method() !== "GET") return r.abort();   // comme le vrai service vu d'un autre site
+   if (nAlti === 3 || nAlti === 4) return r.abort();        // coupure passagère : le lot repasse au 3e essai
+   if (nAlti === 10) panne = lo0(r);
+   if (panne && lo0(r) === panne && !reprise) return r.abort();         // lot toujours en panne au premier passage → « Compléter le relief »
    const lo = q.lon.split("|"), la = q.lat.split("|");
    r.fulfill({contentType:"application/json", body:JSON.stringify({elevations:lo.map((v, k) => z(+v, +la[k]))})}); });
   await ctx.route(/hubeau/, r => { const u = r.request().url();
@@ -50,12 +54,21 @@ let nAlti = 0, nWfs = 0;
 
  // ---- PC ----
  const {p, err} = await page({width:1400, height:900});
+ await p.evaluate(() => { DB.ATTENTES_ALTI = [50, 50, 50, 50]; });   // essais rapides pour le test
  await p.waitForFunction(() => document.querySelector("#zTaille").textContent.length > 5);
  verif(/km/.test(await p.textContent("#zTaille")), "zone d'essai posée : " + await p.textContent("#zTaille"));
  verif(await p.isVisible("#navOutils"), "bandeau de navigation présent");
  await p.click("#bAnalyser");
  await p.waitForFunction(() => /Terminé|Échec/.test(document.querySelector("#prog").textContent), null, {timeout:120000});
- const pr = await p.textContent("#prog"); verif(/Terminé/.test(pr), "analyse terminée : " + pr);
+ let pr = await p.textContent("#prog"); verif(/Terminé/.test(pr) && /200 points/.test(pr), "analyse terminée malgré un lot en panne : " + pr.replace(/\n/g, " / "));
+ verif(await p.isVisible("#bReprise"), "bouton « Compléter le relief » proposé");
+ verif(await p.evaluate(() => etat.F.some(f => !f.donnees)), "sites du lot en panne : sans donnée");
+ reprise = true; const avantRep = nAlti;
+ await p.click("#bReprise");
+ await p.waitForFunction(() => /Relief complété|Échec/.test(document.querySelector("#prog").textContent));
+ pr = await p.textContent("#prog"); verif(/Relief complété/.test(pr) && !/sans relief/.test(pr), "reprise : relief complet (" + pr.replace(/\n/g, " / ") + ")");
+ verif(nAlti - avantRep === 1, "reprise : seul le lot manquant est redemandé (" + (nAlti - avantRep) + " requête)");
+ verif(!(await p.isVisible("#bReprise")), "bouton de reprise retiré");
  verif(nAlti >= 1 && nWfs >= 2, "services appelés (WFS " + nWfs + ", relief " + nAlti + ")");
  const st = await p.textContent("#stationBoite"); verif(/300 m³\/s/.test(st) && /1,50 m/.test(st), "station Hub'Eau lue (débit, hauteur)");
  const cour = +(await p.inputValue("#courant")); verif(cour > 0 && cour < 3, "courant estimé depuis le débit : " + cour + " m/s");

@@ -51,22 +51,42 @@ DB.wfs = async (couche, bbox, prog) => {
    Requêtes GET simples, par lots de 200 points : un POST JSON déclenche une vérification préalable (CORS) que le service
    refuse depuis un autre site (constaté le 04/12/2026 : « Failed to fetch »). 5 requêtes par seconde au plus. */
 DB.LOT_ALTI = 200;
+DB.ATTENTES_ALTI = [2000, 5000, 10000, 20000];   // ms entre deux essais d'un même lot (coupure réseau, service qui freine)
+const CACHE_ALTI = new Map();   // altitudes déjà reçues dans cette session (clé : lon|lat à 1e-6) → une reprise ne redemande rien
+const cle = p => p.ll[0].toFixed(6) + "|" + p.ll[1].toFixed(6);
+/* Un lot qui échoue après tous ses essais ne bloque plus l'analyse : ses points restent sans altitude (sites « sans donnée »)
+   et sont comptés ; DB.altitudes rend le nombre de points manquants (bouton « Compléter le relief »). */
 DB.altitudes = async (pts, prog) => {
- const LOT = DB.LOT_ALTI;
- for (let i = 0; i < pts.length; i += LOT) {
+ const LOT = DB.LOT_ALTI, aFaire = [];
+ for (const p of pts) { const k = cle(p); if (CACHE_ALTI.has(k)) p.z = CACHE_ALTI.get(k); else aFaire.push(p); }
+ let manquants = 0, fait = pts.length - aFaire.length;
+ for (let i = 0; i < aFaire.length; i += LOT) {
   arret();
-  const lot = pts.slice(i, i + LOT);
+  const lot = aFaire.slice(i, i + LOT);
   const u = ALTI + "?resource=ign_rge_alti_wld&delimiter=%7C&zonly=true&indent=false" +
    "&lon=" + lot.map(p => p.ll[0].toFixed(6)).join("%7C") + "&lat=" + lot.map(p => p.ll[1].toFixed(6)).join("%7C");
-  let j;
-  try { j = await json(u); }
-  catch(e) { throw new Error("Relief IGN : " + e.message + " (lot " + (i / LOT + 1) + "). Service de calcul altimétrique injoignable ou refusé par le navigateur."); }
-  const el = (j && (j.elevations || j.elevation)) || [];
-  lot.forEach((p, k) => { let v = el[k]; if (v && typeof v === "object") v = v.z; p.z = (typeof v === "number" && v > -1000) ? v : null; });
-  if (prog) prog(Math.min(pts.length, i + LOT), pts.length);
+  let j = null;
+  for (let e = 0; e <= DB.ATTENTES_ALTI.length; e++) {
+   arret();
+   try { j = await json(u, undefined, 1); break; }
+   catch(x) {
+    if (DB.stop) throw x;
+    if (e === DB.ATTENTES_ALTI.length) break;
+    const t = DB.ATTENTES_ALTI[e];
+    if (prog) prog(fait, pts.length, "lot " + (i / LOT + 1) + " : " + x.message + ", nouvel essai dans " + Math.round(t / 1000) + " s…");
+    await pause(t);
+   }
+  }
+  if (!j) { lot.forEach(p => { p.z = null; }); manquants += lot.length; }
+  else {
+   const el = j.elevations || j.elevation || [];
+   lot.forEach((p, k) => { let v = el[k]; if (v && typeof v === "object") v = v.z; p.z = (typeof v === "number" && v > -1000) ? v : null; if (p.z != null) CACHE_ALTI.set(cle(p), p.z); });
+  }
+  fait += lot.length;
+  if (prog) prog(fait, pts.length, manquants ? manquants + " points sans relief (lots en échec)" : "");
   await pause(220);
  }
- return pts;
+ return manquants;
 };
 
 /* Hub'Eau : stations en service autour de la zone (marge 10 km), triées par distance au centre */
