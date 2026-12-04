@@ -15,9 +15,12 @@ const feats = [{type:"Feature", properties:{nature:"Ecoulement naturel"}, geomet
 const polys = MB.polygones(feats.filter(f => MB.estEcoulement(f.properties)));
 verif(polys.length === 1, "la gravière est écartée, la rivière gardée");
 
-// service rendant lat, lon : l'ordre est corrigé
-const inv = MB.polygones([{geometry:{type:"Polygon", coordinates:[ring.map(c => [c[1], c[0]])]}}]);
-verif(Math.abs(inv[0][0][0][0] - ring[0][0]) < 1e-9, "coordonnées lat, lon remises en lon, lat");
+// natures et routes (valeurs BD TOPO observées sur le WFS)
+verif(["Ecoulement naturel", "Ecoulement canalisé", "Canal"].every(n => MB.estEcoulement({nature:n})), "écoulements gardés");
+verif(["Retenue", "Réservoir-bassin", "Mare", "Marais", "Lagune", "Plan d'eau de gravière", "Retenue-bassin portuaire"].every(n => !MB.estEcoulement({nature:n})), "plans d'eau écartés (liste blanche)");
+verif(!MB.estEcoulement({nature:"Ecoulement naturel", persistance:"Intermittent"}), "écoulement intermittent écarté");
+verif(MB.estRoute({nature:"Route à 1 chaussée", importance:"5"}) && !MB.estRoute({nature:"Chemin", importance:"6"}) && !MB.estRoute({nature:"Sentier", importance:"5"}) && !MB.estRoute({nature:"Route à 1 chaussée", importance:"4", fictif:true}), "routes : importance 6, sentiers et tronçons fictifs écartés");
+verif(MB.polygones([{geometry:{type:"Polygon", coordinates:[[[55.4, -21.1, 3], [55.5, -21.1, 3], [55.5, -21.0, 3], [55.4, -21.1, 3]]]}}])[0][0][0][0] === 55.4, "La Réunion : lon, lat gardés (pas d'inversion), altitude ignorée");
 
 const M = MB.masque(bbox, polys, 5);
 const F = MB.franchissements(M, {pas:50});
@@ -48,16 +51,42 @@ verif(nordO.route != null && nordO.route < 40, "route nord à moins de 40 m du b
 const eau = {dh:0, prof:1.5, courant:1.2};
 const pfm = MB.BIBLIO.find(m => m.id === "pfm-pont"), sprat = MB.BIBLIO.find(m => m.id === "sprat"), pmp = MB.BIBLIO.find(m => m.id === "pmp");
 const vO = MB.verdict(pfm, fOuest, eau), vE = MB.verdict(pfm, fEst, eau);
-verif(vO.v === "non" && vO.motifs.some(m => /berge de 4/.test(m)), "PFM refusé à l'ouest : berge de 4 m (" + vO.motifs.join(" ; ") + ")");
+verif(vO.v === "non" && vO.motifs.some(m => /marche de 4/.test(m)), "PFM refusé à l'ouest : marche de 4 m (" + vO.motifs.join(" ; ") + ")");
 verif(vE.v === "prov", "PFM favorable à l'est, avec seuils provisoires (" + vE.v + ")");
 const vS = MB.verdict(sprat, etroits[0], eau), vS2 = MB.verdict(sprat, fEst, eau);
 verif(vS.v !== "non", "SPRAT possible au passage de 20 m (" + vS.v + " " + vS.motifs.join(";") + ")");
 verif(vS2.v === "non" && vS2.motifs.some(m => /largeur/.test(m)), "SPRAT refusé sur 100 m");
 verif(MB.verdict(pfm, fEst, {dh:0, prof:1.5, courant:3.4}).v === "non", "PFM refusé au-delà de 3 m/s");
-verif(MB.verdict(pfm, fOuest, {dh:2, prof:1.5, courant:1}).v !== "non", "crue de 2 m : la berge de 4 m redevient franchissable par le PFM");
+{ const vC = MB.verdict(pfm, fOuest, {dh:2.5, prof:1.5, courant:1}); verif(!vC.motifs.some(m => /marche/.test(m)) && vC.motifs.some(m => /noyée/.test(m)), "crue de 2,5 m : la marche de 4 m n'est plus un motif, mais la rive basse d'en face est noyée (" + vC.motifs.join(" ; ") + ")"); }
 verif(MB.verdict(pmp, fEst, eau).v === "prov", "PMP : favorable, seuils provisoires");
 const gue = MB.BIBLIO.find(m => m.id === "gue-roue");
-verif(MB.verdict(gue, fEst, {dh:0, prof:1.5, courant:1}).v === "non", "gué roues refusé à 1,5 m de profondeur supposée");
+const vg = MB.verdict(gue, fEst, {dh:0, prof:1.5, courant:1});
+verif(vg.v !== "non" && vg.controles.some(c => c.cle === "profMax" && c.ok === null && /dépasse/.test(c.lib)), "gué : profondeur supposée jamais motif de refus, mais signalée");
+
+// crue qui noie une rive basse sur 30 m : refus « rive noyée »
+const fBas = F.find(f => (f.ax[0] + f.bx[0]) / 2 > 2600);
+verif(MB.verdict(pfm, fBas, {dh:3, prof:1.5, courant:1}).motifs.some(m => /noyée/.test(m)), "crue de 3 m sur rive basse : rive noyée, refus");
+const vc = MB.verdict(pfm, fBas, {dh:0.5, prof:1.5, courant:1});
+verif(vc.largeur > fBas.largeur, "crue de 0,5 m : la largeur augmente (" + fBas.largeur + " → " + vc.largeur + " m)");
+
+// îles : bras de 300 m avec une île de 100 m au milieu
+{ const b2 = [-0.50, 47.40, -0.48, 47.41], P2 = MB.proj(b2);
+  const riv = [[0, 300], [P2.w, 300], [P2.w, 600], [0, 600], [0, 300]].map(([x, y]) => P2.ll(x, y));
+  const ile = [[300, 400], [1200, 400], [1200, 500], [300, 500], [300, 400]].map(([x, y]) => P2.ll(x, y));
+  const M2 = MB.masque(b2, MB.polygones([{geometry:{type:"Polygon", coordinates:[riv, ile]}}]), 5), F3 = MB.franchissements(M2, {pas:50});
+  const surIle = F3.filter(f => f.ile.a || f.ile.b), libres = F3.filter(f => !f.ile.a && !f.ile.b);
+  verif(surIle.length > 10 && surIle.filter(f => Math.abs(f.largeur - 100) <= 2).length >= 0.8 * surIle.length, "îles : traversées qui aboutissent sur l'île marquées (" + surIle.length + ")");
+  verif(libres.length > 5 && libres.every(f => Math.abs(f.largeur - 300) <= 3), "hors île : 300 m de rive à rive, sans marque");
+  // largeur exacte, quel que soit le calage de la grille : rivière de 22 m
+  const ws = [0, 1.3, 2.6, 3.9].map(dec => { const r = [[0, 300 + dec], [P2.w, 300 + dec], [P2.w, 322 + dec], [0, 322 + dec], [0, 300 + dec]].map(([x, y]) => P2.ll(x, y));
+   return MB.franchissements(MB.masque(b2, MB.polygones([{geometry:{type:"Polygon", coordinates:[r]}}]), 5), {pas:50}).map(f => f.largeur); }).flat();
+  verif(ws.length && ws.every(L => Math.abs(L - 22) <= 1), "largeur exacte (rivière de 22 m, grille décalée) : " + [...new Set(ws)].join(", ") + " m");
+}
+// banc de sable sous un point « eau » : niveau non relevé
+{ const fb = JSON.parse(JSON.stringify(F.slice(0, 1)))[0];
+  const ptsB = MB.pointsProfil([fb], M).map(p => Object.assign(p, {z:p.t === "eau" && p.cote === "a" ? 21.2 : z(p.ll)}));
+  MB.mesurer([fb], ptsB, routes, M);
+  verif(fb.zEau === 20, "banc de sable à 1,2 m sous un point eau : niveau gardé à 20 m (" + fb.zEau + ")"); }
 
 // sans route : accès refusé
 const F2 = MB.franchissements(M, {pas:50}); MB.mesurer(F2, MB.pointsProfil(F2, M).map(p => Object.assign(p, {z:z(p.ll)})), [], M);
@@ -66,7 +95,7 @@ verif(MB.verdict(pfm, F2[0], eau).motifs.some(m => /route à plus de 2 km/.test(
 // classement, courant, export / import
 const cl = MB.classer(F, pfm, eau);
 verif(cl[0].r.v !== "non" && cl[cl.length - 1].r.v === "non", "classement : favorables d'abord");
-verif(MB.courantEstime(500, 100, 2) === 2.5, "courant estimé Q / (L × h)");
+verif(MB.courantEstime(500, 100, 2) === 3.75, "courant estimé Q / (L × h) × 1,5 (facteur de planification)");
 const ex = MB.exporter({bbox, F, eau, nom:"test"});
 const js = JSON.parse(JSON.stringify(ex));
 verif(js.type === "berges-gtia" && js.franchissements.length === F.length, "export berges-gtia");

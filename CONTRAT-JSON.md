@@ -237,7 +237,8 @@ Fichier autonome : il ne dépend pas d'une zone de l'outil Terrain (zone propre,
   "franchissements": [ {
      "id": "F12", "rive1": [lon, lat], "rive2": [lon, lat],   // derniers points d'eau de chaque côté
      "largeur": 84, "oblique": 12,                            // m ; degrés d'écart à la perpendiculaire
-     "z_eau": 17.3,                                           // m NGF, niveau de l'eau au levé du relief (médiane de 4 points)
+     "z_eau": 17.3,                                           // m NGF, niveau de l'eau au levé du relief (médiane des points d'eau, contrôlée par les voisins)
+     "ile": { "a": false, "b": true },                         // la rive 1 (a) ou 2 (b) est une île
      "rives": { "1": { "profil": [{"d": 0, "z": 18.1}, …], "zBerge": 19.0, "penteBerge": 22, "penteApproche": 6, "route": 140 }, "2": {…} },
      "verdicts": { "<id matériel>": { "v": "ok"|"prov"|"non"|"nd", "motifs": ["…"] } }
   } ],

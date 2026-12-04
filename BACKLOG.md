@@ -84,12 +84,16 @@ Statuts : `[ ]` à faire · `[x]` fait · `[~]` en cours · `[à valider]`
 
 ### Outil Berges (04/12/2026)
 
-- [à essayer sur PC / téléphone] **Services réels** : WFS BD TOPO, calcul altimétrique IGN (GET, lots de 200 points ; le POST JSON est refusé par le navigateur, constaté le 04/12/2026) et Hub'Eau : BD TOPO et relief en GET passent (essai du 04/12 : 18 000 points reçus puis une coupure au lot 91 → essais répétés jusqu'à 37 s, lot en échec laissé sans donnée, bouton « Compléter le relief »), Hub'Eau à confirmer (le conteneur ne les atteint pas). Vérifier sur la zone d'essai (Loire, Ponts-de-Cé → Saint-Mathurin) : autorisation CORS des trois services, forme de la réponse du calcul altimétrique avec `zonly`, attribut `nature` des surfaces hydrographiques, durée.
-- [lot 2] Étendre à la Loire sur 100 km de part et d'autre d'Angers (lots successifs de 20 km, raccord des exports).
-- [lot 2] Défilement des sites aux vues et aux radars ennemis (réutiliser `moteur-radar.js`).
-- [lot 2] Portance des rives : géologie BD Charm-50 (BRGM) et texture SoilGrids.
-- [lot 2] Traversée d'un fleuve à îles : enchaîner les bras (aujourd'hui chaque bras est un site distinct).
-- [à valider] Seuils provisoires des gués, du SPRAT (berges), des matériels ennemis : à remplacer par les valeurs de doctrine. PFM : largeur 106 m = configuration 9+2 ; un pont plus long (plus de modules) se règle dans la bibliothèque.
+Audit du 04/12 (services réels, code, méthode génie) : corrigés le jour même — îles signalées, crue avec recul de la rive et rive noyée, niveau d'eau protégé des bancs et contrôlé par les voisins, rive et largeur exactes (arêtes des polygones), hauteur de berge = marche raide (≥ 33 %), pentes sur 5 m, gués jamais refusés sur la profondeur supposée, courant × 1,5 (FM 90-13), seuils sourcés (VBCI, Griffon, Leclerc, FM 90-13, PFM 1,80 m, SPRAT ±10 %, PMP, PP-91), relief LiDAR HD puis RGE ALTI, 3 lots en parallèle, arrêt immédiat, verrou de l'interface et de la zone pendant le calcul, import sans mélange, échappement HTML, fiche dans le panneau sur téléphone, export KML / NVG, écran maintenu allumé, station au plus fort débit, filtres BD TOPO par liste blanche (nature, importance).
+
+- [à essayer sur PC / téléphone] Analyse complète de la zone d'essai avec Hub'Eau (jamais atteint sur téléphone à ce jour).
+- [lot 2] Enregistrer l'analyse et le cache des altitudes (IndexedDB) : un onglet tué par Android perd tout.
+- [lot 2] Relier le curseur de crue à la date du levé LiDAR (dalle) et à la hauteur Hub'Eau de ce jour (`obs_elab`) ; cartes Vigicrues ZIP/ZICH.
+- [lot 2] Organisation de la zone de franchissement (FM 3-90.12) : sites regroupés sur 100 à 300 m de front, 300 m entre axes de pont, zones d'appel et d'attente, levées et digues (accès), parc à 1 km.
+- [lot 2] Profondeur et courant par bras (répartition du débit) ; bathymétrie GIP Loire Estuaire en aval des Ponts-de-Cé (à demander).
+- [lot 2] Portance : BD Charm-50 (BRGM), Géorisques ; défilement (`moteur-radar.js`) ; enchaînement des bras autour des îles.
+- [lot 2] Relief par image WMS-R (`image/x-bil;bits=32`, jusqu'à 5010 px) au lieu de lots de points : nom de couche MNT à confirmer.
+- [à valider] Seuils encore provisoires : pente de berge PFM, berges et profondeur PMP / PP-91 / PMM-2M, dénivelé entre rives du SPRAT, courant pour le gué à pied.
 
 ## Priorité moyenne
 

@@ -57,8 +57,15 @@ table.bib input{width:62px}
 #panel header .cg-aller input{width:100%;box-sizing:border-box}
 #legende{position:absolute;right:10px;top:10px;background:#fff;border-radius:var(--rayon);box-shadow:var(--ombre-l);padding:6px 10px;font-size:12px;z-index:2}
 #montrer{display:none;position:absolute;left:10px;top:10px;z-index:3}
+#replier{display:none}
+#ficheBloc{display:none}
+.btn{min-height:36px}
 @media (max-width:700px){
- #panel{left:0;right:0;top:auto;bottom:0;width:auto;height:52%;border-radius:12px 12px 0 0}
+ #panel{left:0;right:0;top:auto;bottom:0;width:auto;height:52%;border-radius:12px 12px 0 0;transition:height .2s}
+ #panel.court{height:15%}
+ #replier{display:inline-block;float:right;border:1px solid var(--bord);background:#fff;border-radius:6px;padding:4px 10px;min-height:36px}
+ #ficheBloc{display:block}
+ .btn{min-height:44px}
  #legende{top:auto;bottom:calc(52% + 8px);right:6px}
  #panel .intro{display:none}
  #panel header{padding:8px 12px 6px}
@@ -71,23 +78,25 @@ table.bib input{width:62px}
  <span class="pastille" style="background:#2e7d32"></span>Favorable<br>
  <span class="pastille" style="background:#e6a100"></span>Favorable, seuils provisoires<br>
  <span class="pastille" style="background:#c62828"></span>Défavorable<br>
+ <span class="pastille" style="background:#fff;border:2px dashed #555;width:8px;height:8px"></span>Aboutit sur une île<br>
  <span class="pastille" style="background:#8a93a1"></span>Sans donnée</div>
 <div id="panel">
  <header>
+  <button id="replier" type="button" aria-label="Replier ou déplier le panneau">▾ carte</button>
   <h1>Berges</h1>
   <p class="intro">Où franchir une coupure humide : à gué, par pont flottant ou pont posé ami, et où l'ennemi peut poser les siens. Données ouvertes IGN et Hub'Eau. L'outil désigne des sites <b>à reconnaître</b> ; il ne remplace pas la reconnaissance.</p>
  </header>
- <div class="onglets">
+ <div class="onglets" role="tablist">
   <button data-t="zone" class="on">Zone</button><button data-t="eau">Eau</button><button data-t="sites">Sites</button><button data-t="bib">Bibliothèque</button>
  </div>
  <div class="tab on" id="t-zone">
   <div class="boite"><b>Zone analysée</b> (rectangle en tirets) : <span id="zTaille"></span><br>
-   <span class="petit">30 × 15 km au plus. Un lot de 20 km de fleuve demande quelques minutes.</span></div>
+   <span class="petit">30 × 15 km au plus. Un lot de 20 km de fleuve demande quelques minutes : l'écran reste allumé pendant le calcul. Les cours d'eau de moins d'environ 7,5 m (absents des surfaces de la BD TOPO) ne sont pas traités.</span></div>
   <div class="row"><button class="btn" id="bVue">Zone = vue de la carte</button><button class="btn" id="bDefaut">Zone d'essai (Loire, Ponts-de-Cé → Saint-Mathurin)</button></div>
   <div class="row"><label for="pas">Espacement des sites</label><select id="pas"><option value="30">30 m</option><option value="50" selected>50 m</option><option value="100">100 m</option></select></div>
   <div class="row"><button class="btn p" id="bAnalyser">Analyser la zone</button><button class="btn" id="bStop" disabled>Arrêter</button><button class="btn" id="bReprise" style="display:none">Compléter le relief</button></div>
   <div id="prog"></div>
-  <div class="row"><button class="btn" id="bExport" disabled>Exporter (.json)</button><label class="btn" style="min-width:0;color:inherit">Ouvrir (.json)<input type="file" id="fImport" accept=".json,application/json" hidden></label></div>
+  <div class="row"><button class="btn" id="bExport" disabled>Exporter (.json)</button><button class="btn" id="bKml" disabled>KML</button><button class="btn" id="bNvg" disabled>NVG</button><label class="btn" style="min-width:0;color:inherit">Ouvrir (.json)<input type="file" id="fImport" accept=".json,application/json" hidden></label></div>
   <div class="boite petit">
    <b>Méthode.</b> Surfaces en eau de la BD TOPO (plans d'eau fermés écartés) ; un point de rive tous les 50 m ; traversée perpendiculaire à la rive jusqu'à la rive d'en face (une île coupe la traversée : chaque bras est un site) ; relief IGN RGE ALTI sur 30 m de chaque côté (hauteur et pente de berge, pente d'approche) ; route BD TOPO la plus proche. Chaque matériel compare ses seuils aux mesures.<br>
    <b>Non évalué :</b> profondeur réelle et fond, courant local, portance des rives, défilement aux vues (prévu). Les zones interdites à la prise de vue aérienne n'ont pas de relief.
@@ -108,6 +117,7 @@ table.bib input{width:62px}
   <div class="row"><label for="mat">Matériel</label><select id="mat" style="max-width:220px"></select></div>
   <div class="row"><label for="rive">Rive de départ</label><select id="rive"><option value="nord">Nord</option><option value="sud">Sud</option><option value="est">Est</option><option value="ouest">Ouest</option></select> <span class="petit" id="riveInfo"></span></div>
   <div class="compte" id="compte"></div>
+  <div id="ficheBloc"></div>
   <div id="noteMat" class="boite petit" style="display:none"></div>
   <ul class="liste" id="liste"></ul>
  </div>
@@ -121,6 +131,8 @@ table.bib input{width:62px}
 "use strict";
 const $ = s => document.querySelector(s);
 const FC = f => ({type:"FeatureCollection", features:f});
+const h = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
+const telephone = () => innerWidth <= 700;
 const KB = "terrain-gtia-berges-biblio", KZ = "terrain-gtia-berges-zone";
 const ZONE_ESSAI = [-0.56, 47.38, -0.30, 47.46];
 const BIBLIO0 = JSON.parse(JSON.stringify(MB.BIBLIO));
@@ -153,20 +165,22 @@ const map = new maplibregl.Map({container:"map", center:[-0.43, 47.42], zoom:11,
   ignplan:{type:"raster", tiles:[CG.IGN("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2", "image/png")], tileSize:256, maxzoom:18, attribution:"© IGN"},
   ignortho:{type:"raster", tiles:[CG.IGN("ORTHOIMAGERY.ORTHOPHOTOS", "image/jpeg")], tileSize:256, maxzoom:19, attribution:"© IGN"}},
  layers:[{id:"ignplan", type:"raster", source:"ignplan"}, {id:"ignortho", type:"raster", source:"ignortho", layout:{visibility:"none"}}]}});
-map.addControl(new maplibregl.NavigationControl(), "bottom-right");
-map.addControl(new maplibregl.ScaleControl({unit:"metric"}), "bottom-right");
+map.addControl(new maplibregl.NavigationControl(), telephone() ? "top-left" : "bottom-right");
+map.addControl(new maplibregl.ScaleControl({unit:"metric"}), telephone() ? "top-left" : "bottom-right");
 CG.quandPret(map, () => {
  map.addSource("zone", {type:"geojson", data:FC([])});
  map.addLayer({id:"zone", type:"line", source:"zone", paint:{"line-color":"#1d2430", "line-width":2, "line-dasharray":[3, 2]}});
  map.addSource("eau", {type:"geojson", data:FC([])});
  map.addLayer({id:"eau", type:"fill", source:"eau", paint:{"fill-color":"#2b5fd9", "fill-opacity":0.15}});
  map.addSource("sites", {type:"geojson", data:FC([])});
- map.addLayer({id:"sites", type:"line", source:"sites", layout:{"line-cap":"round"}, paint:{"line-color":["get", "c"], "line-width":["interpolate", ["linear"], ["zoom"], 10, 2, 15, 6]}});
+ map.addLayer({id:"sites", type:"line", source:"sites", filter:["!", ["get", "ile"]], layout:{"line-cap":"round"}, paint:{"line-color":["get", "c"], "line-width":["interpolate", ["linear"], ["zoom"], 10, 2, 15, 6]}});
+ map.addLayer({id:"sitesIle", type:"line", source:"sites", filter:["get", "ile"], paint:{"line-color":["get", "c"], "line-width":["interpolate", ["linear"], ["zoom"], 10, 2, 15, 6], "line-dasharray":[1.5, 1]}});
+ map.addLayer({id:"sitesHit", type:"line", source:"sites", paint:{"line-color":"#000", "line-width":18, "line-opacity":0}});
  map.addSource("dep", {type:"geojson", data:FC([])});
  map.addLayer({id:"dep", type:"circle", source:"dep", minzoom:13, paint:{"circle-radius":4, "circle-color":"#fff", "circle-stroke-color":["get", "c"], "circle-stroke-width":2}});
- map.on("click", "sites", e => fiche(e.features[0].properties.id, e.lngLat));
- map.on("mouseenter", "sites", () => map.getCanvas().style.cursor = "pointer");
- map.on("mouseleave", "sites", () => map.getCanvas().style.cursor = "");
+ map.on("click", "sitesHit", e => fiche(e.features[0].properties.id, e.lngLat));
+ map.on("mouseenter", "sitesHit", () => map.getCanvas().style.cursor = "pointer");
+ map.on("mouseleave", "sitesHit", () => map.getCanvas().style.cursor = "");
  let z = null; try { z = JSON.parse(localStorage.getItem(KZ) || "null"); } catch(e) {}
  poserZone(z || ZONE_ESSAI, true);
 });
@@ -184,57 +198,70 @@ $("#bVue").onclick = () => { const b = map.getBounds(); poserZone([b.getWest(), 
 $("#bDefaut").onclick = () => poserZone(ZONE_ESSAI, true);
 
 /* ---------- onglets ---------- */
+document.querySelectorAll(".onglets button").forEach(b => { b.setAttribute("role", "tab"); b.setAttribute("aria-selected", b.classList.contains("on")); });
 document.querySelectorAll(".onglets button").forEach(b => b.onclick = () => {
- document.querySelectorAll(".onglets button").forEach(x => x.classList.toggle("on", x === b));
+ document.querySelectorAll(".onglets button").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", x === b); });
  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id === "t-" + b.dataset.t)); });
 const ouvrir = t => document.querySelector(".onglets button[data-t='" + t + "']").click();
 
 /* ---------- analyse ---------- */
 const prog = t => { $("#prog").textContent = t; };
-$("#bStop").onclick = () => { DB.stop = true; prog("Arrêt demandé…"); };
+$("#bStop").onclick = () => { DB.arreter(); prog("Arrêt demandé…"); };
+let veille = null;
+async function verrou(on){
+ enCours = on;
+ ["#bVue", "#bDefaut", "#fImport", "#pas", "#bReprise", "#bExport", "#bKml", "#bNvg", "#bAnalyser"].forEach(x => { const e = $(x); if (e) e.disabled = on || (["#bExport", "#bKml", "#bNvg"].includes(x) && !etat.F.length); });
+ $("#bStop").disabled = !on;
+ $("#bAnalyser").textContent = on ? "Calcul en cours…" : "Analyser la zone";
+ try { if (on && navigator.wakeLock) veille = await navigator.wakeLock.request("screen"); else if (!on && veille) { await veille.release(); veille = null; } } catch(e) { veille = null; }
+}
+document.addEventListener("visibilitychange", async () => { if (enCours && document.visibilityState === "visible" && !veille && navigator.wakeLock) try { veille = await navigator.wakeLock.request("screen"); } catch(e) {} });
 $("#bAnalyser").onclick = async () => {
- const P = MB.proj(etat.bbox);
+ if (enCours) return;
+ const bbox = etat.bbox.slice(), P = MB.proj(bbox);
  if (P.w > 30500 || P.h > 15500) { CG.alerte("Zone trop grande (" + (P.w / 1000).toFixed(1) + " × " + (P.h / 1000).toFixed(1) + " km) : 30 × 15 km au plus. Zoomez puis « Zone = vue de la carte »."); return; }
- enCours = true; DB.stop = false; $("#bAnalyser").disabled = true; $("#bAnalyser").textContent = "Analyse en cours…"; $("#bStop").disabled = false;
+ DB.demarrer(); etat.reprise = null; $("#bReprise").style.display = "none"; fermerFiche();
+ await verrou(true);
  const t0 = Date.now();
  try {
   prog("1/5 Surfaces en eau (BD TOPO)…");
-  const surf = await DB.wfs("BDTOPO_V3:surface_hydrographique", etat.bbox, n => prog("1/5 Surfaces en eau : " + n + " objets…"));
+  const surf = await DB.wfs("BDTOPO_V3:surface_hydrographique", bbox, n => prog("1/5 Surfaces en eau : " + n + " objets…"));
   const garde = surf.filter(f => MB.estEcoulement(f.properties));
   etat.polys = MB.polygones(garde);
   map.getSource("eau").setData(FC(garde));
   if (!etat.polys.length) throw new Error("Aucune surface en eau courante dans la zone (BD TOPO).");
   prog("2/5 Recherche des traversées…"); await new Promise(r => setTimeout(r, 30));
-  const M = MB.masque(etat.bbox, etat.polys, 5);
+  const M = MB.masque(bbox, etat.polys, 5);
   const F = MB.franchissements(M, {pas:+$("#pas").value});
   if (!F.length) throw new Error("Aucune traversée trouvée (cours d'eau trop étroit pour la BD TOPO, ou rives hors de la zone).");
   prog("3/5 Routes (BD TOPO)…");
-  const rts = await DB.wfs("BDTOPO_V3:troncon_de_route", etat.bbox, n => prog("3/5 Routes : " + n + " tronçons…"));
-  const routes = MB.lignes(rts.filter(f => !/sentier|escalier|piste cyclable|bac/i.test(String((f.properties || {}).nature || ""))));
-  const pts = MB.pointsProfil(F, M);
-  prog("4/5 Relief IGN : 0 / " + pts.length + " points…");
+  const mg = 1000 / 111320, bboxR = [bbox[0] - mg / Math.cos(bbox[1] * Math.PI / 180), bbox[1] - mg, bbox[2] + mg / Math.cos(bbox[1] * Math.PI / 180), bbox[3] + mg];   // marge de 1 km : accès des sites en bord de zone
+  const rts = await DB.wfs("BDTOPO_V3:troncon_de_route", bboxR, n => prog("3/5 Routes : " + n + " tronçons…"));
+  const routes = MB.lignes(rts.filter(f => MB.estRoute(f.properties)));
+  const pts = MB.pointsProfil(F, M), est = DB.dureeAlti(pts.length);
+  if (est.s > 300 && !confirm("Relief : " + pts.length + " points, " + est.req + " requêtes, environ " + Math.round(est.s / 60) + " min.\nContinuer ? (sinon : espacement des sites plus grand ou zone plus petite)")) throw new Error("Analyse annulée avant le relief (durée estimée trop longue).");
+  prog("4/5 Relief IGN : 0 / " + pts.length + " points (≈ " + Math.max(1, Math.round(est.s / 60)) + " min)…");
   const manq = await DB.altitudes(pts, (n, N, t) => prog("4/5 Relief IGN : " + n + " / " + N + " points…" + (t ? "\n" + t : "")));
   MB.mesurer(F, pts, routes, M);
-  etat.F = F; etat.nom = "Berges " + CG.dateCourte(); etat.reprise = manq ? {pts, routes, M} : null;
+  etat.F = F; etat.bboxCalc = bbox; etat.nom = "Berges " + CG.dateCourte(); etat.pts = pts; etat.reprise = manq ? {pts, routes, M} : null;
   prog("5/5 Stations Hub'Eau…");
-  await chargerStations();
+  await chargerStations(bbox);
   const sans = F.filter(f => !f.donnees).length;
   prog("Terminé en " + Math.round((Date.now() - t0) / 1000) + " s : " + F.length + " sites" + (sans ? ", dont " + sans + " sans relief" : "") + "." +
    (manq ? "\nLe service de relief a coupé " + manq + " points : « Compléter le relief » les redemande (les autres sont gardés)." : ""));
   $("#bReprise").style.display = manq ? "" : "none";
-  $("#bExport").disabled = false;
   rafraichir();
   if (manq) CG.alerte("Relief incomplet : " + manq + " points coupés par le service. Bouton « Compléter le relief » (onglet Zone).");
   else ouvrir("sites");
  } catch(e) {
   prog("Échec : " + e.message);
-  if (!DB.stop) CG.alerte("Analyse impossible : " + e.message);
- } finally { enCours = false; $("#bAnalyser").disabled = false; $("#bAnalyser").textContent = "Analyser la zone"; $("#bStop").disabled = true; }
+  if (!DB.stop && !/annulée/.test(e.message)) CG.alerte("Analyse impossible : " + e.message);
+ } finally { await verrou(false); }
 };
 
 $("#bReprise").onclick = async () => {
- const R = etat.reprise; if (!R) return;
- enCours = true; DB.stop = false; $("#bReprise").disabled = $("#bAnalyser").disabled = true; $("#bStop").disabled = false;
+ const R = etat.reprise; if (!R || enCours) return;
+ DB.demarrer(); await verrou(true);
  try {
   const manq = await DB.altitudes(R.pts, (n, N, t) => prog("Relief IGN (reprise) : " + n + " / " + N + " points…" + (t ? "\n" + t : "")));
   MB.mesurer(etat.F, R.pts, R.routes, R.M);
@@ -243,43 +270,50 @@ $("#bReprise").onclick = async () => {
   rafraichir();
   if (!manq) { etat.reprise = null; $("#bReprise").style.display = "none"; ouvrir("sites"); }
  } catch(e) { prog("Échec : " + e.message); }
- finally { enCours = false; $("#bReprise").disabled = $("#bAnalyser").disabled = false; $("#bStop").disabled = true; }
+ finally { await verrou(false); }
 };
 
 /* ---------- eau ---------- */
-async function chargerStations(){
- const sel = $("#station"); sel.innerHTML = "";
+async function chargerStations(bbox){
+ const sel = $("#station"); sel.innerHTML = ""; sel.stations = [];
+ $("#stationBoite").classList.remove("alerte");
  let st = [];
- try { st = await DB.stations(etat.bbox); } catch(e) { $("#stationBoite").innerHTML = "Hub'Eau injoignable (" + e.message + ") : courant à saisir à la main."; $("#stationBoite").classList.add("alerte"); }
- for (const s of st.slice(0, 25)) sel.add(new Option(s.nom + " (" + s.dist + " km)", s.code));
+ try { st = await DB.stations(bbox); } catch(e) { $("#stationBoite").textContent = "Hub'Eau injoignable (" + e.message + ") : courant à saisir à la main."; $("#stationBoite").classList.add("alerte"); }
+ // cours d'eau principal : parmi les 6 stations les plus proches, celle qui diffuse le plus fort débit (un affluent a un débit plus faible)
+ const proches = st.slice(0, 6);
+ const Qs = await Promise.all(proches.map(x => DB.derniere(x.code, "Q").catch(() => null)));
+ let best = null; proches.forEach((x, k) => { x.Q = Qs[k]; if (x.Q && x.Q.v != null && (!best || x.Q.v > best.Q.v)) best = x; });
+ const ordre = best ? [best, ...st.filter(x => x !== best)] : st;
+ for (const x of ordre.slice(0, 25)) sel.add(new Option(x.nom + " (" + x.dist + " km)" + (x === best ? " – plus fort débit" : ""), x.code));
  sel.stations = st;
  $("#lref").value = MB.largeurRef(etat.F) || 100;
- if (st.length) await lireStation(st[0].code);
+ if (ordre.length) await lireStation(ordre[0].code); else majCourant();
 }
 async function lireStation(code){
  const s = ($("#station").stations || []).find(x => x.code === code); if (!s) return;
  $("#stationBoite").classList.remove("alerte");
- $("#stationBoite").innerHTML = "<b>" + s.nom + "</b> – lecture…";
- let H = null, Q = null;
- try { [H, Q] = await Promise.all([DB.derniere(code, "H"), DB.derniere(code, "Q")]); } catch(e) {}
+ $("#stationBoite").innerHTML = "<b>" + h(s.nom) + "</b> – lecture…";
+ let H = null, Q = s.Q || null;
+ try { [H, Q] = await Promise.all([DB.derniere(code, "H"), Q ? Promise.resolve(Q) : DB.derniere(code, "Q")]); } catch(e) {}
  const d = x => x ? new Date(x.date).toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"}) : "";
- etat.station = {code, nom:s.nom, H, Q};
- $("#stationBoite").innerHTML = "<b>" + s.nom + "</b> (" + s.dist + " km)<br>Hauteur : " + (H ? H.v.toFixed(2).replace(".", ",") + " m <span class='petit'>(" + d(H) + ", échelle de la station)</span>" : "non diffusée") +
-  "<br>Débit : " + (Q ? Math.round(Q.v) + " m³/s <span class='petit'>(" + d(Q) + ")</span>" : "non diffusé") +
-  "<br><a href='https://www.hydro.eaufrance.fr/stationhydro/" + code + "/fiche' target='_blank' rel='noopener'>Fiche de la station</a> · <a href='https://www.vigicrues.gouv.fr/' target='_blank' rel='noopener'>Vigicrues</a>";
+ etat.station = {code, nom:s.nom, cours:s.cours, H, Q};
+ $("#stationBoite").innerHTML = "<b>" + h(s.nom) + "</b> (" + h(s.cours) + ", " + s.dist + " km)<br>Hauteur : " + (H && H.v != null ? H.v.toFixed(2).replace(".", ",") + " m <span class='petit'>(" + d(H) + ", échelle de la station)</span>" : "non diffusée") +
+  "<br>Débit : " + (Q && Q.v != null ? Math.round(Q.v) + " m³/s <span class='petit'>(" + d(Q) + ")</span>" : "non diffusé") +
+  "<br><a href='https://www.hydro.eaufrance.fr/stationhydro/" + encodeURIComponent(code) + "/fiche' target='_blank' rel='noopener'>Fiche de la station</a> · <a href='https://www.vigicrues.gouv.fr/' target='_blank' rel='noopener'>Vigicrues</a>";
  majCourant();
 }
 $("#station").onchange = e => lireStation(e.target.value);
+const num = sel => { const v = parseFloat($(sel).value); return isFinite(v) ? v : null; };
 function majCourant(){
  const Q = etat.station && etat.station.Q ? etat.station.Q.v : null, auto = $("#courantAuto").checked;
  const v = MB.courantEstime(Q, +$("#lref").value, +$("#prof").value);
  $("#courant").disabled = auto && v != null;
  if (auto && v != null) $("#courant").value = v;
- $("#courantInfo").textContent = v != null ? "estimé : " + String(v).replace(".", ",") + " m/s" : "sans débit : saisir";
+ $("#courantInfo").textContent = v != null ? "estimé : " + String(v).replace(".", ",") + " m/s (× 1,5, FM 90-13)" : "sans débit : saisir";
  lireEau();
 }
 function lireEau(){
- etat.eau = {dh:+$("#dh").value, prof:+$("#prof").value, courant:+$("#courant").value};
+ etat.eau = {dh:num("#dh") || 0, prof:num("#prof"), courant:num("#courant")};
  $("#dhv").textContent = (etat.eau.dh > 0 ? "+" : "") + String(etat.eau.dh).replace(".", ",") + " m";
  rafraichir();
 }
@@ -306,47 +340,86 @@ function rafraichir(){
  for (const {f, r} of cl) {
   n[r.v]++;
   const dep = MB.riveDepart(f, sens), A = dep === "a" ? f.a : f.b, B = dep === "a" ? f.b : f.a;
-  lignes.push({type:"Feature", properties:{id:f.id, c:MB.COUL_V[r.v], o:{ok:3, prov:2, non:1, nd:0}[r.v]}, geometry:{type:"LineString", coordinates:[A, B]}});
+  lignes.push({type:"Feature", properties:{id:f.id, c:MB.COUL_V[r.v], o:{ok:3, prov:2, non:1, nd:0}[r.v], ile:!!(f.ile && (f.ile.a || f.ile.b))}, geometry:{type:"LineString", coordinates:[A, B]}});
   if (r.v !== "non") deps.push({type:"Feature", properties:{c:MB.COUL_V[r.v]}, geometry:{type:"Point", coordinates:A}});
  }
  lignes.sort((p, q) => p.properties.o - q.properties.o);   // favorables dessinés au-dessus
  map.getSource("sites").setData(FC(lignes)); map.getSource("dep").setData(FC(deps));
  $("#compte").innerHTML = etat.F.length ? ["ok", "prov", "non", "nd"].filter(k => n[k]).map(k => "<span style='background:" + MB.COUL_V[k] + "'>" + n[k] + " " + MB.LIB_V[k].toLowerCase() + "</span>").join("") : "<span style='background:#8a93a1'>aucun site : analysez une zone</span>";
+ const nbFav = n.ok + n.prov;
  $("#liste").innerHTML = cl.filter(x => x.r.v === "ok" || x.r.v === "prov").slice(0, 40).map(({f, r}) => {
-  const dep = MB.riveDepart(f, sens), h = r.hauteurs ? r.hauteurs.map(x => x.toFixed(1).replace(".", ",")).join(" / ") : "?";
-  const c = f[dep]; return "<li data-id='" + f.id + "'><span class='pastille' style='background:" + MB.COUL_V[r.v] + "'></span><b>" + f.id + "</b> " + CG.mgrs(c[0], c[1], 4) +
-   " – " + f.largeur + " m, berges " + h + " m</li>"; }).join("") || (etat.F.length ? "<li style='cursor:default'>Aucun site favorable pour ce matériel avec ces réglages. Voir les motifs en touchant un trait rouge.</li>" : "");
- $("#liste").querySelectorAll("li[data-id]").forEach(li => li.onclick = () => { const f = etat.F.find(x => x.id === li.dataset.id);
-  const mid = [(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2]; map.flyTo({center:mid, zoom:Math.max(map.getZoom(), 15)}); fiche(f.id, {lng:mid[0], lat:mid[1]}); });
+  const dep = MB.riveDepart(f, sens), hm = r.hauteurs ? r.hauteurs.map(x => x == null ? "?" : x.toFixed(1).replace(".", ",")).join(" / ") : "?";
+  const c = f[dep]; return "<li data-id='" + h(f.id) + "'><span class='pastille' style='background:" + MB.COUL_V[r.v] + "'></span><b>" + h(f.id) + "</b> " + CG.mgrs(c[0], c[1], 4) +
+   " – " + r.largeur + " m, marches " + hm + " m" + (f.ile && (f.ile.a || f.ile.b) ? ", île" : "") + "</li>"; }).join("") + (nbFav > 40 ? "<li style='cursor:default' class='petit'>… et " + (nbFav - 40) + " autres sites (40 premiers affichés)</li>" : "") || (etat.F.length ? "<li style='cursor:default'>Aucun site favorable pour ce matériel avec ces réglages. Voir les motifs en touchant un trait rouge.</li>" : "");
+ $("#liste").querySelectorAll("li[data-id]").forEach(li => li.onclick = () => { const f = etat.F.find(x => x.id === li.dataset.id); fiche(f.id, centrer(f)); });
+ ["#bExport", "#bKml", "#bNvg"].forEach(x => $(x).disabled = enCours || !etat.F.length);
+ if (ficheId && !telephone() && popup) fiche(ficheId, popup.getLngLat()); else if (ficheId && telephone()) fiche(ficheId);
 }
 const f1 = v => v == null ? "?" : (Math.round(v * 10) / 10).toLocaleString("fr-FR");
+let ficheId = null, popup = null;
+function fermerFiche(){ ficheId = null; if (popup) { popup.remove(); popup = null; } $("#ficheBloc").innerHTML = ""; }
 function fiche(id, ll){
  const f = etat.F.find(x => x.id === id), m = matCourant(); if (!f || !m) return;
+ ficheId = id;
  const r = MB.verdict(m, f, etat.eau), dep = MB.riveDepart(f, $("#rive").value), arr = dep === "a" ? "b" : "a";
  const zE = f.zEau == null ? null : f.zEau + etat.eau.dh;
- const ligneRive = (k, t) => { const R0 = f.rives && f.rives[k]; if (!R0) return ""; const R = Object.assign({}, R0, R0.profil ? MB.pentes(R0, zE) : {});
-  return "<tr><td>" + t + "</td><td>" + CG.mgrs(f[k][0], f[k][1], 5) + "<br>berge " + (R.zBerge == null || zE == null ? "?" : f1(Math.max(0, R.zBerge - zE))) + " m, pente " + f1(R.penteBerge) + " %, approche " + f1(R.penteApproche) +
-   " %<br>route : " + (R.route == null ? "plus de 2 km" : R.route + " m") + "</td></tr>"; };
- const ctl = r.controles.map(c => "<tr><td>" + (c.ok === false ? "❌" : c.ok == null ? "❔" : "✅") + "</td><td>" + c.lib + " (seuil " + c.seuil + " " + MB.SEUILS[c.cle].u + (c.prov ? ", <span class='prov'>provisoire</span>" : "") + ")</td></tr>").join("");
- new maplibregl.Popup({maxWidth:"340px"}).setLngLat(ll).setHTML("<div class='fiche'><h3>" + f.id + " – " + m.nom + "</h3>" +
+ const ligneRive = (k, t) => { const R0 = f.rives && f.rives[k]; if (!R0) return ""; const R = (r.rives && r.rives[k]) || {};
+  return "<tr><td>" + t + (f.ile && f.ile[k] ? " (île)" : "") + "</td><td>" + CG.mgrs(f[k][0], f[k][1], 5) + "<br>" +
+   (R.noyee ? "<b>noyée sur plus de 30 m</b>" : "marche raide " + f1(R.marche) + " m, dénivelé 0-10 m " + f1(R.deniv) + " m<br>pente " + f1(R.penteBerge) + " %, approche " + f1(R.penteApproche) + " %" + (R.dN ? "<br>l'eau monte de " + f1(R.dN) + " m sur la rive" : "")) +
+   "<br>route : " + (R0.route == null ? "plus de 2 km" : R0.route + " m") + "</td></tr>"; };
+ const ctl = r.controles.map(c => "<tr><td>" + (c.ok === false ? "❌" : c.ok == null ? "❔" : "✅") + "</td><td>" + h(c.lib) + (c.seuil != null ? " (seuil " + c.seuil + " " + MB.SEUILS[c.cle].u + (c.prov ? ", <span class='prov'>provisoire</span>" : "") + ")" : "") + "</td></tr>").join("");
+ const html = "<div class='fiche'><h3>" + h(f.id) + " – " + h(m.nom) + "</h3>" +
   "<div style='color:" + MB.COUL_V[r.v] + ";font-weight:700'>" + MB.LIB_V[r.v] + "</div>" +
-  "<table><tr><td>Largeur</td><td>" + f.largeur + " m (traversée à " + f.oblique + "° de la perpendiculaire)</td></tr>" +
+  "<table><tr><td>Largeur</td><td>" + r.largeur + " m" + (r.largeur !== f.largeur ? " (" + f.largeur + " m au niveau 0)" : "") + ", traversée à " + f.oblique + "° de la perpendiculaire</td></tr>" +
   "<tr><td>Eau</td><td>" + (zE == null ? "?" : f1(zE) + " m NGF") + (etat.eau.dh ? " (" + (etat.eau.dh > 0 ? "+" : "") + f1(etat.eau.dh) + " m)" : "") + ", courant " + f1(etat.eau.courant) + " m/s (estimé), profondeur " + f1(etat.eau.prof) + " m (supposée)</td></tr>" +
   ligneRive(dep, "Départ" + ($("#mode").value === "eni" ? " (ennemi)" : "")) + ligneRive(arr, "Arrivée") + "</table>" +
-  "<b>Contrôles</b><table>" + ctl + "</table><div class='petit'>" + MB.A_RECONNAITRE + "</div></div>").addTo(map);
+  "<b>Contrôles</b><table>" + ctl + "</table><div class='petit'>" + MB.A_RECONNAITRE + "</div></div>";
+ if (telephone()) {
+  if (popup) { popup.remove(); popup = null; }
+  $("#ficheBloc").innerHTML = "<div class='boite'><button class='btn' style='float:right' onclick='fermerFiche()'>Fermer</button>" + html + "</div>";
+  $("#panel").classList.remove("court"); ouvrir("sites"); $("#t-sites").scrollTop = 0;
+ } else {
+  if (popup) popup.remove();
+  popup = new maplibregl.Popup({maxWidth:"340px"}).setLngLat(ll).setHTML(html).addTo(map);
+  popup.on("close", () => { if (ficheId === id) ficheId = null; });
+ }
 }
+const centrer = f => { const mid = [(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2];
+ map.flyTo({center:mid, zoom:Math.max(map.getZoom(), 15), padding:telephone() ? {top:60, bottom:$("#panel").offsetHeight + 10, left:10, right:10} : {left:410, top:10, right:10, bottom:10}});
+ return {lng:mid[0], lat:mid[1]}; };
+$("#replier").onclick = () => { const c = $("#panel").classList.toggle("court"); $("#replier").textContent = c ? "▴ panneau" : "▾ carte"; };
+
+/* ---------- export KML / NVG (mêmes calques : sites par verdict, matériel choisi) ---------- */
+function exportCarto(fmt){
+ const m = matCourant(), sens = $("#rive").value, D = {ok:[], prov:[], non:[], nd:[]};
+ for (const {f, r} of MB.classer(etat.F, m, etat.eau)) {
+  const dep = MB.riveDepart(f, sens), A = f[dep], B = f[dep === "a" ? "b" : "a"];
+  D[r.v].push({nom:f.id + " – " + r.largeur + " m", ligne:[A, B], couleur:MB.COUL_V[r.v], epaisseur:4,
+   desc:MB.LIB_V[r.v] + " – " + m.nom + ". Départ " + CG.mgrs(A[0], A[1], 5) + ", arrivée " + CG.mgrs(B[0], B[1], 5) + ". " + (f.ile && (f.ile.a || f.ile.b) ? "Aboutit sur une île. " : "") + r.motifs.join(" ; ") + " " + MB.A_RECONNAITRE});
+ }
+ const dos = ["ok", "prov", "non", "nd"].map(k => ({nom:MB.LIB_V[k] + " (" + D[k].length + ")", items:D[k], ouvert:k !== "non"}));
+ const note = "Outil Berges (démonstrateur) : sites à reconnaître. Niveau " + etat.eau.dh + " m, profondeur supposée " + etat.eau.prof + " m, courant " + etat.eau.courant + " m/s.";
+ CG.telecharger(CG.nomFichier("berges-" + m.id) + "." + fmt, (fmt === "nvg" ? CG.nvg : CG.kml)("Berges – " + m.nom, dos, note), fmt === "nvg" ? "application/xml" : "application/vnd.google-earth.kml+xml");
+}
+$("#bKml").onclick = () => exportCarto("kml");
+$("#bNvg").onclick = () => exportCarto("nvg");
 
 /* ---------- export / import ---------- */
 $("#bExport").onclick = () => CG.telecharger(CG.nomFichier("berges-" + new Date().toISOString().slice(0, 10)) + ".json", JSON.stringify(MB.exporter(etat), null, 1), "application/json");
 $("#fImport").onchange = async e => {
  const fi = e.target.files[0]; if (!fi) return;
+ if (enCours) { CG.alerte("Un calcul est en cours : l'arrêter avant d'ouvrir un fichier."); e.target.value = ""; return; }
  try {
   const im = MB.importer(JSON.parse(await fi.text()));
-  etat.F = im.F; etat.nom = im.nom; etat.station = im.station;
-  if (im.eau) { $("#dh").value = im.eau.dh || 0; $("#prof").value = im.eau.prof || 2; $("#courantAuto").checked = false; $("#courant").disabled = false; $("#courant").value = im.eau.courant || 1; }
+  fermerFiche();
+  etat.F = im.F; etat.nom = im.nom; etat.station = im.station; etat.reprise = null; $("#bReprise").style.display = "none";
+  $("#station").innerHTML = ""; $("#station").stations = [];
+  $("#stationBoite").textContent = "Station du fichier : " + (im.station && im.station.nom ? im.station.nom : "aucune") + ".";
+  const diff = (im.bibliotheque || []).filter(b => { const m = MB.BIBLIO.find(x => x.id === b.id); return m && JSON.stringify(Object.fromEntries(Object.entries(b.s || {}).map(([k, t]) => [k, t.v]))) !== JSON.stringify(Object.fromEntries(Object.entries(m.s).map(([k, t]) => [k, t.v]))); }).map(b => b.nom);
+  if (im.eau) { $("#dh").value = im.eau.dh || 0; $("#prof").value = im.eau.prof == null ? "" : im.eau.prof; $("#courantAuto").checked = false; $("#courant").disabled = false; $("#courant").value = im.eau.courant == null ? "" : im.eau.courant; }
   poserZone(im.bbox, true); map.getSource("eau").setData(FC([]));
-  prog("Fichier ouvert : " + etat.F.length + " sites (relief et mesures du fichier, pas de nouveau téléchargement).");
-  $("#bExport").disabled = false; lireEau(); ouvrir("sites");
+  prog("Fichier ouvert : " + etat.F.length + " sites (relief et mesures du fichier, pas de nouveau téléchargement)." + (diff.length ? "\nSeuils du fichier différents de ceux de ce navigateur pour : " + diff.join(", ") + ". Les verdicts sont recalculés avec les seuils de ce navigateur (onglet Bibliothèque)." : ""));
+  lireEau(); ouvrir("sites");
  } catch(x) { CG.alerte("Fichier refusé : " + x.message); }
  e.target.value = "";
 };
