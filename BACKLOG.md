@@ -84,7 +84,7 @@ Statuts : `[ ]` à faire · `[x]` fait · `[~]` en cours · `[à valider]`
 
 ### Outil Berges (04/12/2026)
 
-- [à essayer sur PC / téléphone] **Services réels** : WFS BD TOPO, calcul altimétrique IGN (POST, lots de 4 000 points) et Hub'Eau n'ont été essayés qu'en simulation (le conteneur ne les atteint pas). Vérifier sur la zone d'essai (Loire, Ponts-de-Cé → Saint-Mathurin) : autorisation CORS des trois services, forme de la réponse du calcul altimétrique avec `zonly`, attribut `nature` des surfaces hydrographiques, durée.
+- [à essayer sur PC / téléphone] **Services réels** : WFS BD TOPO, calcul altimétrique IGN (GET, lots de 200 points ; le POST JSON est refusé par le navigateur, constaté le 04/12/2026) et Hub'Eau : BD TOPO passe (essai du 04/12), le reste à confirmer (le conteneur ne les atteint pas). Vérifier sur la zone d'essai (Loire, Ponts-de-Cé → Saint-Mathurin) : autorisation CORS des trois services, forme de la réponse du calcul altimétrique avec `zonly`, attribut `nature` des surfaces hydrographiques, durée.
 - [lot 2] Étendre à la Loire sur 100 km de part et d'autre d'Angers (lots successifs de 20 km, raccord des exports).
 - [lot 2] Défilement des sites aux vues et aux radars ennemis (réutiliser `moteur-radar.js`).
 - [lot 2] Portance des rives : géologie BD Charm-50 (BRGM) et texture SoilGrids.

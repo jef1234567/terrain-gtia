@@ -1,7 +1,7 @@
 /* Outil Berges : téléchargement des données (navigateur). Aucun calcul ici (voir moteur-berges.js).
    - IGN Géoplateforme, WFS BD TOPO : surfaces hydrographiques, tronçons de route (pages de 5 000 objets).
-   - IGN Géoplateforme, calcul altimétrique (RGE ALTI, ressource ign_rge_alti_wld) : 5 000 points au plus par requête,
-     5 requêtes par seconde au plus par adresse IP (documentation cartes.gouv.fr) → lots de 4 000 points, 300 ms entre deux requêtes.
+   - IGN Géoplateforme, calcul altimétrique (RGE ALTI, ressource ign_rge_alti_wld) : 5 requêtes par seconde au plus par adresse IP
+     (documentation cartes.gouv.fr) → GET par lots de 200 points, 220 ms entre deux requêtes.
    - Hub'Eau Hydrométrie v2 : stations, dernière hauteur (mm) et dernier débit (l/s) temps réel.
    Rien de tout cela n'a pu être essayé depuis le conteneur de développement (services hors de sa liste d'accès) : à essayer sur PC / téléphone.
    Globale : DB. Le fetch utilisé est DB.fetch (remplaçable dans les tests). */
@@ -47,21 +47,24 @@ DB.wfs = async (couche, bbox, prog) => {
  return out;
 };
 
-/* altitudes : pts = [{ll:[lon,lat]}…] → p.z (m, null si sans donnée) */
+/* altitudes : pts = [{ll:[lon,lat]}…] → p.z (m, null si sans donnée)
+   Requêtes GET simples, par lots de 200 points : un POST JSON déclenche une vérification préalable (CORS) que le service
+   refuse depuis un autre site (constaté le 04/12/2026 : « Failed to fetch »). 5 requêtes par seconde au plus. */
+DB.LOT_ALTI = 200;
 DB.altitudes = async (pts, prog) => {
- const LOT = 4000;
+ const LOT = DB.LOT_ALTI;
  for (let i = 0; i < pts.length; i += LOT) {
   arret();
   const lot = pts.slice(i, i + LOT);
-  const corps = {lon:lot.map(p => p.ll[0].toFixed(6)).join("|"), lat:lot.map(p => p.ll[1].toFixed(6)).join("|"),
-   resource:"ign_rge_alti_wld", delimiter:"|", zonly:"true", indent:"false"};
+  const u = ALTI + "?resource=ign_rge_alti_wld&delimiter=%7C&zonly=true&indent=false" +
+   "&lon=" + lot.map(p => p.ll[0].toFixed(6)).join("%7C") + "&lat=" + lot.map(p => p.ll[1].toFixed(6)).join("%7C");
   let j;
-  try { j = await json(ALTI, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(corps)}); }
-  catch(e) { throw new Error("Relief IGN : " + e.message + ". Service de calcul altimétrique injoignable ou refusé par le navigateur."); }
+  try { j = await json(u); }
+  catch(e) { throw new Error("Relief IGN : " + e.message + " (lot " + (i / LOT + 1) + "). Service de calcul altimétrique injoignable ou refusé par le navigateur."); }
   const el = (j && (j.elevations || j.elevation)) || [];
   lot.forEach((p, k) => { let v = el[k]; if (v && typeof v === "object") v = v.z; p.z = (typeof v === "number" && v > -1000) ? v : null; });
   if (prog) prog(Math.min(pts.length, i + LOT), pts.length);
-  await pause(300);
+  await pause(220);
  }
  return pts;
 };

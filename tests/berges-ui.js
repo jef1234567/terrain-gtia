@@ -1,6 +1,6 @@
 /* Essai de bout en bout de berges.html dans un vrai Chromium, services IGN et Hub'Eau SIMULÉS (le conteneur ne les atteint pas).
    PLAYWRIGHT_MODULE=/opt/node-tools/node_modules/playwright node tests/berges-ui.js
-   Vérifie : analyse complète (WFS paginé, relief par lots POST, stations), sites colorés, liste, fiche, crue, mode ennemi, export puis import,
+   Vérifie : analyse complète (WFS paginé, relief par lots GET, stations), sites colorés, liste, fiche, crue, mode ennemi, export puis import,
    téléphone sans défilement horizontal. Captures dans tests/out/berges-*.png. */
 "use strict";
 const path = require("path"), fs = require("fs"), http = require("http");
@@ -35,7 +35,9 @@ let nAlti = 0, nWfs = 0;
   await ctx.route(/data\.geopf\.fr\/wfs/, r => { nWfs++; const u = r.request().url(), start = +(/STARTINDEX=(\d+)/.exec(u) || [0, 0])[1];
    const all = /surface_hydro/.test(u) ? surf : routes, f = start ? [] : all;
    r.fulfill({contentType:"application/json", body:JSON.stringify({type:"FeatureCollection", features:f})}); });
-  await ctx.route(/altimetrie/, r => { nAlti++; const q = JSON.parse(r.request().postData()); const lo = q.lon.split("|"), la = q.lat.split("|");
+  await ctx.route(/altimetrie/, r => { nAlti++; const U = new URL(r.request().url()), q = r.request().method() === "GET" ? {lon:U.searchParams.get("lon"), lat:U.searchParams.get("lat")} : JSON.parse(r.request().postData());
+   if (r.request().method() !== "GET") return r.abort();   // comme le vrai service vu d'un autre site
+   const lo = q.lon.split("|"), la = q.lat.split("|");
    r.fulfill({contentType:"application/json", body:JSON.stringify({elevations:lo.map((v, k) => z(+v, +la[k]))})}); });
   await ctx.route(/hubeau/, r => { const u = r.request().url();
    if (/stations/.test(u)) return r.fulfill({contentType:"application/json", body:JSON.stringify({data:[{code_station:"M530001010", libelle_station:"La Loire à Station simulée", libelle_cours_eau:"La Loire", longitude_station:-0.45, latitude_station:47.42}]})});
