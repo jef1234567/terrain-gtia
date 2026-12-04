@@ -221,3 +221,27 @@ Principes :
 - **Export des lots 1 et 2 de l'outil Radars** (`outil:"radars.html"`, `mode` `radar` ou `radar-ennemi`) : `reseau[]` → radars du mode Ami ou Ennemi (type, position, orientation, antenne, statut, incertitude), `cible.id`, `reglages`, `itineraires.depart/arrivee` → A et B. Zone terrain désignée **par son nom seulement** (pas d'empreinte : posée sur la zone terrain ouverte, signalé) ; grande zone **sans relief** : la carte est centrée sur les radars du fichier et l'outil demande de recharger le relief (`reglages.taille_km`).
 - **Ancien mode Radars d'Implantation** (`mode:"radar"`, sans `outil`) : pas de réseau posé ; le meilleur emplacement de chaque radar comparé devient un radar « Générique » posé (antenne `reglages.antenne_m`), centre et taille de la grande zone repris, relief à recharger (signalé).
 - Fichier Implantation des chars : refusé, expliqué.
+
+
+# Export `berges-gtia` version 1 (outil Berges, `berges.html`, 04/12/2026)
+
+Fichier autonome : il ne dépend pas d'une zone de l'outil Terrain (zone propre, rectangle de 30 × 15 km au plus).
+
+```
+{ "type": "berges-gtia", "version": 1, "date": "ISO 8601",
+  "zone": { "bbox": [lonMin, latMin, lonMax, latMax], "nom": "…" },
+  "sources": ["IGN BD TOPO …", "IGN RGE ALTI …", "Hub'Eau Hydrométrie …"],
+  "eau": { "dh": 0, "prof": 2, "courant": 1.2 },          // m (variation du niveau), m (profondeur supposée), m/s (retenu)
+  "station": { "code", "nom", "H": {v, date}, "Q": {v, date} } | null,   // H en m (échelle de la station), Q en m³/s
+  "bibliotheque": [ { "id", "camp": "gue"|"ami"|"eni", "nom", "type", "s": { "<seuil>": {"v": nombre, "src": "…"} | {"v", "prov": true} }, "note" } ],
+  "franchissements": [ {
+     "id": "F12", "rive1": [lon, lat], "rive2": [lon, lat],   // derniers points d'eau de chaque côté
+     "largeur": 84, "oblique": 12,                            // m ; degrés d'écart à la perpendiculaire
+     "z_eau": 17.3,                                           // m NGF, niveau de l'eau au levé du relief (médiane de 4 points)
+     "rives": { "1": { "profil": [{"d": 0, "z": 18.1}, …], "zBerge": 19.0, "penteBerge": 22, "penteApproche": 6, "route": 140 }, "2": {…} },
+     "verdicts": { "<id matériel>": { "v": "ok"|"prov"|"non"|"nd", "motifs": ["…"] } }
+  } ],
+  "a_reconnaitre": "…" }
+```
+
+Seuils (`s`) : `largeurMax`, `largeurMin` (m), `courantMax` (m/s), `profMax` (m, gués), `hautBergeMax` (m), `penteBergeMax`, `penteApprocheMax` (%), `accesMax` (m). Profil : distances `d` en m depuis le bord de l'eau vers l'intérieur des terres (0 à 30 m). `route` : distance de l'extrémité du profil à la route la plus proche (null = plus de 2 km). Les pentes du fichier sont celles du niveau 0 ; l'outil les recalcule pour un autre niveau (partie noyée ignorée). Les verdicts sont ceux des réglages `eau` et de la bibliothèque au moment de l'export ; à l'ouverture, l'outil les recalcule.

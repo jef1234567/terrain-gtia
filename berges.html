@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1d2430">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>Berges</title>
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="stylesheet" href="theme.css">
+<script src="navigation.js"></script>
+<script src="lib/maplibre-gl.js"></script>
+<script src="commun.js"></script>
+<script src="moteur-berges.js"></script>
+<script src="donnees-berges.js"></script>
+<style>
+/* Aspect commun : theme.css. Ici : géométrie et éléments propres à l'outil Berges. */
+html,body{margin:0;height:100%;font-size:14px;line-height:1.4}
+#map{position:absolute;inset:0}
+#panel{position:absolute;left:10px;top:10px;bottom:10px;width:390px;background:#fff;border-radius:var(--rayon-g);box-shadow:var(--ombre);border:1px solid rgba(0,0,0,.06);display:flex;flex-direction:column;z-index:3;overflow:hidden}
+#panel header{padding:12px 14px 8px;border-bottom:1px solid var(--fond-2);flex:none}
+#panel h1{font-size:17px;margin:0;font-weight:700}
+.intro{font-size:12px;color:var(--gris);margin:4px 0 0}
+.onglets{display:flex;gap:2px;padding:6px 10px 0;border-bottom:1px solid var(--bord);flex:none}
+.onglets button{border:0;background:none;padding:7px 10px;border-bottom:2px solid transparent;color:var(--gris);font-weight:600;font-size:13px}
+.onglets button.on{color:var(--ardoise);border-bottom-color:var(--rouge)}
+.tab{display:none;overflow:auto;padding:12px 14px 16px;flex:1}
+.tab.on{display:block}
+.row{display:flex;gap:8px;align-items:center;margin:7px 0;flex-wrap:wrap}
+.row label{min-width:120px;color:var(--gris);font-size:12.5px}
+.row input[type=number]{width:80px}
+.btn{border:1px solid var(--bord-f);background:#fff;border-radius:6px;padding:6px 10px}
+.btn:hover{background:var(--fond)}
+.btn.p{background:var(--ardoise);color:#fff;border-color:var(--ardoise)}
+.btn.p:disabled{opacity:.5}
+.boite{background:var(--fond);border:1px solid var(--bord);border-radius:var(--rayon);padding:8px 10px;margin:8px 0;font-size:12.5px}
+.alerte{background:var(--rouge-voile);border-color:#f3c7c2}
+.petit{font-size:11.5px;color:var(--gris)}
+#prog{font-size:12px;color:var(--gris);min-height:1.4em;white-space:pre-line}
+.compte{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.compte span{border-radius:12px;padding:2px 9px;color:#fff;font-size:12px;font-weight:600}
+.liste{list-style:none;margin:0;padding:0}
+.liste li{border:1px solid var(--bord);border-radius:6px;padding:6px 8px;margin:5px 0;cursor:pointer;font-size:12.5px}
+.liste li:hover{background:var(--fond)}
+.pastille{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+table.bib{border-collapse:collapse;width:100%;font-size:12px;margin:4px 0 12px}
+table.bib td{border-top:1px solid var(--fond-2);padding:3px 4px;vertical-align:top}
+table.bib input{width:62px}
+.prov{color:var(--alerte);font-weight:600}
+.src{color:var(--gris);font-size:11px}
+.maplibregl-popup-content{font-size:12.5px;max-width:330px;max-height:60vh;overflow:auto}
+.fiche h3{margin:0 0 4px;font-size:14px}
+.fiche table{border-collapse:collapse;width:100%;margin:4px 0}
+.fiche td{padding:2px 3px;border-top:1px solid var(--fond-2)}
+#panel header .cg-aller{position:static;margin-top:6px;box-shadow:none;border:1px solid var(--bord)}
+#panel header .cg-aller input{width:100%;box-sizing:border-box}
+#legende{position:absolute;right:10px;top:10px;background:#fff;border-radius:var(--rayon);box-shadow:var(--ombre-l);padding:6px 10px;font-size:12px;z-index:2}
+#montrer{display:none;position:absolute;left:10px;top:10px;z-index:3}
+@media (max-width:700px){
+ #panel{left:0;right:0;top:auto;bottom:0;width:auto;height:52%;border-radius:12px 12px 0 0}
+ #legende{top:auto;bottom:calc(52% + 8px);right:6px}
+ #panel .intro{display:none}
+ #panel header{padding:8px 12px 6px}
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="legende"><b>Sites</b> <span id="legMat"></span><br>
+ <span class="pastille" style="background:#2e7d32"></span>Favorable<br>
+ <span class="pastille" style="background:#e6a100"></span>Favorable, seuils provisoires<br>
+ <span class="pastille" style="background:#c62828"></span>Défavorable<br>
+ <span class="pastille" style="background:#8a93a1"></span>Sans donnée</div>
+<div id="panel">
+ <header>
+  <h1>Berges</h1>
+  <p class="intro">Où franchir une coupure humide : à gué, par pont flottant ou pont posé ami, et où l'ennemi peut poser les siens. Données ouvertes IGN et Hub'Eau. L'outil désigne des sites <b>à reconnaître</b> ; il ne remplace pas la reconnaissance.</p>
+ </header>
+ <div class="onglets">
+  <button data-t="zone" class="on">Zone</button><button data-t="eau">Eau</button><button data-t="sites">Sites</button><button data-t="bib">Bibliothèque</button>
+ </div>
+ <div class="tab on" id="t-zone">
+  <div class="boite"><b>Zone analysée</b> (rectangle en tirets) : <span id="zTaille"></span><br>
+   <span class="petit">30 × 15 km au plus. Un lot de 20 km de fleuve demande quelques minutes.</span></div>
+  <div class="row"><button class="btn" id="bVue">Zone = vue de la carte</button><button class="btn" id="bDefaut">Zone d'essai (Loire, Ponts-de-Cé → Saint-Mathurin)</button></div>
+  <div class="row"><label for="pas">Espacement des sites</label><select id="pas"><option value="30">30 m</option><option value="50" selected>50 m</option><option value="100">100 m</option></select></div>
+  <div class="row"><button class="btn p" id="bAnalyser">Analyser la zone</button><button class="btn" id="bStop" disabled>Arrêter</button></div>
+  <div id="prog"></div>
+  <div class="row"><button class="btn" id="bExport" disabled>Exporter (.json)</button><label class="btn" style="min-width:0;color:inherit">Ouvrir (.json)<input type="file" id="fImport" accept=".json,application/json" hidden></label></div>
+  <div class="boite petit">
+   <b>Méthode.</b> Surfaces en eau de la BD TOPO (plans d'eau fermés écartés) ; un point de rive tous les 50 m ; traversée perpendiculaire à la rive jusqu'à la rive d'en face (une île coupe la traversée : chaque bras est un site) ; relief IGN RGE ALTI sur 30 m de chaque côté (hauteur et pente de berge, pente d'approche) ; route BD TOPO la plus proche. Chaque matériel compare ses seuils aux mesures.<br>
+   <b>Non évalué :</b> profondeur réelle et fond, courant local, portance des rives, défilement aux vues (prévu). Les zones interdites à la prise de vue aérienne n'ont pas de relief.
+  </div>
+ </div>
+ <div class="tab" id="t-eau">
+  <div class="boite" id="stationBoite">Analysez une zone pour lister les stations Hub'Eau proches.</div>
+  <div class="row"><label for="station">Station</label><select id="station" style="max-width:220px"></select></div>
+  <div class="row"><label for="prof">Profondeur supposée</label><input type="number" id="prof" min="0.1" max="20" step="0.1" value="2"> m <span class="petit">inconnue : à reconnaître</span></div>
+  <div class="row"><label for="lref">Largeur mouillée de référence</label><input type="number" id="lref" min="5" max="3000" step="5"> m <span class="petit">pour le courant</span></div>
+  <div class="row"><label for="courant">Courant retenu</label><input type="number" id="courant" min="0" max="10" step="0.1" value="1"> m/s <span class="petit" id="courantInfo"></span></div>
+  <div class="row"><label><input type="checkbox" id="courantAuto" checked> courant estimé = débit ÷ (largeur × profondeur)</label></div>
+  <div class="row"><label for="dh">Niveau d'eau</label><input type="range" id="dh" min="-2" max="5" step="0.1" value="0" style="flex:1"> <b id="dhv">0 m</b></div>
+  <div class="boite petit">Le niveau 0 est celui de l'eau au moment du levé du relief (date inconnue site par site). Monter le curseur simule une crue : les berges basses sont noyées, les sites changent. Le courant estimé vaut pour la zone entière, pas pour chaque bras.</div>
+ </div>
+ <div class="tab" id="t-sites">
+  <div class="row"><label for="mode">Mode</label><select id="mode"><option value="gue">Gués</option><option value="ami" selected>Ami : nos ponts et portières</option><option value="eni">Ennemi : ses ponts et bacs</option></select></div>
+  <div class="row"><label for="mat">Matériel</label><select id="mat" style="max-width:220px"></select></div>
+  <div class="row"><label for="rive">Rive de départ</label><select id="rive"><option value="nord">Nord</option><option value="sud">Sud</option><option value="est">Est</option><option value="ouest">Ouest</option></select> <span class="petit" id="riveInfo"></span></div>
+  <div class="compte" id="compte"></div>
+  <div id="noteMat" class="boite petit" style="display:none"></div>
+  <ul class="liste" id="liste"></ul>
+ </div>
+ <div class="tab" id="t-bib">
+  <p class="petit">Seuils par matériel. <span class="prov">Provisoire</span> = aucune source ouverte trouvée, valeur à confirmer. Une valeur modifiée ici est gardée dans ce navigateur et marquée « saisie ».</p>
+  <div id="bib"></div>
+  <div class="row"><button class="btn" id="bBibRaz">Revenir aux valeurs d'origine</button></div>
+ </div>
+</div>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const FC = f => ({type:"FeatureCollection", features:f});
+const KB = "terrain-gtia-berges-biblio", KZ = "terrain-gtia-berges-zone";
+const ZONE_ESSAI = [-0.56, 47.38, -0.30, 47.46];
+const BIBLIO0 = JSON.parse(JSON.stringify(MB.BIBLIO));
+let etat = {bbox:null, F:[], eau:{dh:0, prof:2, courant:1}, station:null, polys:null, nom:null}, enCours = false;
+NAV.occupe = () => enCours;
+NAV.zone("Berges", null);
+
+/* ---------- bibliothèque (valeurs saisies gardées dans le navigateur) ---------- */
+try { const s = JSON.parse(localStorage.getItem(KB) || "null"); if (s) for (const m of MB.BIBLIO) if (s[m.id]) for (const k in s[m.id]) if (m.s[k]) m.s[k] = {v:s[m.id][k], src:"saisie", saisie:true}; } catch(e) {}
+function sauverBib(){ const o = {}; for (const m of MB.BIBLIO) for (const k in m.s) if (m.s[k].saisie) (o[m.id] = o[m.id] || {})[k] = m.s[k].v;
+ try { localStorage.setItem(KB, JSON.stringify(o)); } catch(e) {} }
+function dessinerBib(){
+ const camps = {gue:"Gués", ami:"Ami", eni:"Ennemi"};
+ $("#bib").innerHTML = Object.keys(camps).map(c => "<h4 style='margin:10px 0 2px'>" + camps[c] + "</h4>" + MB.BIBLIO.filter(m => m.camp === c).map(m =>
+  "<b>" + m.nom + "</b>" + (m.note ? "<div class='src'>" + m.note + "</div>" : "") + "<table class='bib'>" + Object.keys(m.s).map(k => {
+   const t = m.s[k];
+   return "<tr><td>" + MB.SEUILS[k].lib + "</td><td><input type='number' step='any' data-m='" + m.id + "' data-k='" + k + "' value='" + t.v + "'> " + MB.SEUILS[k].u +
+    "</td><td>" + (t.saisie ? "<span class='src'>saisie</span>" : t.prov ? "<span class='prov'>provisoire</span>" : "<span class='src'>" + t.src + "</span>") + "</td></tr>"; }).join("") + "</table>").join("")).join("");
+ $("#bib").querySelectorAll("input").forEach(i => i.onchange = () => {
+  const v = parseFloat(i.value), m = MB.BIBLIO.find(x => x.id === i.dataset.m);
+  if (!(v >= 0)) { CG.alerte("Valeur refusée : nombre positif attendu."); i.value = m.s[i.dataset.k].v; return; }
+  m.s[i.dataset.k] = {v, src:"saisie", saisie:true}; sauverBib(); dessinerBib(); rafraichir(); });
+}
+$("#bBibRaz").onclick = () => { if (!confirm("Revenir aux valeurs d'origine de toute la bibliothèque ?")) return;
+ MB.BIBLIO.forEach((m, k) => m.s = JSON.parse(JSON.stringify(BIBLIO0[k].s))); try { localStorage.removeItem(KB); } catch(e) {} dessinerBib(); rafraichir(); };
+
+/* ---------- carte ---------- */
+const map = new maplibregl.Map({container:"map", center:[-0.43, 47.42], zoom:11, attributionControl:{compact:true}, style:{version:8,
+ sources:{
+  ignplan:{type:"raster", tiles:[CG.IGN("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2", "image/png")], tileSize:256, maxzoom:18, attribution:"© IGN"},
+  ignortho:{type:"raster", tiles:[CG.IGN("ORTHOIMAGERY.ORTHOPHOTOS", "image/jpeg")], tileSize:256, maxzoom:19, attribution:"© IGN"}},
+ layers:[{id:"ignplan", type:"raster", source:"ignplan"}, {id:"ignortho", type:"raster", source:"ignortho", layout:{visibility:"none"}}]}});
+map.addControl(new maplibregl.NavigationControl(), "bottom-right");
+map.addControl(new maplibregl.ScaleControl({unit:"metric"}), "bottom-right");
+CG.quandPret(map, () => {
+ map.addSource("zone", {type:"geojson", data:FC([])});
+ map.addLayer({id:"zone", type:"line", source:"zone", paint:{"line-color":"#1d2430", "line-width":2, "line-dasharray":[3, 2]}});
+ map.addSource("eau", {type:"geojson", data:FC([])});
+ map.addLayer({id:"eau", type:"fill", source:"eau", paint:{"fill-color":"#2b5fd9", "fill-opacity":0.15}});
+ map.addSource("sites", {type:"geojson", data:FC([])});
+ map.addLayer({id:"sites", type:"line", source:"sites", layout:{"line-cap":"round"}, paint:{"line-color":["get", "c"], "line-width":["interpolate", ["linear"], ["zoom"], 10, 2, 15, 6]}});
+ map.addSource("dep", {type:"geojson", data:FC([])});
+ map.addLayer({id:"dep", type:"circle", source:"dep", minzoom:13, paint:{"circle-radius":4, "circle-color":"#fff", "circle-stroke-color":["get", "c"], "circle-stroke-width":2}});
+ map.on("click", "sites", e => fiche(e.features[0].properties.id, e.lngLat));
+ map.on("mouseenter", "sites", () => map.getCanvas().style.cursor = "pointer");
+ map.on("mouseleave", "sites", () => map.getCanvas().style.cursor = "");
+ let z = null; try { z = JSON.parse(localStorage.getItem(KZ) || "null"); } catch(e) {}
+ poserZone(z || ZONE_ESSAI, true);
+});
+try { CG.allerA(map, {parent:document.querySelector("#panel header"), message:t => prog(t)}); } catch(e) {}
+
+function poserZone(b, cadrer){
+ etat.bbox = b.map(v => Math.round(v * 1e5) / 1e5);
+ const [x0, y0, x1, y1] = etat.bbox, P = MB.proj(etat.bbox);
+ $("#zTaille").textContent = (P.w / 1000).toFixed(1).replace(".", ",") + " × " + (P.h / 1000).toFixed(1).replace(".", ",") + " km, de " + CG.mgrs(x0, y0, 4) + " à " + CG.mgrs(x1, y1, 4);
+ if (map.getSource("zone")) map.getSource("zone").setData(FC([{type:"Feature", geometry:{type:"LineString", coordinates:[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]}}]));
+ if (cadrer) map.fitBounds([[x0, y0], [x1, y1]], {padding:40, duration:0});
+ try { localStorage.setItem(KZ, JSON.stringify(etat.bbox)); } catch(e) {}
+}
+$("#bVue").onclick = () => { const b = map.getBounds(); poserZone([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], false); };
+$("#bDefaut").onclick = () => poserZone(ZONE_ESSAI, true);
+
+/* ---------- onglets ---------- */
+document.querySelectorAll(".onglets button").forEach(b => b.onclick = () => {
+ document.querySelectorAll(".onglets button").forEach(x => x.classList.toggle("on", x === b));
+ document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id === "t-" + b.dataset.t)); });
+const ouvrir = t => document.querySelector(".onglets button[data-t='" + t + "']").click();
+
+/* ---------- analyse ---------- */
+const prog = t => { $("#prog").textContent = t; };
+$("#bStop").onclick = () => { DB.stop = true; prog("Arrêt demandé…"); };
+$("#bAnalyser").onclick = async () => {
+ const P = MB.proj(etat.bbox);
+ if (P.w > 30500 || P.h > 15500) { CG.alerte("Zone trop grande (" + (P.w / 1000).toFixed(1) + " × " + (P.h / 1000).toFixed(1) + " km) : 30 × 15 km au plus. Zoomez puis « Zone = vue de la carte »."); return; }
+ enCours = true; DB.stop = false; $("#bAnalyser").disabled = true; $("#bStop").disabled = false;
+ const t0 = Date.now();
+ try {
+  prog("1/5 Surfaces en eau (BD TOPO)…");
+  const surf = await DB.wfs("BDTOPO_V3:surface_hydrographique", etat.bbox, n => prog("1/5 Surfaces en eau : " + n + " objets…"));
+  const garde = surf.filter(f => MB.estEcoulement(f.properties));
+  etat.polys = MB.polygones(garde);
+  map.getSource("eau").setData(FC(garde));
+  if (!etat.polys.length) throw new Error("Aucune surface en eau courante dans la zone (BD TOPO).");
+  prog("2/5 Recherche des traversées…"); await new Promise(r => setTimeout(r, 30));
+  const M = MB.masque(etat.bbox, etat.polys, 5);
+  const F = MB.franchissements(M, {pas:+$("#pas").value});
+  if (!F.length) throw new Error("Aucune traversée trouvée (cours d'eau trop étroit pour la BD TOPO, ou rives hors de la zone).");
+  prog("3/5 Routes (BD TOPO)…");
+  const rts = await DB.wfs("BDTOPO_V3:troncon_de_route", etat.bbox, n => prog("3/5 Routes : " + n + " tronçons…"));
+  const routes = MB.lignes(rts.filter(f => !/sentier|escalier|piste cyclable|bac/i.test(String((f.properties || {}).nature || ""))));
+  const pts = MB.pointsProfil(F, M);
+  prog("4/5 Relief IGN : 0 / " + pts.length + " points…");
+  await DB.altitudes(pts, (n, N) => prog("4/5 Relief IGN : " + n + " / " + N + " points…"));
+  MB.mesurer(F, pts, routes, M);
+  etat.F = F; etat.nom = "Berges " + CG.dateCourte();
+  prog("5/5 Stations Hub'Eau…");
+  await chargerStations();
+  const sans = F.filter(f => !f.donnees).length;
+  prog("Terminé en " + Math.round((Date.now() - t0) / 1000) + " s : " + F.length + " sites" + (sans ? ", dont " + sans + " sans relief" : "") + ".");
+  $("#bExport").disabled = false;
+  rafraichir(); ouvrir("sites");
+ } catch(e) {
+  prog("Échec : " + e.message);
+  if (!DB.stop) CG.alerte("Analyse impossible : " + e.message);
+ } finally { enCours = false; $("#bAnalyser").disabled = false; $("#bStop").disabled = true; }
+};
+
+/* ---------- eau ---------- */
+async function chargerStations(){
+ const sel = $("#station"); sel.innerHTML = "";
+ let st = [];
+ try { st = await DB.stations(etat.bbox); } catch(e) { $("#stationBoite").innerHTML = "Hub'Eau injoignable (" + e.message + ") : courant à saisir à la main."; $("#stationBoite").classList.add("alerte"); }
+ for (const s of st.slice(0, 25)) sel.add(new Option(s.nom + " (" + s.dist + " km)", s.code));
+ sel.stations = st;
+ $("#lref").value = MB.largeurRef(etat.F) || 100;
+ if (st.length) await lireStation(st[0].code);
+}
+async function lireStation(code){
+ const s = ($("#station").stations || []).find(x => x.code === code); if (!s) return;
+ $("#stationBoite").classList.remove("alerte");
+ $("#stationBoite").innerHTML = "<b>" + s.nom + "</b> – lecture…";
+ let H = null, Q = null;
+ try { [H, Q] = await Promise.all([DB.derniere(code, "H"), DB.derniere(code, "Q")]); } catch(e) {}
+ const d = x => x ? new Date(x.date).toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"}) : "";
+ etat.station = {code, nom:s.nom, H, Q};
+ $("#stationBoite").innerHTML = "<b>" + s.nom + "</b> (" + s.dist + " km)<br>Hauteur : " + (H ? H.v.toFixed(2).replace(".", ",") + " m <span class='petit'>(" + d(H) + ", échelle de la station)</span>" : "non diffusée") +
+  "<br>Débit : " + (Q ? Math.round(Q.v) + " m³/s <span class='petit'>(" + d(Q) + ")</span>" : "non diffusé") +
+  "<br><a href='https://www.hydro.eaufrance.fr/stationhydro/" + code + "/fiche' target='_blank' rel='noopener'>Fiche de la station</a> · <a href='https://www.vigicrues.gouv.fr/' target='_blank' rel='noopener'>Vigicrues</a>";
+ majCourant();
+}
+$("#station").onchange = e => lireStation(e.target.value);
+function majCourant(){
+ const Q = etat.station && etat.station.Q ? etat.station.Q.v : null, auto = $("#courantAuto").checked;
+ const v = MB.courantEstime(Q, +$("#lref").value, +$("#prof").value);
+ $("#courant").disabled = auto && v != null;
+ if (auto && v != null) $("#courant").value = v;
+ $("#courantInfo").textContent = v != null ? "estimé : " + String(v).replace(".", ",") + " m/s" : "sans débit : saisir";
+ lireEau();
+}
+function lireEau(){
+ etat.eau = {dh:+$("#dh").value, prof:+$("#prof").value, courant:+$("#courant").value};
+ $("#dhv").textContent = (etat.eau.dh > 0 ? "+" : "") + String(etat.eau.dh).replace(".", ",") + " m";
+ rafraichir();
+}
+["#prof", "#lref", "#courantAuto"].forEach(s => $(s).addEventListener("change", majCourant));
+["#courant", "#dh"].forEach(s => $(s).addEventListener("input", lireEau));
+
+/* ---------- sites ---------- */
+function remplirMat(){
+ const mode = $("#mode").value, sel = $("#mat"), avant = sel.value; sel.innerHTML = "";
+ MB.BIBLIO.filter(m => m.camp === mode).forEach(m => sel.add(new Option(m.nom, m.id)));
+ if ([...sel.options].some(o => o.value === avant)) sel.value = avant;
+ $("#riveInfo").textContent = mode === "eni" ? "rive ennemie" : mode === "ami" ? "rive amie" : "";
+}
+$("#mode").onchange = () => { remplirMat(); rafraichir(); };
+$("#mat").onchange = rafraichir; $("#rive").onchange = rafraichir;
+remplirMat();
+const matCourant = () => MB.BIBLIO.find(m => m.id === $("#mat").value);
+function rafraichir(){
+ const m = matCourant(); if (!m || !map.getSource("sites")) return;
+ $("#legMat").textContent = "– " + m.nom;
+ $("#noteMat").style.display = m.note ? "" : "none"; $("#noteMat").textContent = m.note || "";
+ const cl = MB.classer(etat.F, m, etat.eau), sens = $("#rive").value, n = {ok:0, prov:0, non:0, nd:0};
+ const lignes = [], deps = [];
+ for (const {f, r} of cl) {
+  n[r.v]++;
+  const dep = MB.riveDepart(f, sens), A = dep === "a" ? f.a : f.b, B = dep === "a" ? f.b : f.a;
+  lignes.push({type:"Feature", properties:{id:f.id, c:MB.COUL_V[r.v], o:{ok:3, prov:2, non:1, nd:0}[r.v]}, geometry:{type:"LineString", coordinates:[A, B]}});
+  if (r.v !== "non") deps.push({type:"Feature", properties:{c:MB.COUL_V[r.v]}, geometry:{type:"Point", coordinates:A}});
+ }
+ lignes.sort((p, q) => p.properties.o - q.properties.o);   // favorables dessinés au-dessus
+ map.getSource("sites").setData(FC(lignes)); map.getSource("dep").setData(FC(deps));
+ $("#compte").innerHTML = etat.F.length ? ["ok", "prov", "non", "nd"].filter(k => n[k]).map(k => "<span style='background:" + MB.COUL_V[k] + "'>" + n[k] + " " + MB.LIB_V[k].toLowerCase() + "</span>").join("") : "<span style='background:#8a93a1'>aucun site : analysez une zone</span>";
+ $("#liste").innerHTML = cl.filter(x => x.r.v === "ok" || x.r.v === "prov").slice(0, 40).map(({f, r}) => {
+  const dep = MB.riveDepart(f, sens), h = r.hauteurs ? r.hauteurs.map(x => x.toFixed(1).replace(".", ",")).join(" / ") : "?";
+  const c = f[dep]; return "<li data-id='" + f.id + "'><span class='pastille' style='background:" + MB.COUL_V[r.v] + "'></span><b>" + f.id + "</b> " + CG.mgrs(c[0], c[1], 4) +
+   " – " + f.largeur + " m, berges " + h + " m</li>"; }).join("") || (etat.F.length ? "<li style='cursor:default'>Aucun site favorable pour ce matériel avec ces réglages. Voir les motifs en touchant un trait rouge.</li>" : "");
+ $("#liste").querySelectorAll("li[data-id]").forEach(li => li.onclick = () => { const f = etat.F.find(x => x.id === li.dataset.id);
+  const mid = [(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2]; map.flyTo({center:mid, zoom:Math.max(map.getZoom(), 15)}); fiche(f.id, {lng:mid[0], lat:mid[1]}); });
+}
+const f1 = v => v == null ? "?" : (Math.round(v * 10) / 10).toLocaleString("fr-FR");
+function fiche(id, ll){
+ const f = etat.F.find(x => x.id === id), m = matCourant(); if (!f || !m) return;
+ const r = MB.verdict(m, f, etat.eau), dep = MB.riveDepart(f, $("#rive").value), arr = dep === "a" ? "b" : "a";
+ const zE = f.zEau == null ? null : f.zEau + etat.eau.dh;
+ const ligneRive = (k, t) => { const R0 = f.rives && f.rives[k]; if (!R0) return ""; const R = Object.assign({}, R0, R0.profil ? MB.pentes(R0, zE) : {});
+  return "<tr><td>" + t + "</td><td>" + CG.mgrs(f[k][0], f[k][1], 5) + "<br>berge " + (R.zBerge == null || zE == null ? "?" : f1(Math.max(0, R.zBerge - zE))) + " m, pente " + f1(R.penteBerge) + " %, approche " + f1(R.penteApproche) +
+   " %<br>route : " + (R.route == null ? "plus de 2 km" : R.route + " m") + "</td></tr>"; };
+ const ctl = r.controles.map(c => "<tr><td>" + (c.ok === false ? "❌" : c.ok == null ? "❔" : "✅") + "</td><td>" + c.lib + " (seuil " + c.seuil + " " + MB.SEUILS[c.cle].u + (c.prov ? ", <span class='prov'>provisoire</span>" : "") + ")</td></tr>").join("");
+ new maplibregl.Popup({maxWidth:"340px"}).setLngLat(ll).setHTML("<div class='fiche'><h3>" + f.id + " – " + m.nom + "</h3>" +
+  "<div style='color:" + MB.COUL_V[r.v] + ";font-weight:700'>" + MB.LIB_V[r.v] + "</div>" +
+  "<table><tr><td>Largeur</td><td>" + f.largeur + " m (traversée à " + f.oblique + "° de la perpendiculaire)</td></tr>" +
+  "<tr><td>Eau</td><td>" + (zE == null ? "?" : f1(zE) + " m NGF") + (etat.eau.dh ? " (" + (etat.eau.dh > 0 ? "+" : "") + f1(etat.eau.dh) + " m)" : "") + ", courant " + f1(etat.eau.courant) + " m/s (estimé), profondeur " + f1(etat.eau.prof) + " m (supposée)</td></tr>" +
+  ligneRive(dep, "Départ" + ($("#mode").value === "eni" ? " (ennemi)" : "")) + ligneRive(arr, "Arrivée") + "</table>" +
+  "<b>Contrôles</b><table>" + ctl + "</table><div class='petit'>" + MB.A_RECONNAITRE + "</div></div>").addTo(map);
+}
+
+/* ---------- export / import ---------- */
+$("#bExport").onclick = () => CG.telecharger(CG.nomFichier("berges-" + new Date().toISOString().slice(0, 10)) + ".json", JSON.stringify(MB.exporter(etat), null, 1), "application/json");
+$("#fImport").onchange = async e => {
+ const fi = e.target.files[0]; if (!fi) return;
+ try {
+  const im = MB.importer(JSON.parse(await fi.text()));
+  etat.F = im.F; etat.nom = im.nom; etat.station = im.station;
+  if (im.eau) { $("#dh").value = im.eau.dh || 0; $("#prof").value = im.eau.prof || 2; $("#courantAuto").checked = false; $("#courant").disabled = false; $("#courant").value = im.eau.courant || 1; }
+  poserZone(im.bbox, true); map.getSource("eau").setData(FC([]));
+  prog("Fichier ouvert : " + etat.F.length + " sites (relief et mesures du fichier, pas de nouveau téléchargement).");
+  $("#bExport").disabled = false; lireEau(); ouvrir("sites");
+ } catch(x) { CG.alerte("Fichier refusé : " + x.message); }
+ e.target.value = "";
+};
+
+dessinerBib();
+lireEau();
+</script>
+</body>
+</html>

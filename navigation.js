@@ -21,7 +21,8 @@
   {f:"index.html",        n:"1", t:"Terrain",      d:"Analyse du terrain : mobilité par classe, franchissements, couverts, vues"},
   {f:"ennemi.html",       n:"2", t:"Ennemi",       d:"Planification et conduite : axes, horaires, présence probable"},
   {f:"radars.html",       n:"3", t:"Radars",       d:"Couverture amie, défilement face aux radars ennemis, contre-batterie"},
-  {f:"implantation.html", n:"4", t:"Implantation", d:"Où placer un char pour le meilleur champ de tir", gtia:true}   // gtia : pas d'échelon Division
+  {f:"implantation.html", n:"4", t:"Implantation", d:"Où placer un char pour le meilleur champ de tir", gtia:true},   // gtia : pas d'échelon Division
+  {f:"berges.html",       n:"5", t:"Berges",       d:"Coupures humides : gués, sites de pont flottant ami et ennemi, SPRAT"}   // zone propre (rectangle sur la carte), données IGN et Hub'Eau
  ];
  var KZ = "terrain-gtia-zone-courante", KN = "terrain-gtia-zone-courante-nom", KE = "terrain-gtia-zone-courante-echelon";
  function lire(k){ try { return localStorage.getItem(k); } catch(e) { return null; } }

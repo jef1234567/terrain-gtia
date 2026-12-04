@@ -82,6 +82,15 @@ Statuts : `[ ]` à faire · `[x]` fait · `[~]` en cours · `[à valider]`
 - [ ] **Saisies non reprises** : couloirs A→B, points d'observation et « qui voit » des zones sources ne passent pas dans la zone raccordée (annoncé dans l'interface). Deux coupures du même ouvrage venues de deux zones : toutes deux gardées, la plus récente s'applique.
 - [ ] **Outil Implantation** : n'ouvre pas les zones raccordées (grille rectangulaire), comme les zones Division.
 
+### Outil Berges (04/12/2026)
+
+- [à essayer sur PC / téléphone] **Services réels** : WFS BD TOPO, calcul altimétrique IGN (POST, lots de 4 000 points) et Hub'Eau n'ont été essayés qu'en simulation (le conteneur ne les atteint pas). Vérifier sur la zone d'essai (Loire, Ponts-de-Cé → Saint-Mathurin) : autorisation CORS des trois services, forme de la réponse du calcul altimétrique avec `zonly`, attribut `nature` des surfaces hydrographiques, durée.
+- [lot 2] Étendre à la Loire sur 100 km de part et d'autre d'Angers (lots successifs de 20 km, raccord des exports).
+- [lot 2] Défilement des sites aux vues et aux radars ennemis (réutiliser `moteur-radar.js`).
+- [lot 2] Portance des rives : géologie BD Charm-50 (BRGM) et texture SoilGrids.
+- [lot 2] Traversée d'un fleuve à îles : enchaîner les bras (aujourd'hui chaque bras est un site distinct).
+- [à valider] Seuils provisoires des gués, du SPRAT (berges), des matériels ennemis : à remplacer par les valeurs de doctrine. PFM : largeur 106 m = configuration 9+2 ; un pont plus long (plus de modules) se règle dans la bibliothèque.
+
 ## Priorité moyenne
 
 - [x] **Radars : plancher de détection plus lisible** : légende chiffrée en mètres faite (13/11/2026, 7 classes). Reste : courbes de niveau de détection tous les 100 m.
